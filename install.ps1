@@ -7,7 +7,7 @@ Installs ralph-wiggum-loop with native PowerShell file operations.
 .DESCRIPTION
 Copies the plugin to $HOME\.agents\ralph-wiggum-loop and a self-contained
 canonical Agent Skill to $HOME\.agents\skills\ralph-wiggum-loop. Both receive
-the bin, profiles, and hook runtime required by SKILL.md. Managed directories
+the bin and hook runtime required by SKILL.md. Managed directories
 are mirrored so repeated installs update files and remove stale content.
 
 .PARAMETER SourceRoot
@@ -218,10 +218,6 @@ $directoryMappings = @(
         Destination = Join-Path -Path $pluginPath -ChildPath 'bin'
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'profiles'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'profiles'
-    },
-    @{
         Source = Join-Path -Path $sourcePath -ChildPath 'skills\ralph-wiggum-loop'
         Destination = Join-Path -Path $pluginPath -ChildPath 'skills\ralph-wiggum-loop'
     },
@@ -236,10 +232,6 @@ $directoryMappings = @(
     @{
         Source = Join-Path -Path $sourcePath -ChildPath 'bin'
         Destination = Join-Path -Path $skillPath -ChildPath 'bin'
-    },
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'profiles'
-        Destination = Join-Path -Path $skillPath -ChildPath 'profiles'
     },
     @{
         Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.ralph-wiggum-loop'

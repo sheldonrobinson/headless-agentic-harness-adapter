@@ -29,7 +29,7 @@ $HOME\.agents\ralph-wiggum-loop\          # Complete plugin
 $HOME\.agents\skills\ralph-wiggum-loop\  # Canonical Agent Skill
 ```
 
-No deployment module is required. The installer validates the source manifests, copies the top-level plugin files, and mirrors `bin`, `profiles`, the embedded and canonical skills, and hooks/commands with native PowerShell file operations. Repeating the command updates changed files and removes stale content from those managed directories.
+No deployment module is required. The installer validates the source manifests, copies the top-level plugin files, and mirrors `bin`, the embedded and canonical skills, and hooks/commands with native PowerShell file operations. Repeating the command updates changed files and removes stale content from those managed directories.
 
 To stage or test an installation without touching your real `.agents` directory, choose a temporary base:
 
@@ -179,19 +179,21 @@ To use the `ralph-wiggum-loop-http` entry (`http://127.0.0.1:8080/mcp`), start t
 
 ---
 
-## 5. Quality Profiles
+## 5. Harness Profiles
 
-Located in `profiles/`:
+Profiles are resolved from the dynamic harness catalog (see
+[Available Harnesses and Providers](./README.md#available-harnesses-and-providers)). Select one with
+`--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or set
+`RALPH_PROFILE` to the same value.
 
-| Profile | Max Iterations | Worker Model | Reviewer Model | Use Case |
-|---------|----------------|--------------|----------------|----------|
-| **lite** | 30 | gemma-4-31b-it | meta/muse-glimmer-30b | Fast, cost-effective iterations |
-| **plus** | 30 | deepseek-v4-flash-0731 | gemma-4-31b-it | Balanced quality/speed |
-| **pro** | 45 | nemotron-3-ultra-550b | gemma-4-31b-it | High-quality code generation |
-| **super** | 60 | deepseek-v4-pro-0813 | nemotron-3-ultra-550b | Production-grade output |
-| **ultra** | 80 | glm-5.3 | nemotron-3-ultra-550b | Maximum quality, longest runs |
+| Example | Meaning |
+|---------|---------|
+| `--profile nvidia/goose` | `nvidia/goose` harness at the default `ultra` tier |
+| `--profile nvidia/goose\|pro` | `nvidia/goose` harness at the `pro` tier |
+| `--profile openai/codex\|lite` | `openai/codex` harness at the `lite` tier |
 
-Apply a profile with `--profile <name>` or set `RALPH_PROFILE`.
+Adaptive switching moves a session between the tiers of the active harness (`ultra` -> `pro` -> `plus` -> `lite`)
+according to the selected strategy (`quality`, `price`, `balanced`).
 
 ---
 
@@ -224,7 +226,7 @@ Apply a profile with `--profile <name>` or set `RALPH_PROFILE`.
 
 ```bash
 # Run automated Worker/Reviewer loop via CLI (Linux/macOS)
-./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile pro
+./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
 
 # Start in-session Stop-hook loop (.agents/ralph-loop.local.md)
 ./bin/script-runner.sh setup-ralph-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
@@ -235,7 +237,7 @@ Apply a profile with `--profile <name>` or set `RALPH_PROFILE`.
 
 ```powershell
 # Run automated Worker/Reviewer loop via CLI (Windows PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
 
 # Start in-session Stop-hook loop (.agents/ralph-loop.local.md)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-ralph-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"

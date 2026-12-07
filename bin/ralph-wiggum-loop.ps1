@@ -74,10 +74,9 @@ $script:ThrottleDelay = [int](Coalesce $env:RALPH_THROTTLE_DELAY 0)
 # DECISION MODEL CONFIGURATION (goal tree node evaluation)
 # =============================================================================
 # The typed Decisions API provider layer (decision-provider.psm1) owns
-# RALPH_DECISION_MODE / RALPH_DECISION_PROVIDER / RALPH_DECISION_MODEL once it is
-# enabled. The goal tree decision model therefore prefers the dedicated
-# RALPH_GOAL_DECISION_* variables and only falls back to the original
-# RALPH_DECISION_* names while the Decisions API layer stays disabled.
+# RALPH_DECISION_MODE / RALPH_DECISION_PROVIDER / RALPH_DECISION_MODEL. The goal
+# tree decision model is configured independently through the dedicated
+# RALPH_GOAL_DECISION_* variables and never reads the RALPH_DECISION_* names.
 $script:DecisionServiceMode = Coalesce $env:RALPH_DECISION_MODE 'off'
 $script:DecisionServiceProvider = Coalesce $env:RALPH_DECISION_PROVIDER ''
 $script:DecisionServiceModel = Coalesce $env:RALPH_DECISION_MODEL ''
@@ -89,17 +88,6 @@ $script:DecisionModel = Coalesce $env:RALPH_GOAL_DECISION_MODEL ''
 $script:DecisionProvider = Coalesce $env:RALPH_GOAL_DECISION_PROVIDER ''
 $script:DecisionAgent = Coalesce $env:RALPH_GOAL_DECISION_AGENT 'goose'
 $script:DecisionStrategy = Coalesce $env:RALPH_GOAL_DECISION_STRATEGY 'goal-tree'
-
-# Legacy fallback: while the Decisions API layer is disabled, keep honouring the
-# original RALPH_DECISION_MODEL / RALPH_DECISION_PROVIDER names for the goal
-# tree decision model so existing setups continue to work unchanged.
-if ((-not $script:DecisionModel) -and ($script:DecisionServiceMode -eq 'off')) {
-    $legacyDecisionModel = Coalesce $env:RALPH_DECISION_MODEL ''
-    if ($legacyDecisionModel) {
-        $script:DecisionModel = $legacyDecisionModel
-        $script:DecisionProvider = Coalesce $env:RALPH_DECISION_PROVIDER ''
-    }
-}
 
 # Decision model output options:
 #   COMPLETE        - the task has completed; loop terminates successfully
@@ -287,8 +275,7 @@ function Resolve-ProfileSpec {
         Accepted forms:
           'nvidia/goose'      -> harness with the default tier (ultra)
           'nvidia/goose|pro'  -> harness with an explicit tier
-        Returns $null when the value does not name a known harness. Legacy JSON
-        profiles (lite/plus/pro/super/ultra) are resolved by Resolve-ProfilePath.
+        Returns $null when the value does not name a known harness.
     #>
     param([string]$ProfileValue, [string]$DefaultTier = 'ultra')
     if (-not $ProfileValue) { return $null }
@@ -304,7 +291,7 @@ function Resolve-ProfileSpec {
     if (-not $resolvedHarness) { return $null }
     $harness = $resolvedHarness
     # Wrap in @(): an empty result would otherwise unroll to $null and break the
-    # .Count lookup under Set-StrictMode (legacy JSON profiles hit this path).
+    # .Count lookup under Set-StrictMode.
     $models = @(Get-HarnessModels -Harness $harness)
     if ($models.Count -eq 0) { return $null }
 
@@ -339,24 +326,10 @@ $script:CurrentProfile = ''
 $script:CLITask = ''
 $script:CLISessionId = ''
 
-function Get-ProfileValue {
-    <#
-    .SYNOPSIS
-        Reads a property from a legacy JSON profile without failing when the
-        property is absent (Set-StrictMode would otherwise throw).
-    #>
-    param($Profile, [string]$Name)
-    if ($null -eq $Profile) { return '' }
-    $prop = $Profile.PSObject.Properties[$Name]
-    if ($null -eq $prop -or $null -eq $prop.Value) { return '' }
-    return [string]$prop.Value
-}
-
-# Profile support via environment variable - now supports dynamic harness profiles
+# Profile support via environment variable - dynamic harness profiles only
 if ($env:RALPH_PROFILE) {
     $profileName = $env:RALPH_PROFILE
-    
-    # First, check if it is a dynamic harness profile (harness or harness|tier)
+
     $harnessSpec = Resolve-ProfileSpec -ProfileValue $profileName
     if ($harnessSpec) {
         $script:WorkerModel = $harnessSpec.WorkerModel
@@ -374,58 +347,8 @@ if ($env:RALPH_PROFILE) {
         $script:CurrentProfile = $harnessSpec.Spec
         Write-Host "[PROFILE] Loaded dynamic harness profile: $($harnessSpec.Spec) (model: $($script:WorkerModel), provider: $($script:WorkerProvider))" -ForegroundColor Cyan
     }
-    # Backwards compatibility: load from JSON file
-    elseif (Test-Path $profileName) {
-        try {
-            $profile = Get-Content $profileName -Raw | ConvertFrom-Json
-            # Read every field through Get-ProfileValue so partial profiles stay
-            # usable under Set-StrictMode (missing properties would throw).
-            $profileWorkerModel = Get-ProfileValue $profile 'workerModel'
-            if ($profileWorkerModel) { $script:WorkerModel = $profileWorkerModel }
-            $profileWorkerProvider = Get-ProfileValue $profile 'workerProvider'
-            if ($profileWorkerProvider) { $script:WorkerProvider = $profileWorkerProvider }
-            $profileWorkerAgent = Get-ProfileValue $profile 'workerAgent'
-            if ($profileWorkerAgent) { $script:WorkerAgent = $profileWorkerAgent }
-            $profileReviewerModel = Get-ProfileValue $profile 'reviewerModel'
-            if ($profileReviewerModel) { $script:ReviewerModel = $profileReviewerModel }
-            $profileReviewerProvider = Get-ProfileValue $profile 'reviewerProvider'
-            if ($profileReviewerProvider) { $script:ReviewerProvider = $profileReviewerProvider }
-            $profileReviewerAgent = Get-ProfileValue $profile 'reviewerAgent'
-            if ($profileReviewerAgent) { $script:ReviewerAgent = $profileReviewerAgent }
-            $profileMonitorModel = Get-ProfileValue $profile 'monitorModel'
-            if ($profileMonitorModel) { $script:MonitorModel = $profileMonitorModel }
-            $profileMonitorProvider = Get-ProfileValue $profile 'monitorProvider'
-            if ($profileMonitorProvider) { $script:MonitorProvider = $profileMonitorProvider }
-            $profileMonitorAgent = Get-ProfileValue $profile 'monitorAgent'
-            if ($profileMonitorAgent) { $script:MonitorAgent = $profileMonitorAgent }
-            $profileMaxIterations = Get-ProfileValue $profile 'maxIterations'
-            if ($profileMaxIterations) { $script:MaxIterations = [int]$profileMaxIterations }
-            $profileWorkGuidelines = Get-ProfileValue $profile 'workGuidelines'
-            if ($profileWorkGuidelines) { $script:WorkGuidelines = $profileWorkGuidelines }
-            $profileReviewGuidelines = Get-ProfileValue $profile 'reviewGuidelines'
-            if ($profileReviewGuidelines) { $script:ReviewGuidelines = $profileReviewGuidelines }
-            # Optional typed Decisions API layer settings (off by default).
-            $profileDecisionMode = Get-ProfileValue $profile 'decisionMode'
-            if ($profileDecisionMode) { $script:DecisionServiceMode = $profileDecisionMode }
-            $profileDecisionProvider = Get-ProfileValue $profile 'decisionServiceProvider'
-            if ($profileDecisionProvider) { $script:DecisionServiceProvider = $profileDecisionProvider }
-            $profileDecisionModel = Get-ProfileValue $profile 'decisionServiceModel'
-            if ($profileDecisionModel) { $script:DecisionServiceModel = $profileDecisionModel }
-            $profileShipProbability = Get-ProfileValue $profile 'decisionShipMinProbability'
-            if ($profileShipProbability) { $script:DecisionShipMinProbability = $profileShipProbability }
-            $profileReviseProbability = Get-ProfileValue $profile 'decisionReviseMinProbability'
-            if ($profileReviseProbability) { $script:DecisionReviseMinProbability = $profileReviseProbability }
-            $profileTimeout = Get-ProfileValue $profile 'decisionTimeoutSeconds'
-            if ($profileTimeout) { $script:DecisionTimeoutSeconds = $profileTimeout }
-        }
-        catch {
-            Write-Error "Failed to load profile from '$profileName': $_"
-        }
-        $script:CurrentProfile = (Split-Path $profileName -Leaf) -replace '\.json$', ''
-        Write-Host "[PROFILE] Loaded profile from file: $profileName" -ForegroundColor Cyan
-    }
     else {
-        Write-Warning "Profile '$profileName' not found in harness catalog or as file"
+        Write-Warning "Profile '$profileName' is not a known harness. Use <harness> or <harness>|<tier>; available: $(($script:HarnessModelCatalog.Keys | Sort-Object) -join ', ')"
     }
 }
 
@@ -448,28 +371,6 @@ function Ensure-StateDir {
     if (-not (Test-Path $dir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
-}
-
-function Resolve-ProfilePath {
-    param([string]$ProfileName)
-    $candidates = @(
-        (Join-Path (Join-Path $script:PluginRoot 'profiles') "$ProfileName.json"),
-        (Join-Path (Join-Path $script:PluginRoot 'profiles') $ProfileName),
-        (Join-Path (Join-Path $script:Workspace 'profiles') "$ProfileName.json"),
-        (Join-Path (Join-Path $script:Workspace 'profiles') $ProfileName),
-        (Join-Path $script:Workspace $ProfileName),
-        $ProfileName,
-        (Join-Path (Join-Path (Split-Path -Parent $script:ScriptDir) 'profiles') "$ProfileName.json"),
-        (Join-Path (Join-Path (Split-Path -Parent $script:ScriptDir) 'profiles') $ProfileName),
-        (Join-Path (Join-Path $script:ScriptDir 'profiles') "$ProfileName.json"),
-        (Join-Path (Join-Path $script:ScriptDir 'profiles') $ProfileName)
-    )
-    foreach ($c in $candidates) {
-        if ($c -and (Test-Path $c -PathType Leaf)) {
-            return (Resolve-Path $c).Path
-        }
-    }
-    return $null
 }
 
 function Test-RateLimitError {
@@ -1823,14 +1724,6 @@ $script:AdaptiveOrders = @{
     'balanced' = @{ resource = @('pro','plus','lite'); quality = @('lite','plus','pro','ultra'); start = 'pro' }
 }
 
-# Legacy (file based) profile orders kept for backwards compatibility with the
-# static JSON profiles in profiles/ (lite, plus, pro, super, ultra).
-$script:LegacyAdaptiveOrders = @{
-    'quality'  = @{ resource = @('ultra','super','pro','plus','lite'); quality = @('lite','plus','pro','super','ultra') }
-    'price'    = @{ resource = @('ultra','super','pro','plus','lite'); quality = @('lite','plus','pro','super','ultra') }
-    'balanced' = @{ resource = @('pro','plus','lite'); quality = @('pro','super','ultra') }
-}
-
 function Test-ResourceTrigger {
     param([string]$WorkerOutput, [string]$ReviewerOutput, [string]$Feedback)
     $regex = '(?i)(rate_limit|rate limit|429|quota_exceeded|quota exceeded|resource_exhausted|resource exhausted|too many requests|overloaded|throttled|out of memory|insufficient (quota|resources))'
@@ -1860,66 +1753,47 @@ function Get-AdaptiveProfileSwitch {
     $order = $script:AdaptiveOrders[$Strategy][$Trigger]
     if (-not $order) { return $null }
 
-    # Dynamic path: the current profile is a harness spec ("harness|tier")
-    if ($CurrentProfile -and $CurrentProfile -match '\|') {
-        $parts = $CurrentProfile -split '\|'
-        $harness = $parts[0].Trim()
-        $tier = if ($parts.Count -gt 1 -and $parts[1].Trim()) { $parts[1].Trim().ToLower() } else { 'ultra' }
-        if (-not (Get-HarnessModels -Harness $harness)) { return $null }
-        $idx = [Array]::IndexOf($order, $tier)
-        if ($idx -eq -1) {
-            $nextTier = $order[0]
-        }
-        else {
-            $nextTier = $order[($idx + 1) % $order.Count]
-        }
-        if (-not (Get-HarnessModelByTier -Harness $harness -Tier $nextTier)) { return $null }
-        return "$harness|$nextTier"
+    # The current profile is a harness spec ("harness|tier")
+    if (-not ($CurrentProfile -and $CurrentProfile -match '\|')) { return $null }
+    $parts = $CurrentProfile -split '\|'
+    $harness = $parts[0].Trim()
+    $tier = if ($parts.Count -gt 1 -and $parts[1].Trim()) { $parts[1].Trim().ToLower() } else { 'ultra' }
+    if (-not (Get-HarnessModels -Harness $harness)) { return $null }
+    $idx = [Array]::IndexOf($order, $tier)
+    if ($idx -eq -1) {
+        $nextTier = $order[0]
     }
-
-    # Legacy path: static JSON profile names (lite/plus/pro/super/ultra)
-    $legacyOrder = $script:LegacyAdaptiveOrders[$Strategy][$Trigger]
-    if (-not $legacyOrder) { return $null }
-    if (-not $CurrentProfile) { return $legacyOrder[0] }
-    $legacyIdx = [Array]::IndexOf($legacyOrder, $CurrentProfile)
-    if ($legacyIdx -eq -1) { return $legacyOrder[0] }
-    return $legacyOrder[($legacyIdx + 1) % $legacyOrder.Count]
+    else {
+        $nextTier = $order[($idx + 1) % $order.Count]
+    }
+    if (-not (Get-HarnessModelByTier -Harness $harness -Tier $nextTier)) { return $null }
+    return "$harness|$nextTier"
 }
 
-# Legacy static JSON profile support (backwards compatibility only - adaptive
-# switching uses the dynamic harness catalog).
-function Apply-Profile {
-    param([string]$SessionId, [string]$ProfileName)
-    $profilePath = Resolve-ProfilePath -ProfileName $ProfileName
-    if (-not $profilePath) {
-        Write-Host "[ERROR] Profile file not found: $ProfileName" -ForegroundColor Red
-        return
+function Get-ProfileState {
+    <#
+    .SYNOPSIS
+        Builds the worker/reviewer/monitor state hashtable for a session from its
+        persisted config. Used by Switch-AdaptiveProfile to report the active
+        models back to the caller.
+    #>
+    param([string]$SessionId)
+    $config = JsonToDict (Get-Config -SessionId $SessionId)
+    return @{
+        workerModel      = Coalesce $config['workerModel'] ''
+        workerProvider   = Coalesce $config['workerProvider'] ''
+        workerAgent      = Coalesce $config['workerAgent'] 'goose'
+        reviewerModel    = Coalesce $config['reviewerModel'] ''
+        reviewerProvider = Coalesce $config['reviewerProvider'] ''
+        reviewerAgent    = Coalesce $config['reviewerAgent'] 'goose'
+        monitorModel     = Coalesce $config['monitorModel'] ''
+        monitorProvider  = Coalesce $config['monitorProvider'] ''
+        monitorAgent     = Coalesce $config['monitorAgent'] 'goose'
+        maxIterations    = [int](Coalesce $config['maxIterations'] 10)
+        initialBackoff   = [int](Coalesce $config['initialBackoff'] 5)
+        throttleDelay    = [int](Coalesce $config['throttleDelay'] 0)
+        maxRetries       = [int](Coalesce $config['maxRetries'] 3)
     }
-    Ensure-StateDir -SessionId $SessionId
-    $profile = Get-Content $profilePath -Raw | ConvertFrom-Json
-    $props = @($profile.PSObject.Properties.Name)
-    $config = [PSCustomObject]@{
-        workerModel              = if ($props -contains 'workerModel') { [string]$profile.workerModel } else { '' }
-        workerProvider           = if ($props -contains 'workerProvider') { [string]$profile.workerProvider } else { '' }
-        workerAgent              = if ($props -contains 'workerAgent' -and $profile.workerAgent) { [string]$profile.workerAgent } else { 'goose' }
-        reviewerModel            = if ($props -contains 'reviewerModel') { [string]$profile.reviewerModel } else { '' }
-        reviewerProvider         = if ($props -contains 'reviewerProvider') { [string]$profile.reviewerProvider } else { '' }
-        reviewerAgent            = if ($props -contains 'reviewerAgent' -and $profile.reviewerAgent) { [string]$profile.reviewerAgent } else { 'goose' }
-        monitorModel             = if ($props -contains 'monitorModel') { [string]$profile.monitorModel } else { '' }
-        monitorProvider          = if ($props -contains 'monitorProvider') { [string]$profile.monitorProvider } else { '' }
-        monitorAgent             = if ($props -contains 'monitorAgent' -and $profile.monitorAgent) { [string]$profile.monitorAgent } else { 'goose' }
-        maxIterations            = if ($props -contains 'maxIterations' -and $profile.maxIterations) { [int]$profile.maxIterations } else { 10 }
-        initialBackoff           = if ($props -contains 'initialBackoff' -and $profile.initialBackoff) { [int]$profile.initialBackoff } else { 5 }
-        throttleDelay            = if ($props -contains 'throttleDelay' -and $null -ne $profile.throttleDelay) { [int]$profile.throttleDelay } else { 0 }
-        maxRetries               = if ($props -contains 'maxRetries' -and $profile.maxRetries) { [int]$profile.maxRetries } else { 3 }
-        crossModelReviewEnforced = $true
-        workGuidelines           = if ($props -contains 'workGuidelines') { [string]$profile.workGuidelines } else { '' }
-        reviewGuidelines         = if ($props -contains 'reviewGuidelines') { [string]$profile.reviewGuidelines } else { '' }
-        configuredAt             = (Get-Date).ToString('o')
-    }
-    $json = ConvertTo-Json -InputObject $config -Depth 10
-    $json | Set-Content -Path (Get-StateFile -SessionId $SessionId -FileName 'config.json') -Encoding UTF8
-    Write-Host "[ADAPTIVE] Applied profile: $ProfileName" -ForegroundColor Green
 }
 
 function Switch-AdaptiveProfile {
@@ -1931,7 +1805,8 @@ function Switch-AdaptiveProfile {
         $spec = Resolve-ProfileSpec -ProfileValue $NewProfile
         if (-not $spec) {
             Write-Host "[ERROR] Unknown harness profile: $NewProfile" -ForegroundColor Red
-            return $null
+            # Report the unchanged state so callers never dereference a null result.
+            return (Get-ProfileState -SessionId $SessionId)
         }
         $existing = JsonToDict (Get-Config -SessionId $SessionId)
         $maxIterations = if ($existing -and $existing['maxIterations']) { [int]$existing['maxIterations'] }
@@ -1952,26 +1827,11 @@ function Switch-AdaptiveProfile {
             -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries
     }
     else {
-        # Legacy static JSON profile
-        Apply-Profile -SessionId $SessionId -ProfileName $NewProfile
+        Write-Host "[ERROR] Unknown harness profile: $NewProfile (expected <harness>|<tier>)" -ForegroundColor Red
+        return (Get-ProfileState -SessionId $SessionId)
     }
 
-    $config = JsonToDict (Get-Config -SessionId $SessionId)
-    return @{
-        workerModel      = Coalesce $config['workerModel'] ''
-        workerProvider   = Coalesce $config['workerProvider'] ''
-        workerAgent      = Coalesce $config['workerAgent'] 'goose'
-        reviewerModel    = Coalesce $config['reviewerModel'] ''
-        reviewerProvider = Coalesce $config['reviewerProvider'] ''
-        reviewerAgent    = Coalesce $config['reviewerAgent'] 'goose'
-        monitorModel     = Coalesce $config['monitorModel'] ''
-        monitorProvider  = Coalesce $config['monitorProvider'] ''
-        monitorAgent     = Coalesce $config['monitorAgent'] 'goose'
-        maxIterations    = [int](Coalesce $config['maxIterations'] 10)
-        initialBackoff   = [int](Coalesce $config['initialBackoff'] 5)
-        throttleDelay    = [int](Coalesce $config['throttleDelay'] 0)
-        maxRetries       = [int](Coalesce $config['maxRetries'] 3)
-    }
+    return (Get-ProfileState -SessionId $SessionId)
 }
 
 # =============================================================================
@@ -1985,10 +1845,10 @@ function Run-Cli {
         Write-Host ""
         Write-Host "Modes:"
         Write-Host "  MCP Server  : .\ralph-wiggum-loop.ps1 [--stdio | --http | --streamable-http] [--port PORT]"
-        Write-Host "  CLI Mode    : .\ralph-wiggum-loop.ps1 [options] `"task description`" [--profile pro]"
+        Write-Host "  CLI Mode    : .\ralph-wiggum-loop.ps1 [options] `"task description`" [--profile nvidia/goose|pro]"
         Write-Host ""
         Write-Host "Options:"
-        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose), harness|tier, or legacy JSON profile name"
+        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose) or harness|tier (ultra, pro, plus, lite)"
         Write-Host "  --worker-model MODEL         Worker model (default: `$env:RALPH_WORKER_MODEL)"
         Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:RALPH_WORKER_PROVIDER)"
         Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:RALPH_WORKER_AGENT)"
@@ -2126,21 +1986,8 @@ function Run-Cli {
             if (-not $cliAgentSet)       { $monitorAgent = $adaptiveSpec.Agent }
         }
         else {
-            # Legacy static JSON profile
-            $profilePath = Resolve-ProfilePath -ProfileName $currentProfile
-            if ($profilePath) {
-                $profile = Get-Content $profilePath -Raw | ConvertFrom-Json
-                $props = @($profile.PSObject.Properties.Name)
-                if (-not $workerModel -and ($props -contains 'workerModel'))         { $workerModel = $profile.workerModel }
-                if (-not $workerProvider -and ($props -contains 'workerProvider'))   { $workerProvider = $profile.workerProvider }
-                if (-not $workerAgent -and ($props -contains 'workerAgent'))         { $workerAgent = $profile.workerAgent }
-                if (-not $reviewerModel -and ($props -contains 'reviewerModel'))     { $reviewerModel = $profile.reviewerModel }
-                if (-not $reviewerProvider -and ($props -contains 'reviewerProvider')) { $reviewerProvider = $profile.reviewerProvider }
-                if (-not $reviewerAgent -and ($props -contains 'reviewerAgent'))     { $reviewerAgent = $profile.reviewerAgent }
-                if (-not $monitorModel -and ($props -contains 'monitorModel'))       { $monitorModel = $profile.monitorModel }
-                if (-not $monitorProvider -and ($props -contains 'monitorProvider')) { $monitorProvider = $profile.monitorProvider }
-                if (-not $monitorAgent -and ($props -contains 'monitorAgent'))       { $monitorAgent = $profile.monitorAgent }
-            }
+            Write-Host "[ERROR] Unknown harness profile: $currentProfile (expected <harness>|<tier>)" -ForegroundColor Red
+            exit 1
         }
     }
     if ($cliProfile) {
@@ -2161,36 +2008,13 @@ function Run-Cli {
             Write-Host "[PROFILE] Loaded dynamic harness profile: $($cliSpec.Spec) (model: $($cliSpec.WorkerModel), provider: $($cliSpec.WorkerProvider))" -ForegroundColor Cyan
         }
         else {
-            # Legacy static JSON profile
-            $profilePath = Resolve-ProfilePath -ProfileName $cliProfile
-            if ($profilePath) {
-                $profile = Get-Content $profilePath -Raw | ConvertFrom-Json
-                $props = @($profile.PSObject.Properties.Name)
-                if (-not $workerModel -and ($props -contains 'workerModel'))           { $workerModel = $profile.workerModel }
-                if (-not $workerProvider -and ($props -contains 'workerProvider'))     { $workerProvider = $profile.workerProvider }
-                if ($props -contains 'workerAgent' -and $profile.workerAgent)          { $workerAgent = $profile.workerAgent }
-                if (-not $reviewerModel -and ($props -contains 'reviewerModel'))       { $reviewerModel = $profile.reviewerModel }
-                if (-not $reviewerProvider -and ($props -contains 'reviewerProvider')) { $reviewerProvider = $profile.reviewerProvider }
-                if ($props -contains 'reviewerAgent' -and $profile.reviewerAgent)      { $reviewerAgent = $profile.reviewerAgent }
-                if (-not $monitorModel -and ($props -contains 'monitorModel'))         { $monitorModel = $profile.monitorModel }
-                if (-not $monitorProvider -and ($props -contains 'monitorProvider'))   { $monitorProvider = $profile.monitorProvider }
-                if ($props -contains 'monitorAgent' -and $profile.monitorAgent)        { $monitorAgent = $profile.monitorAgent }
-                if ($props -contains 'maxIterations' -and $profile.maxIterations)      { $maxIterations = [int]$profile.maxIterations }
-                if ($props -contains 'initialBackoff' -and $profile.initialBackoff)    { $initialBackoff = [int]$profile.initialBackoff }
-                if ($props -contains 'throttleDelay' -and $null -ne $profile.throttleDelay) { $throttleDelay = [int]$profile.throttleDelay }
-                if ($props -contains 'maxRetries' -and $profile.maxRetries)            { $maxRetries = [int]$profile.maxRetries }
-                $currentProfile = (Split-Path $profilePath -Leaf) -replace '\.json$', ''
-                Write-Host "[PROFILE] Loaded profile: $currentProfile" -ForegroundColor Cyan
-            }
-            else {
-                Write-Host "[ERROR] Profile not found: $cliProfile (not a known harness and not a profile file)" -ForegroundColor Red
-                exit 1
-            }
+            Write-Host "[ERROR] Unknown harness profile: $cliProfile (expected <harness>|<tier>; available: $(($script:HarnessModelCatalog.Keys | Sort-Object) -join ', '))" -ForegroundColor Red
+            exit 1
         }
     }
     if (-not $workerModel -or -not $workerProvider -or -not $reviewerModel -or -not $reviewerProvider) {
         if ([Console]::IsInputRedirected -or (-not [Environment]::UserInteractive)) {
-            [Console]::Error.WriteLine("[ERROR] Missing required worker/reviewer model or provider in non-interactive mode. Use --profile <harness|harness|tier|lite|plus|pro|super|ultra> or pass --worker-model, --worker-provider, --reviewer-model, --reviewer-provider.")
+            [Console]::Error.WriteLine("[ERROR] Missing required worker/reviewer model or provider in non-interactive mode. Use --profile <harness|harness|tier> or pass --worker-model, --worker-provider, --reviewer-model, --reviewer-provider.")
             exit 1
         }
     }

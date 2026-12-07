@@ -68,7 +68,7 @@ $HOME\.agents\ralph-wiggum-loop\
 $HOME\.agents\skills\ralph-wiggum-loop\
 ```
 
-The installer uses only PowerShell file operations; no deployment module is required. Run the same command again to update an installation. The `bin`, `profiles`, embedded skill, canonical skill, and hooks/commands directories are mirrored, so stale files in those managed directories are removed.
+The installer uses only PowerShell file operations; no deployment module is required. Run the same command again to update an installation. The `bin`, embedded skill, canonical skill, and hooks/commands directories are mirrored, so stale files in those managed directories are removed.
 
 Use `-AgentsRoot` to install both destinations below a different base directory:
 
@@ -116,11 +116,11 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 ### 1. CLI Mode
 - **Linux / macOS (Bash):**
   ```bash
-  ./bin/ralph-wiggum-loop.sh "Implement user authentication with JWT tokens" --profile pro
+  ./bin/ralph-wiggum-loop.sh "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
   ```
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\ralph-wiggum-loop.ps1 "Implement user authentication with JWT tokens" --profile pro
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\ralph-wiggum-loop.ps1 "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
   ```
 
 ### 2. MCP Server (`stdio` Mode)

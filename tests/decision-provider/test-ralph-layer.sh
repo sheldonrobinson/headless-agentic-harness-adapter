@@ -13,7 +13,7 @@ RALPH_STATE_BASE="$(mktemp -d)"
 export RALPH_STATE_BASE
 
 # The script is loaded from a temporary copy, so point PLUGIN_ROOT at the real
-# repository: legacy JSON profiles (profiles/*.json) are resolved from there.
+# repository: the harness catalog and recipe assets are resolved from there.
 export PLUGIN_ROOT="${REPO_ROOT}"
 
 # ralph-wiggum-loop.sh resolves its own directory from $0 and only runs its
@@ -155,10 +155,34 @@ assert_eq "typed ship confirmed" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decisi
 assert_eq "typed ship confirmed not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 assert_eq "typed ship confirmed agreement" "true" "$(printf '%s' "${REV}" | jq -r '.agreement')"
 
-# 9. Legacy JSON profiles carry the optional decision-provider settings
+# 9. Harness profiles drive the session configuration; the legacy static JSON
+#    profile mechanism has been removed.
+assert_eq "legacy JSON profile directory removed" "no" \
+    "$([ -d "${PLUGIN_ROOT}/profiles" ] && echo yes || echo no)"
+assert_eq "legacy apply_profile removed" "no" \
+    "$(type apply_profile >/dev/null 2>&1 && echo yes || echo no)"
+assert_eq "legacy resolve_profile_path removed" "no" \
+    "$(type resolve_profile_path >/dev/null 2>&1 && echo yes || echo no)"
+
+assert_eq "harness profile rejects legacy profile name" "1" \
+    "$(set_profile_spec 'pro' >/dev/null 2>&1; echo $?)"
+assert_eq "harness profile rejects legacy json path" "1" \
+    "$(set_profile_spec "${PLUGIN_ROOT}/profiles/pro.json" >/dev/null 2>&1; echo $?)"
+
+set_profile_spec 'nvidia/goose|pro' >/dev/null 2>&1
+assert_eq "harness profile resolves tier" "pro" "${_PS_TIER}"
+assert_eq "harness profile resolves agent" "goose" "${_PS_AGENT}"
+assert_eq "harness profile resolves worker model" "nvidia/nemotron-3.5-super-vl-120b-a12b" "${_PS_WM}"
+assert_eq "harness profile resolves worker provider" "nvidia" "${_PS_WP}"
+
 PROFILE_SESSION="profile-session"
-apply_profile "${PROFILE_SESSION}" "pro" >/dev/null 2>&1
+set_config "${PROFILE_SESSION}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" \
+    10 true "${_PS_AGENT}" "${_PS_AGENT}" "" "" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" >/dev/null 2>&1
 PROFILE_CONFIG=$(get_config "${PROFILE_SESSION}")
+assert_eq "harness profile worker model recorded" "nvidia/nemotron-3.5-super-vl-120b-a12b" \
+    "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.workerModel')"
+assert_eq "harness profile reviewer provider recorded" "nvidia" \
+    "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.reviewerProvider')"
 assert_eq "profile decision mode" "off" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionMode')"
 assert_eq "profile decision ship threshold" "0.95" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionShipMinProbability')"
 assert_eq "profile decision revise threshold" "0.80" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionReviseMinProbability')"
@@ -193,6 +217,15 @@ assert_eq "profile spec resolves canonical harness" "openrouter/pi" \
     "$(set_profile_spec 'openrouter/pi|lite' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
 assert_eq "profile spec rejects unknown harness" "1" \
     "$(set_profile_spec 'nope/nope' ultra >/dev/null 2>&1; echo $?)"
+
+# Adaptive switching only understands harness|tier specs; the legacy static
+# profile names are gone.
+assert_eq "adaptive switch ignores legacy profile name" "" \
+    "$(get_adaptive_profile_switch 'quality' 'resource' 'pro')"
+assert_eq "adaptive switch resolves harness spec" "nvidia/goose|pro" \
+    "$(get_adaptive_profile_switch 'quality' 'resource' 'nvidia/goose|ultra')"
+assert_eq "adaptive switch rejects unknown harness" "" \
+    "$(get_adaptive_profile_switch 'quality' 'resource' 'nope/nope|ultra')"
 
 assert_eq "provider catalog openai decisions url" "https://api.openai.com/v1/decisions" \
     "$(printf '%s' "${PROVIDER_CATALOG[openai]:-}" | cut -d'|' -f5)"

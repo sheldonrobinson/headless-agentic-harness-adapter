@@ -24,24 +24,24 @@ Per the [Agent Skills Specification](https://agentskills.io/specification), inst
   ```bash
   mkdir -p .agents/skills
   cp -R skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
-  cp -R bin profiles io.github.sheldonrobinson.ralph-wiggum-loop .agents/skills/ralph-wiggum-loop/
+  cp -R bin io.github.sheldonrobinson.ralph-wiggum-loop .agents/skills/ralph-wiggum-loop/
   ```
   ```powershell
   New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
   Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
-  Copy-Item -Recurse -Force bin, profiles, io.github.sheldonrobinson.ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
+  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
   ```
 - **User-level install (`~/.agents/skills/ralph-wiggum-loop/`):**
   ```bash
   mkdir -p ~/.agents/skills
   cp -R skills/ralph-wiggum-loop ~/.agents/skills/ralph-wiggum-loop
-  cp -R bin profiles io.github.sheldonrobinson.ralph-wiggum-loop ~/.agents/skills/ralph-wiggum-loop/
+  cp -R bin io.github.sheldonrobinson.ralph-wiggum-loop ~/.agents/skills/ralph-wiggum-loop/
   ```
 - **Via Skill Installers (`npx skills` / `openskills`):**
   ```bash
   npx skills add sheldonrobinson/ralph-wiggum-loop
   ```
-  Generic skill installers may copy only the skill subdirectory. If `bin`, `profiles`, or `io.github.sheldonrobinson.ralph-wiggum-loop` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
+  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.ralph-wiggum-loop` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
 
 ---
 
@@ -128,14 +128,14 @@ To run the full multi-model loop directly from the shell:
 - **Linux / macOS (Bash):**
   ```bash
   ./bin/script-runner.sh ralph-wiggum-loop "Implement spec from specs/auth/spec.md" \
-    --profile pro \
+    --profile nvidia/goose|pro \
     --max-iterations 10
   ```
 - **Windows (PowerShell):**
   ```powershell
   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop `
     "Implement spec from specs/auth/spec.md" `
-    --profile pro `
+    --profile nvidia/goose|pro `
     --max-iterations 10
   ```
   *(If `pwsh` is not installed on Windows, replace `pwsh` with `powershell.exe`.)*
@@ -264,8 +264,7 @@ To manually verify a running `streamable-http` server:
    - `INDETERMINATE` - insufficient information to decide; child nodes are added to gather more information.
 
    Configure via environment variables: `RALPH_GOAL_DECISION_MODEL`, `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`,
-   `RALPH_GOAL_DECISION_STRATEGY` (the original `RALPH_DECISION_MODEL` / `RALPH_DECISION_PROVIDER` names are still honoured
-   while the typed Decisions API layer below is disabled, i.e. `RALPH_DECISION_MODE=off`). Exposed through the
+   `RALPH_GOAL_DECISION_STRATEGY`. Exposed through the
    `ralph_loop_decide` MCP tool and reflected in `ralph_loop_get_status` as `lastDecision`, `lastDecisionReasoning`,
    `lastDecisionChildNodes`, and `lastDecisionIteration`.
 
@@ -417,22 +416,7 @@ Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-mo
 Credentials stay in the environment (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`/`AZURE_OPENAI_TOKEN`, `GEMINI_API_KEY`,
 `MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`) and are never written to session state.
 
-The same non-secret values can be pinned in a legacy JSON profile (`profiles/lite.json`, `plus.json`, `pro.json`,
-`super.json`, `ultra.json`):
-
-```json
-{
-  "decisionMode": "off",
-  "decisionServiceProvider": "",
-  "decisionServiceModel": "",
-  "decisionShipMinProbability": "0.95",
-  "decisionReviseMinProbability": "0.80",
-  "decisionTimeoutSeconds": "30"
-}
-```
-
-Profile values take precedence over the environment defaults for that session; leave `decisionMode` as `off` until the
-shadow mode has been evaluated with real credentials and representative tasks.
+Keep `RALPH_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
 
 `OPENAI_BASE_URL` is honoured **only** by the native OpenAI adapter (default `https://api.openai.com/v1`). HTTPS is
 required except for localhost/loopback addresses, authorization is never forwarded across cross-origin redirects, and the

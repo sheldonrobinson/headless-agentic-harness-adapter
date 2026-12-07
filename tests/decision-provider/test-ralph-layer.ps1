@@ -46,22 +46,6 @@ function Assert-True {
 $env:RALPH_STATE_BASE = Join-Path ([System.IO.Path]::GetTempPath()) ("ralph-layer-ps-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $env:RALPH_STATE_BASE -Force | Out-Null
 
-# A legacy JSON profile may carry the optional decision-provider settings.
-$profilePath = Join-Path $env:RALPH_STATE_BASE 'profile.json'
-[ordered]@{
-    workerModel                  = 'wm'
-    workerProvider               = 'wp'
-    reviewerModel                = 'rm'
-    reviewerProvider             = 'rp'
-    decisionMode                 = 'shadow'
-    decisionServiceProvider      = 'gemini'
-    decisionServiceModel         = 'gemini-decision-1'
-    decisionShipMinProbability   = '0.90'
-    decisionReviseMinProbability = '0.75'
-    decisionTimeoutSeconds       = '45'
-} | ConvertTo-Json | Set-Content -Path $profilePath -Encoding UTF8
-$env:RALPH_PROFILE = $profilePath
-
 $source = Get-Content (Join-Path $repoRoot 'bin\ralph-wiggum-loop.ps1') -Raw
 $marker = '# MAIN ENTRY POINT'
 $cut = $source.IndexOf($marker)
@@ -80,14 +64,19 @@ $session = 'test-session'
 
 Write-Host '== powershell ralph decision layer =='
 
-# 0. Legacy JSON profile decision settings are applied
-Assert-Eq 'profile decision mode' 'shadow' $script:DecisionServiceMode
-Assert-Eq 'profile decision provider' 'gemini' $script:DecisionServiceProvider
-Assert-Eq 'profile decision model' 'gemini-decision-1' $script:DecisionServiceModel
-Assert-Eq 'profile ship threshold' '0.90' $script:DecisionShipMinProbability
-Assert-Eq 'profile revise threshold' '0.75' $script:DecisionReviseMinProbability
-Assert-Eq 'profile timeout' '45' $script:DecisionTimeoutSeconds
-$env:RALPH_PROFILE = $null
+# 0. The legacy static JSON profile mechanism has been removed. Only the dynamic
+#    harness catalog remains, and the goal-tree decision model no longer falls
+#    back to the RALPH_DECISION_* names.
+Assert-True 'legacy JSON profile directory removed' (-not (Test-Path (Join-Path $repoRoot 'profiles')))
+Assert-True 'legacy Apply-Profile removed' (-not (Get-Command Apply-Profile -ErrorAction SilentlyContinue))
+Assert-True 'legacy Resolve-ProfilePath removed' (-not (Get-Command Resolve-ProfilePath -ErrorAction SilentlyContinue))
+Assert-True 'legacy Get-ProfileValue removed' (-not (Get-Command Get-ProfileValue -ErrorAction SilentlyContinue))
+Assert-Eq 'goal tree model ignores RALPH_DECISION_MODEL fallback' '' $script:DecisionModel
+Assert-Eq 'goal tree provider ignores RALPH_DECISION_PROVIDER fallback' '' $script:DecisionProvider
+Assert-Eq 'decision service mode default' 'off' $script:DecisionServiceMode
+Assert-Eq 'decision ship threshold default' '0.95' $script:DecisionShipMinProbability
+Assert-Eq 'decision revise threshold default' '0.80' $script:DecisionReviseMinProbability
+Assert-Eq 'decision timeout default' '30' $script:DecisionTimeoutSeconds
 
 # 1. Hints are stored and rendered
 $hint = Add-RalphHint -SessionId $session -Text 'Prefer small diffs' -Type 'guidance' -Source 'manual'
@@ -262,6 +251,34 @@ Assert-Eq 'profile spec resolves legacy alias' 'nvidia/goose' $aliasSpec.Harness
 $canonicalSpec = Resolve-ProfileSpec -ProfileValue 'openrouter/pi|lite'
 Assert-Eq 'profile spec resolves canonical harness' 'openrouter/pi' $canonicalSpec.Harness
 Assert-Eq 'profile spec rejects unknown harness' '' (Resolve-ProfileSpec -ProfileValue 'nope/nope' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
+Assert-Eq 'profile spec rejects legacy profile name' '' (Resolve-ProfileSpec -ProfileValue 'pro' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
+
+# Adaptive switching only understands harness|tier specs; the legacy static
+# profile names are gone.
+Assert-Eq 'adaptive switch ignores legacy profile name' '' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'pro' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
+Assert-Eq 'adaptive switch resolves harness spec' 'nvidia/goose|pro' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nvidia/goose|ultra')
+Assert-Eq 'adaptive switch rejects unknown harness' '' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nope/nope|ultra' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
+
+# Harness profiles drive the session configuration; the legacy JSON profile
+# mechanism has been removed.
+$harnessSpec = Resolve-ProfileSpec -ProfileValue 'nvidia/goose|pro'
+Assert-Eq 'harness profile resolves tier' 'pro' $harnessSpec.Tier
+Assert-Eq 'harness profile resolves agent' 'goose' $harnessSpec.Agent
+Assert-Eq 'harness profile resolves worker model' 'nvidia/nemotron-3.5-super-vl-120b-a12b' $harnessSpec.WorkerModel
+Assert-Eq 'harness profile resolves worker provider' 'nvidia' $harnessSpec.WorkerProvider
+
+$profileSession = 'profile-session'
+Set-Config -SessionId $profileSession -WorkerModel $harnessSpec.WorkerModel -WorkerProvider $harnessSpec.WorkerProvider `
+    -ReviewerModel $harnessSpec.ReviewerModel -ReviewerProvider $harnessSpec.ReviewerProvider -MaxIterations 10 `
+    -CrossModelEnforced $true -WorkerAgent $harnessSpec.Agent -ReviewerAgent $harnessSpec.Agent `
+    -MonitorModel $harnessSpec.MonitorModel -MonitorProvider $harnessSpec.MonitorProvider -MonitorAgent $harnessSpec.Agent
+$profileConfig = JsonToDict (Get-Config -SessionId $profileSession)
+Assert-Eq 'harness profile worker model recorded' 'nvidia/nemotron-3.5-super-vl-120b-a12b' $profileConfig['workerModel']
+Assert-Eq 'harness profile reviewer provider recorded' 'nvidia' $profileConfig['reviewerProvider']
+Assert-Eq 'profile decision mode' 'off' $profileConfig['decisionMode']
+Assert-Eq 'profile decision ship threshold' '0.95' $profileConfig['decisionShipMinProbability']
+Assert-Eq 'profile decision revise threshold' '0.80' $profileConfig['decisionReviseMinProbability']
+Assert-Eq 'profile decision timeout' '30' $profileConfig['decisionTimeoutSeconds']
 
 Assert-Eq 'provider catalog openai decisions url' 'https://api.openai.com/v1/decisions' $script:ProviderCatalog['openai'].decisionsUrl
 Assert-Eq 'provider catalog google api key env' 'GEMINI_API_KEY' $script:ProviderCatalog['google'].apiKeyEnv

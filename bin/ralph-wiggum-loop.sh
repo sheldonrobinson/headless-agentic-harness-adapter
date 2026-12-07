@@ -60,10 +60,9 @@ MONITOR_MODEL="${RALPH_MONITOR_MODEL:-}"
 MONITOR_PROVIDER="${RALPH_MONITOR_PROVIDER:-${RALPH_MONITON_PROVIDER:-}}"
 MONITOR_AGENT="${RALPH_MONITOR_AGENT:-goose}"
 # The typed Decisions API provider layer (decision-provider.sh) owns
-# RALPH_DECISION_MODE / RALPH_DECISION_PROVIDER / RALPH_DECISION_MODEL once it is
-# enabled. The goal tree decision model therefore prefers the dedicated
-# RALPH_GOAL_DECISION_* variables and only falls back to the original
-# RALPH_DECISION_* names while the Decisions API layer stays disabled.
+# RALPH_DECISION_MODE / RALPH_DECISION_PROVIDER / RALPH_DECISION_MODEL. The goal
+# tree decision model is configured independently through the dedicated
+# RALPH_GOAL_DECISION_* variables and never reads the RALPH_DECISION_* names.
 DECISION_SERVICE_MODE="${RALPH_DECISION_MODE:-off}"
 DECISION_SERVICE_PROVIDER="${RALPH_DECISION_PROVIDER:-}"
 DECISION_SERVICE_MODEL="${RALPH_DECISION_MODEL:-}"
@@ -75,14 +74,6 @@ DECISION_MODEL="${RALPH_GOAL_DECISION_MODEL:-}"
 DECISION_PROVIDER="${RALPH_GOAL_DECISION_PROVIDER:-}"
 DECISION_AGENT="${RALPH_GOAL_DECISION_AGENT:-goose}"
 DECISION_STRATEGY="${RALPH_GOAL_DECISION_STRATEGY:-goal-tree}"
-
-# Legacy fallback: while the Decisions API layer is disabled, keep honouring the
-# original RALPH_DECISION_MODEL / RALPH_DECISION_PROVIDER names for the goal
-# tree decision model so existing setups continue to work unchanged.
-if [ -z "${DECISION_MODEL}" ] && [ "${DECISION_SERVICE_MODE}" = "off" ] && [ -n "${RALPH_DECISION_MODEL:-}" ]; then
-    DECISION_MODEL="${RALPH_DECISION_MODEL}"
-    DECISION_PROVIDER="${RALPH_DECISION_PROVIDER:-}"
-fi
 
 DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
 
@@ -398,27 +389,6 @@ validate_cross_model() {
 # =============================================================================
 # ADAPTIVE PROFILE SWITCHING
 # =============================================================================
-resolve_profile_path() {
-    _rpp_name="${1}"
-    for _rpp_cand in \
-        "${PLUGIN_ROOT:-}/profiles/${_rpp_name}.json" \
-        "${PLUGIN_ROOT:-}/profiles/${_rpp_name}" \
-        "${WORKSPACE:-}/profiles/${_rpp_name}.json" \
-        "${WORKSPACE:-}/profiles/${_rpp_name}" \
-        "${WORKSPACE:-}/${_rpp_name}" \
-        "${_rpp_name}" \
-        "${SCRIPT_DIR:-}/../profiles/${_rpp_name}.json" \
-        "${SCRIPT_DIR:-}/../profiles/${_rpp_name}" \
-        "${SCRIPT_DIR:-}/profiles/${_rpp_name}.json" \
-        "${SCRIPT_DIR:-}/profiles/${_rpp_name}"
-    do
-        if [ -f "${_rpp_cand}" ]; then
-            echo "${_rpp_cand}"
-            return 0
-        fi
-    done
-    return 1
-}
 
 # Resolves a harness name (including legacy aliases) to its canonical key.
 # Prints the canonical harness key, or nothing when the harness is unknown.
@@ -585,47 +555,6 @@ resolve_profile_spec() {
     return 0
 }
 
-# Legacy static JSON profile support (backwards compatibility only - adaptive
-# switching uses the dynamic harness catalog).
-apply_profile() {
-    _ap_session="${1}"
-    _ap_name="${2}"
-
-    if ! _ap_path="$(resolve_profile_path "${_ap_name}")"; then
-        echo "[ERROR] Profile file not found: ${_ap_name}" >&2
-        return 1
-    fi
-
-    ensure_state_dir "${_ap_session}"
-
-    _ap_wm=$(jq -r '.workerModel // empty' "${_ap_path}")
-    _ap_wp=$(jq -r '.workerProvider // empty' "${_ap_path}")
-    _ap_wa=$(jq -r '.workerAgent // "goose"' "${_ap_path}")
-    _ap_rm=$(jq -r '.reviewerModel // empty' "${_ap_path}")
-    _ap_rp=$(jq -r '.reviewerProvider // empty' "${_ap_path}")
-    _ap_ra=$(jq -r '.reviewerAgent // "goose"' "${_ap_path}")
-    _ap_mm=$(jq -r '.monitorModel // empty' "${_ap_path}")
-    _ap_mp=$(jq -r '.monitorProvider // empty' "${_ap_path}")
-    _ap_ma=$(jq -r '.monitorAgent // "goose"' "${_ap_path}")
-    _ap_mi=$(jq -r '.maxIterations // 10' "${_ap_path}")
-    _ap_ib=$(jq -r '.initialBackoff // 5' "${_ap_path}")
-    _ap_td=$(jq -r '.throttleDelay // 0' "${_ap_path}")
-    _ap_mr=$(jq -r '.maxRetries // 3' "${_ap_path}")
-    _ap_wg=$(jq -r '.workGuidelines // empty' "${_ap_path}")
-    _ap_rg=$(jq -r '.reviewGuidelines // empty' "${_ap_path}")
-    _ap_dm=$(jq -r '.decisionMode // empty' "${_ap_path}")
-    _ap_dsp=$(jq -r '.decisionServiceProvider // empty' "${_ap_path}")
-    _ap_dsm=$(jq -r '.decisionServiceModel // empty' "${_ap_path}")
-    _ap_dship=$(jq -r '.decisionShipMinProbability // empty' "${_ap_path}")
-    _ap_drev=$(jq -r '.decisionReviseMinProbability // empty' "${_ap_path}")
-    _ap_dto=$(jq -r '.decisionTimeoutSeconds // empty' "${_ap_path}")
-
-    set_config "${_ap_session}" "${_ap_wm}" "${_ap_wp}" "${_ap_rm}" "${_ap_rp}" "${_ap_mi}" "true" "${_ap_wa}" "${_ap_ra}" "${_ap_wg}" "${_ap_rg}" "${_ap_mm}" "${_ap_mp}" "${_ap_ma}" "${_ap_ib}" "${_ap_td}" "${_ap_mr}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${_ap_dm:-${DECISION_SERVICE_MODE:-off}}" "${_ap_dsp:-${DECISION_SERVICE_PROVIDER:-}}" "${_ap_dsm:-${DECISION_SERVICE_MODEL:-}}" "${_ap_dship:-${DECISION_SHIP_MIN_PROBABILITY:-0.95}}" "${_ap_drev:-${DECISION_REVISE_MIN_PROBABILITY:-0.80}}" "${_ap_dto:-${DECISION_TIMEOUT_SECONDS:-30}}"
-
-    echo "[ADAPTIVE] Applied profile: ${_ap_name}" >&2
-    return 0
-}
-
 test_resource_trigger() {
     _trt_wo="${1:-}"
     _trt_ro="${2:-}"
@@ -711,33 +640,6 @@ get_adaptive_profile_switch() {
             return
             ;;
     esac
-
-    # Legacy path: static JSON profile names (lite/plus/pro/super/ultra)
-    case "${_gaps_strategy}:${_gaps_trigger}" in
-        quality:resource|price:resource) _gaps_legacy="ultra super pro plus lite" ;;
-        quality:quality|price:quality)   _gaps_legacy="lite plus pro super ultra" ;;
-        balanced:resource) _gaps_legacy="pro plus lite" ;;
-        balanced:quality)  _gaps_legacy="pro super ultra" ;;
-        *) echo ""; return ;;
-    esac
-
-    _gaps_first=""
-    _gaps_return_next="false"
-    for _gaps_item in ${_gaps_legacy}; do
-        if [ -z "${_gaps_first}" ]; then
-            _gaps_first="${_gaps_item}"
-        fi
-        if [ "${_gaps_return_next}" = "true" ]; then
-            echo "${_gaps_item}"
-            return
-        fi
-        if [ "${_gaps_item}" = "${_gaps_current}" ]; then
-            _gaps_return_next="true"
-        fi
-    done
-
-    # Wrap around or default to first item
-    echo "${_gaps_first}"
 }
 
 switch_adaptive_profile() {
@@ -764,10 +666,8 @@ switch_adaptive_profile() {
             set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${RALPH_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${RALPH_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${RALPH_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
             ;;
         *)
-            # Legacy static JSON profile
-            if ! apply_profile "${_sap_session}" "${_sap_new}"; then
-                return 1
-            fi
+            echo "[ERROR] Unknown harness profile: ${_sap_new} (expected <harness>|<tier>)" >&2
+            return 1
             ;;
     esac
 
@@ -2225,10 +2125,10 @@ run_cli() {
                 echo ""
                 echo "Modes:"
                 echo "  MCP Server  : $0 [--stdio | --http | --streamable-http] [--port PORT]"
-                echo "  CLI Mode    : $0 [options] \"task description\" [--profile pro]"
+                echo "  CLI Mode    : $0 [options] \"task description\" [--profile nvidia/goose|pro]"
                 echo ""
                 echo "Options:"
-                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose), harness|tier, or legacy JSON profile name"
+                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose) or harness|tier (ultra, pro, plus, lite)"
                 echo "  --worker-model MODEL         Worker model (default: \$RALPH_WORKER_MODEL)"
                 echo "  --worker-provider PROVIDER   Worker provider (default: \$RALPH_WORKER_PROVIDER)"
                 echo "  --worker-agent AGENT         Worker agent (default: \$RALPH_WORKER_AGENT)"
@@ -2381,28 +2281,12 @@ run_cli() {
             fi
             _rc_cur_prof="${_PS_HARNESS}|${_PS_TIER}"
             echo "[PROFILE] Loaded dynamic harness profile: ${_rc_cur_prof} (model: ${_PS_WM}, provider: ${_PS_WP})" >&2
-        # Backwards compatibility: load from JSON file
-        elif _rc_prof_path="$(resolve_profile_path "${_rc_prof_name}")"; then
-            [ -z "${_rc_wm}" ] && _rc_wm=$(jq -r '.workerModel // empty' "${_rc_prof_path}")
-            [ -z "${_rc_wp}" ] && _rc_wp=$(jq -r '.workerProvider // empty' "${_rc_prof_path}")
-            _rc_wa=$(jq -r '.workerAgent // "goose"' "${_rc_prof_path}")
-            [ -z "${_rc_rm}" ] && _rc_rm=$(jq -r '.reviewerModel // empty' "${_rc_prof_path}")
-            [ -z "${_rc_rp}" ] && _rc_rp=$(jq -r '.reviewerProvider // empty' "${_rc_prof_path}")
-            _rc_ra=$(jq -r '.reviewerAgent // "goose"' "${_rc_prof_path}")
-            [ -z "${_rc_mm}" ] && _rc_mm=$(jq -r '.monitorModel // empty' "${_rc_prof_path}")
-            [ -z "${_rc_mp}" ] && _rc_mp=$(jq -r '.monitorProvider // empty' "${_rc_prof_path}")
-            _rc_ma=$(jq -r '.monitorAgent // "goose"' "${_rc_prof_path}")
-            _rc_max_iter=$(jq -r '.maxIterations // 10' "${_rc_prof_path}")
-            _rc_backoff=$(jq -r '.initialBackoff // 5' "${_rc_prof_path}")
-            _rc_throttle=$(jq -r '.throttleDelay // 0' "${_rc_prof_path}")
-            _rc_retries=$(jq -r '.maxRetries // 3' "${_rc_prof_path}")
-            _rc_cur_prof="${_rc_prof_name}"
         else
             if [ "${_rc_prof_fatal}" = "true" ]; then
-                echo "[ERROR] Profile not found: ${_rc_prof_name} (not a known harness and not a profile file)" >&2
+                echo "[ERROR] Unknown harness profile: ${_rc_prof_name} (expected <harness>|<tier>; available: $(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | sort | tr '\n' ' '))" >&2
                 exit 1
             fi
-            echo "[WARNING] RALPH_PROFILE '${_rc_prof_name}' not found in harness catalog or as a profile file" >&2
+            echo "[WARNING] RALPH_PROFILE '${_rc_prof_name}' is not a known harness" >&2
         fi
     fi
 
@@ -2428,7 +2312,7 @@ run_cli() {
 
     if [ -z "${_rc_wm}" ] || [ -z "${_rc_wp}" ] || [ -z "${_rc_rm}" ] || [ -z "${_rc_rp}" ]; then
         if [ ! -t 0 ]; then
-            echo "[ERROR] Missing required worker/reviewer model or provider in non-interactive mode. Use --profile <lite|plus|pro|super|ultra> or pass --worker-model, --worker-provider, --reviewer-model, --reviewer-provider." >&2
+            echo "[ERROR] Missing required worker/reviewer model or provider in non-interactive mode. Use --profile <harness|harness|tier> or pass --worker-model, --worker-provider, --reviewer-model, --reviewer-provider." >&2
             exit 1
         fi
     fi

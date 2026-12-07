@@ -36,6 +36,8 @@ ralph-wiggum-loop/
 |   +-- mcp-sdk.psm1                    # Generic PowerShell MCP SDK (stdio + streamable-http)
 |   +-- ralph-wiggum-loop.sh            # Bash MCP server & CLI loop runner
 |   +-- ralph-wiggum-loop.ps1           # PowerShell MCP server & CLI loop runner
+|   +-- decision-provider.sh            # Bash typed Decisions API provider layer
+|   +-- decision-provider.psm1          # PowerShell typed Decisions API provider layer
 +-- .agents/skills/ralph-wiggum-loop/   # Canonical Agent Skills installation path
 |   +-- SKILL.md                        # Skill metadata & instructions
 |   +-- references/
@@ -53,7 +55,6 @@ ralph-wiggum-loop/
 |       +-- ralph-loop.md
 |       +-- cancel-ralph.md
 |       +-- help.md
-+-- profiles/                           # Quality profiles (lite, plus, pro, super, ultra)
 ```
 
 ---
@@ -130,19 +131,8 @@ Configuration: `RALPH_DECISION_MODE`, `RALPH_DECISION_PROVIDER`, `RALPH_DECISION
 (plus CLI equivalents `--decision-mode`, `--decision-provider`, `--decision-model`,
 `--decision-ship-min-probability`, `--decision-revise-min-probability`, `--decision-timeout`).
 
-The same non-secret values can be pinned in a legacy JSON profile (`profiles/lite.json`, `plus.json`, `pro.json`,
-`super.json`, `ultra.json`):
-
-```json
-{
-  "decisionMode": "off",
-  "decisionServiceProvider": "",
-  "decisionServiceModel": "",
-  "decisionShipMinProbability": "0.95",
-  "decisionReviseMinProbability": "0.80",
-  "decisionTimeoutSeconds": "30"
-}
-```
+The same non-secret values can be pinned per session through the MCP `ralph_loop_initialize` arguments and
+the `--decision-*` CLI options; they are written to the session `config.json` and never leave the machine.
 
 The monitor stage wraps both the Work and Review stages: in `hybrid` mode it can `interrupt` processing (checkpointing to
 `monitor-checkpoint.json` and reporting `interrupted`) and inject `hints` (persisted in `hints.json`, added manually via

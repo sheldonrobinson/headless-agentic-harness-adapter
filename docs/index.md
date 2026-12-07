@@ -47,7 +47,7 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 - **Goal-Tree Decision Model**: `ralph_loop_decide` evaluates a goal-tree node as `COMPLETE`, `REVISIT`, or `INDETERMINATE` (configured with `RALPH_GOAL_DECISION_*`).
 - **Optional Typed Decisions API Layer**: `off` / `shadow` / `hybrid` provider layer (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that strengthens the review judgment while the generative reviewer keeps ownership of `REVISE` feedback, `SHIP` confirmation, and fallback. See [Decision Model and Decision Provider Layer](./README.md#decision-model-and-decision-provider-layer).
 - **In-Session Stop Hooks (`io.github.sheldonrobinson.ralph-wiggum-loop/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
-- **5 Quality Profiles**: `lite`, `plus`, `pro`, `super`, `ultra` with adaptive profile switching and rate-limit backoff.
+- **Tiered Harness Profiles**: select any catalog harness with `--profile <harness>` or `--profile <harness>|<tier>` (`ultra`, `pro`, `plus`, `lite`) with adaptive tier switching and rate-limit backoff.
 - **Refreshed Harness / Provider Catalog**: 10 canonical `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`, `openrouter/pi`, `nvidia/codewhale`, `bifrost/codewhale`, `nvidia/goose`, `bifrost/goose`) plus a legacy alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
 
 ## Quick Start
@@ -67,7 +67,7 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 ### 2. Run via Polyglot Script Runner
 ```bash
 # Linux / macOS (Bash)
-./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile pro
+./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
 
 # Or start MCP Server (stdio)
 ./bin/script-runner.sh ralph-wiggum-loop --stdio
@@ -78,7 +78,7 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 
 ```powershell
 # Windows (PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
 
 # Or start MCP Server (stdio)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop --stdio
