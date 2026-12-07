@@ -164,6 +164,46 @@ assert_eq "profile decision ship threshold" "0.95" "$(printf '%s' "${PROFILE_CON
 assert_eq "profile decision revise threshold" "0.80" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionReviseMinProbability')"
 assert_eq "profile decision timeout" "30" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionTimeoutSeconds')"
 
+# 10. Harness / provider catalog refreshed from the adapter list
+assert_eq "catalog has anthropic/claude-code" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[anthropic/claude-code]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has google/antigravity" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[google/antigravity]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has microsoft/copilot" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[microsoft/copilot]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has opencode/opencode" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[opencode/opencode]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has openrouter/pi" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[openrouter/pi]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has nvidia/codewhale" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/codewhale]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has bifrost/codewhale" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[bifrost/codewhale]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has nvidia/goose" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/goose]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has bifrost/goose" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[bifrost/goose]:-}" ] && echo yes || echo no)"
+assert_eq "catalog dropped legacy anthropic/claude key" "no" "$([ -n "${HARNESS_MODEL_CATALOG[anthropic/claude]:-}" ] && echo yes || echo no)"
+
+assert_eq "alias anthropic/claude resolves" "anthropic/claude-code" "$(resolve_harness_name 'anthropic/claude' || true)"
+assert_eq "alias gemini/antigravity resolves" "google/antigravity" "$(resolve_harness_name 'gemini/antigravity' || true)"
+assert_eq "alias copilot/copilot resolves" "microsoft/copilot" "$(resolve_harness_name 'copilot/copilot' || true)"
+assert_eq "alias goose/goose resolves" "nvidia/goose" "$(resolve_harness_name 'goose/goose' || true)"
+assert_eq "canonical harness resolves to itself" "openai/codex" "$(resolve_harness_name 'openai/codex' || true)"
+assert_eq "unknown harness resolves empty" "" "$(resolve_harness_name 'nope/nope' || true)"
+assert_eq "alias harness agent" "claude" "$(get_harness_agent 'anthropic/claude')"
+assert_eq "antigravity harness agent" "agy" "$(get_harness_agent 'google/antigravity')"
+assert_eq "agent agy maps to harness" "google/antigravity" "$(get_harness_for_agent 'agy')"
+assert_eq "agent codewhale maps to harness" "nvidia/codewhale" "$(get_harness_for_agent 'codewhale')"
+
+assert_eq "profile spec resolves legacy alias" "nvidia/goose" \
+    "$(set_profile_spec 'goose/goose' ultra >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
+assert_eq "profile spec resolves canonical harness" "openrouter/pi" \
+    "$(set_profile_spec 'openrouter/pi|lite' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
+assert_eq "profile spec rejects unknown harness" "1" \
+    "$(set_profile_spec 'nope/nope' ultra >/dev/null 2>&1; echo $?)"
+
+assert_eq "provider catalog openai decisions url" "https://api.openai.com/v1/decisions" \
+    "$(printf '%s' "${PROVIDER_CATALOG[openai]:-}" | cut -d'|' -f5)"
+assert_eq "provider catalog google api key env" "GEMINI_API_KEY" \
+    "$(printf '%s' "${PROVIDER_CATALOG[google]:-}" | cut -d'|' -f1)"
+assert_eq "provider catalog microsoft decisions model" "microsoft-decision-1.1" \
+    "$(printf '%s' "${PROVIDER_CATALOG[microsoft]:-}" | cut -d'|' -f6)"
+assert_eq "provider catalog has typesafe" "yes" "$([ -n "${PROVIDER_CATALOG[typesafe]:-}" ] && echo yes || echo no)"
+assert_eq "provider catalog has aisense" "yes" "$([ -n "${PROVIDER_CATALOG[aisense]:-}" ] && echo yes || echo no)"
+assert_eq "provider catalog has groq" "yes" "$([ -n "${PROVIDER_CATALOG[groq]:-}" ] && echo yes || echo no)"
+
 rm -rf "${RALPH_STATE_BASE}" "${LIB_DIR}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="

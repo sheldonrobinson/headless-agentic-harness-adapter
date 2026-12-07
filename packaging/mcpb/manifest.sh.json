@@ -98,7 +98,7 @@
     },
     {
       "name": "ralph_loop_list_harnesses",
-      "description": "List all available AI harnesses (anthropic/claude, openai/codex, gemini/antigravity, copilot/copilot, goose/goose)."
+      "description": "List all available AI harnesses (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose)."
     },
     {
       "name": "ralph_loop_get_models",

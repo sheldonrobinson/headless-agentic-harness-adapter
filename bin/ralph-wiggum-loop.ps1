@@ -122,60 +122,119 @@ $script:MonitorProvider = Coalesce $env:RALPH_MONITOR_PROVIDER (Coalesce $env:RA
 $script:MonitorAgent = Coalesce $env:RALPH_MONITOR_AGENT 'goose'
 
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
+# Sourced from references/headless-agent-harness-adapter-list.md
 # Each entry: @{ model = 'model-name'; provider = 'provider-name'; tier = 'lite|plus|pro|ultra' }
 $script:HarnessModelCatalog = @{
-    'anthropic/claude'   = @(
+    'anthropic/claude-code' = @(
         @{ model='fable-5-2'; provider='anthropic'; tier='ultra' },
-        @{ model='opus-5-5'; provider='anthropic'; tier='pro' },
-        @{ model='sonnet-5-5'; provider='anthropic'; tier='plus' },
+        @{ model='sonnet-5-5'; provider='anthropic'; tier='pro' },
         @{ model='haiku-5-5'; provider='anthropic'; tier='lite' }
     )
-    'openai/codex'       = @(
+    'openai/codex'          = @(
         @{ model='gpt-6.2-astra'; provider='openai'; tier='ultra' },
         @{ model='gpt-6.2-sol'; provider='openai'; tier='pro' },
-        @{ model='gpt-6.1-terra'; provider='openai'; tier='plus' },
         @{ model='gpt-6-luna'; provider='openai'; tier='lite' }
     )
-    'gemini/antigravity' = @(
+    'google/antigravity'    = @(
         @{ model='gemini-4-carbon'; provider='google'; tier='ultra' },
         @{ model='gemini-4-neon'; provider='google'; tier='pro' },
-        @{ model='gemini-4-hydrogen'; provider='google'; tier='plus' },
-        @{ model='gemini-4-argon'; provider='google'; tier='lite' }
+        @{ model='gemini-4-hydrogen'; provider='google'; tier='plus' }
     )
-    'copilot/copilot'    = @(
-        @{ model='kimi-k3.1-pro'; provider='copilot'; tier='ultra' },
-        @{ model='deepseek-v4.1-flash-1017'; provider='copilot'; tier='pro' },
-        @{ model='phi-4-reasoning'; provider='copilot'; tier='plus' },
-        @{ model='phi-4-mini-reasoning'; provider='copilot'; tier='lite' }
+    'microsoft/copilot'     = @(
+        @{ model='mai-code-2'; provider='microsoft'; tier='ultra' },
+        @{ model='mai-code-2-flash'; provider='microsoft'; tier='pro' },
+        @{ model='mai-code-1.1-flash'; provider='microsoft'; tier='lite' }
     )
-    'goose/goose'        = @(
-        @{ model='moonshotai/kimi-k3.1-pro'; provider='NVIDIA'; tier='ultra' },
-        @{ model='nvidia/nemotron-3.5-super-vl-120b-a12b'; provider='NVIDIA'; tier='pro' },
-        @{ model='nvidia/nemotron-3.5-lightning-30b-a3b'; provider='NVIDIA'; tier='plus' },
-        @{ model='nvidia/nemotron-3.5-bolt-e4b'; provider='NVIDIA'; tier='lite' }
+    'opencode/opencode'     = @(
+        @{ model='qwen4-max-free'; provider='opencode'; tier='ultra' },
+        @{ model='mimo-v2.6-flash-free'; provider='opencode'; tier='pro' },
+        @{ model='hy4-flash-free'; provider='opencode'; tier='lite' }
     )
+    'openrouter/pi'         = @(
+        @{ model='particle-ai/particle-1:free'; provider='openrouter'; tier='ultra' },
+        @{ model='baidu/ernie-5.5-flash-preview:free'; provider='openrouter'; tier='pro' },
+        @{ model='recursive/flint-v1.1:free'; provider='openrouter'; tier='lite' }
+    )
+    'nvidia/codewhale'      = @(
+        @{ model='stepfun-ai/step-5-preview'; provider='nvidia'; tier='ultra' },
+        @{ model='minimaxai/minimax-m3.1-flash'; provider='nvidia'; tier='pro' },
+        @{ model='poolside/laguna-xs-2.1'; provider='nvidia'; tier='lite' }
+    )
+    'bifrost/codewhale'     = @(
+        @{ model='moonshotai/kimi-k3.1-pro'; provider='bifrost'; tier='ultra' },
+        @{ model='z-ai/glm-5.3-flash'; provider='bifrost'; tier='pro' },
+        @{ model='poolside/laguna-xs-2.1'; provider='bifrost'; tier='lite' }
+    )
+    'nvidia/goose'          = @(
+        @{ model='nvidia/nemotron-3-ultra-550b-a55b'; provider='nvidia'; tier='ultra' },
+        @{ model='nvidia/nemotron-3.5-super-vl-120b-a12b'; provider='nvidia'; tier='pro' },
+        @{ model='nvidia/nemotron-3.5-lightning-30b-a3b'; provider='nvidia'; tier='plus' }
+    )
+    'bifrost/goose'         = @(
+        @{ model='mistralai/mistral-large-4-1t-a52b'; provider='bifrost'; tier='ultra' },
+        @{ model='thinkingmachines/inkling-2-small'; provider='bifrost'; tier='pro' },
+        @{ model='nvidia/nemotron-3.5-lightning-30b-a3b'; provider='bifrost'; tier='plus' }
+    )
+}
+
+# Legacy harness aliases kept so existing profiles and configs keep working
+$script:HarnessAliases = @{
+    'anthropic/claude'   = 'anthropic/claude-code'
+    'gemini/antigravity' = 'google/antigravity'
+    'copilot/copilot'    = 'microsoft/copilot'
+    'goose/goose'        = 'nvidia/goose'
 }
 
 # Harness -> agent CLI mapping (which CLI binary drives the harness)
 $script:HarnessAgents = @{
-    'anthropic/claude'   = 'claude'
-    'openai/codex'       = 'codex'
-    'gemini/antigravity' = 'antigravity'
-    'copilot/copilot'    = 'copilot'
-    'goose/goose'        = 'goose'
+    'anthropic/claude-code' = 'claude'
+    'openai/codex'          = 'codex'
+    'google/antigravity'    = 'agy'
+    'microsoft/copilot'     = 'copilot'
+    'opencode/opencode'     = 'opencode'
+    'openrouter/pi'         = 'pi'
+    'nvidia/codewhale'      = 'codewhale'
+    'bifrost/codewhale'     = 'codewhale'
+    'nvidia/goose'          = 'goose'
+    'bifrost/goose'         = 'goose'
 }
 
 # Agent -> harness mapping (used to pick a harness for adaptive switching)
 $script:AgentHarnesses = @{
-    'claude'      = 'anthropic/claude'
-    'anthropic'   = 'anthropic/claude'
+    'claude'      = 'anthropic/claude-code'
+    'claude-code' = 'anthropic/claude-code'
+    'anthropic'   = 'anthropic/claude-code'
     'codex'       = 'openai/codex'
     'openai'      = 'openai/codex'
-    'antigravity' = 'gemini/antigravity'
-    'gemini'      = 'gemini/antigravity'
-    'google'      = 'gemini/antigravity'
-    'copilot'     = 'copilot/copilot'
-    'goose'       = 'goose/goose'
+    'agy'         = 'google/antigravity'
+    'antigravity' = 'google/antigravity'
+    'gemini'      = 'google/antigravity'
+    'google'      = 'google/antigravity'
+    'copilot'     = 'microsoft/copilot'
+    'microsoft'   = 'microsoft/copilot'
+    'opencode'    = 'opencode/opencode'
+    'pi'          = 'openrouter/pi'
+    'openrouter'  = 'openrouter/pi'
+    'codewhale'   = 'nvidia/codewhale'
+    'nvidia'      = 'nvidia/codewhale'
+    'bifrost'     = 'bifrost/codewhale'
+    'goose'       = 'nvidia/goose'
+}
+
+# Provider catalog: REST/CLI metadata per provider
+# Sourced from references/headless-agent-harness-adapter-list.md
+$script:ProviderCatalog = @{
+    'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel=''; docs='https://platform.claude.com/docs' }
+    'openai'     = @{ apiKeyEnv='OPENAI_API_KEY'; baseUrl='https://api.openai.com/'; cli='openai'; apiFamily='Responses'; decisionsUrl='https://api.openai.com/v1/decisions'; decisionsModel='gpt-6-luna'; docs='https://developers.openai.com/' }
+    'google'     = @{ apiKeyEnv='GEMINI_API_KEY'; baseUrl='https://generativelanguage.googleapis.com/v1beta'; cli='gemini-api'; apiFamily='Interactions'; decisionsUrl='https://generativelanguage.googleapis.com/v1beta/decisions'; decisionsModel='gemini-decision-1'; docs='https://aistudio.google.com/docs' }
+    'microsoft'  = @{ apiKeyEnv='GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='Response'; decisionsUrl='http://api.individual.githubcopilot.com/v1/decisions'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
+    'opencode'   = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/inference'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/inference/systemone/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
+    'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='pi'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
+    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://build.nvidia.com/' }
+    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions'; decisionsModel='antdigital/lingdt-decision-fast-1.0:free'; docs='https://docs.getbifrost.ai/' }
+    'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://console.groq.com/docs/' }
+    'typesafe'   = @{ apiKeyEnv='TYPESAFE_API_KEY'; baseUrl='https://api.typesafe.ai/v1'; cli='jev-cli'; apiFamily='SystemOne'; decisionsUrl='https://api.typesafe.ai/v1/systemone'; decisionsModel='jev-latestt'; docs='https://docs.typesafe.ai/api/system-one' }
+    'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
 }
 
 # Canonical tier ordering (highest capability/cost first)
@@ -183,7 +242,8 @@ $script:TierOrder = @('ultra', 'pro', 'plus', 'lite')
 
 function Get-HarnessAgent {
     param([string]$Harness)
-    if ($Harness -and $script:HarnessAgents.ContainsKey($Harness)) { return $script:HarnessAgents[$Harness] }
+    $resolved = Resolve-HarnessName -Harness $Harness
+    if ($resolved -and $script:HarnessAgents.ContainsKey($resolved)) { return $script:HarnessAgents[$resolved] }
     return ''
 }
 
@@ -193,9 +253,22 @@ function Get-HarnessForAgent {
     return ''
 }
 
+function Resolve-HarnessName {
+    <#
+    .SYNOPSIS
+        Resolve a harness name (including legacy aliases) to its canonical key.
+    #>
+    param([string]$Harness)
+    if (-not $Harness) { return '' }
+    if ($script:HarnessModelCatalog.ContainsKey($Harness)) { return $Harness }
+    if ($script:HarnessAliases.ContainsKey($Harness)) { return $script:HarnessAliases[$Harness] }
+    return ''
+}
+
 function Get-HarnessModels {
     param([string]$Harness)
-    if ($Harness -and $script:HarnessModelCatalog.ContainsKey($Harness)) { return @($script:HarnessModelCatalog[$Harness]) }
+    $resolved = Resolve-HarnessName -Harness $Harness
+    if ($resolved) { return @($script:HarnessModelCatalog[$resolved]) }
     return @()
 }
 
@@ -212,8 +285,8 @@ function Resolve-ProfileSpec {
         Resolves a dynamic profile spec into concrete worker/reviewer/monitor settings.
     .DESCRIPTION
         Accepted forms:
-          'goose/goose'       -> harness with the default tier (ultra)
-          'goose/goose|pro'   -> harness with an explicit tier
+          'nvidia/goose'      -> harness with the default tier (ultra)
+          'nvidia/goose|pro'  -> harness with an explicit tier
         Returns $null when the value does not name a known harness. Legacy JSON
         profiles (lite/plus/pro/super/ultra) are resolved by Resolve-ProfilePath.
     #>
@@ -226,6 +299,10 @@ function Resolve-ProfileSpec {
         $harness = $parts[0].Trim()
         if ($parts.Count -gt 1 -and $parts[1].Trim()) { $tier = $parts[1].Trim().ToLower() }
     }
+    # Resolve legacy aliases (e.g. 'goose/goose') to the canonical harness key.
+    $resolvedHarness = Resolve-HarnessName -Harness $harness
+    if (-not $resolvedHarness) { return $null }
+    $harness = $resolvedHarness
     # Wrap in @(): an empty result would otherwise unroll to $null and break the
     # .Count lookup under Set-StrictMode (legacy JSON profiles hit this path).
     $models = @(Get-HarnessModels -Harness $harness)
@@ -882,7 +959,11 @@ function Call-WorkerLlm {
             'google'      { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
             'gemini'      { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
             'antigravity' { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
+            'agy'         { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
             'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
+            'opencode'  { return opencode run --model $WorkerModel $prompt 2>$null }
+            'pi'        { return pi --model $WorkerModel $prompt 2>$null }
+            'codewhale' { return codewhale run --model $WorkerModel $prompt 2>$null }
             'goose' {
                 $gooseParams = @("task=$Task", "sessionId=$SessionId")
                 if ($Feedback) { $gooseParams += "feedback=$Feedback" }
@@ -941,7 +1022,11 @@ function Call-ReviewerLlm {
             'google'      { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
             'gemini'      { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
             'antigravity' { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
+            'agy'         { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
             'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
+            'opencode'  { return opencode run --model $ReviewerModel $prompt 2>$null }
+            'pi'        { return pi --model $ReviewerModel $prompt 2>$null }
+            'codewhale' { return codewhale run --model $ReviewerModel $prompt 2>$null }
             'goose' {
                 $gooseParams = @("task=$Task", "work=$Work", "summary=$Summary", "sessionId=$SessionId")
                 $gooseArgs = @('run')
@@ -1006,7 +1091,11 @@ function Call-MonitorLlm {
             'google'      { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
             'gemini'      { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
             'antigravity' { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
+            'agy'         { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
             'copilot'     { return $Prompt | copilot -p --allow-all-tools 2>$null }
+            'opencode'    { return opencode run --model $MonitorModel $Prompt 2>$null }
+            'pi'          { return pi --model $MonitorModel $Prompt 2>$null }
+            'codewhale'   { return codewhale run --model $MonitorModel $Prompt 2>$null }
             'goose' {
                 $env:GOOSE_MODEL = $MonitorModel
                 $env:GOOSE_PROVIDER = $MonitorProvider
@@ -1079,7 +1168,11 @@ function Call-DecisionModel {
             'google'      { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
             'gemini'      { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
             'antigravity' { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
+            'agy'         { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
             'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
+            'opencode'  { return opencode run --model $DecisionModel $prompt 2>$null }
+            'pi'        { return pi --model $DecisionModel $prompt 2>$null }
+            'codewhale' { return codewhale run --model $DecisionModel $prompt 2>$null }
             'goose' {
                 $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")
                 if ($Work) { $gooseParams += "work=$Work" }
@@ -1895,7 +1988,7 @@ function Run-Cli {
         Write-Host "  CLI Mode    : .\ralph-wiggum-loop.ps1 [options] `"task description`" [--profile pro]"
         Write-Host ""
         Write-Host "Options:"
-        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude, openai/codex, gemini/antigravity, copilot/copilot, goose/goose), harness|tier, or legacy JSON profile name"
+        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose), harness|tier, or legacy JSON profile name"
         Write-Host "  --worker-model MODEL         Worker model (default: `$env:RALPH_WORKER_MODEL)"
         Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:RALPH_WORKER_PROVIDER)"
         Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:RALPH_WORKER_AGENT)"
@@ -2016,7 +2109,7 @@ function Run-Cli {
         if (-not $currentProfile) {
             # Start from the dynamic harness catalog using the strategy's start tier
             $startHarness = Get-HarnessForAgent -Agent $workerAgent
-            if (-not $startHarness) { $startHarness = 'goose/goose' }
+            if (-not $startHarness) { $startHarness = 'nvidia/goose' }
             $startTier = $script:AdaptiveOrders[$adaptiveStrategy]['start']
             $currentProfile = "$startHarness|$startTier"
         }
@@ -2102,10 +2195,10 @@ function Run-Cli {
         }
     }
     if (-not $workerModel)      { Write-Host -NoNewline "Worker model: "; $workerModel = Read-Host; if (-not $workerModel) { exit 1 } }
-    if (-not $workerProvider)   { Write-Host -NoNewline "Worker provider (anthropic/openai/google/goose/copilot): "; $workerProvider = Read-Host; if (-not $workerProvider) { exit 1 } }
+    if (-not $workerProvider)   { Write-Host -NoNewline "Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq): "; $workerProvider = Read-Host; if (-not $workerProvider) { exit 1 } }
     if (-not $workerAgent)      { Write-Host -NoNewline "Worker agent (goose/claude/openai/gemini/copilot): "; $workerAgent = Read-Host; if (-not $workerAgent) { exit 1 } }
     if (-not $reviewerModel)    { Write-Host -NoNewline "Reviewer model (different from worker): "; $reviewerModel = Read-Host; if (-not $reviewerModel) { exit 1 } }
-    if (-not $reviewerProvider) { Write-Host -NoNewline "Reviewer provider (anthropic/openai/google/goose/copilot): "; $reviewerProvider = Read-Host; if (-not $reviewerProvider) { exit 1 } }
+    if (-not $reviewerProvider) { Write-Host -NoNewline "Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq): "; $reviewerProvider = Read-Host; if (-not $reviewerProvider) { exit 1 } }
     if (-not $reviewerAgent)    { Write-Host -NoNewline "Reviewer agent (goose/claude/openai/gemini/copilot): "; $reviewerAgent = Read-Host; if (-not $reviewerAgent) { exit 1 } }
 
     if ($workerModel -eq $reviewerModel -and $workerProvider -eq $reviewerProvider) {
@@ -2691,7 +2784,7 @@ function Handle-Run {
         }
         if (-not $currentProfile) {
             $startHarness = Get-HarnessForAgent -Agent $workerAgent
-            if (-not $startHarness) { $startHarness = 'goose/goose' }
+            if (-not $startHarness) { $startHarness = 'nvidia/goose' }
             $currentProfile = "$startHarness|$($script:AdaptiveOrders[$adaptiveStrategy]['start'])"
         }
     }
@@ -2884,14 +2977,14 @@ function global:Handle-ListTools {
                     task                     = @{ type = 'string'; description = 'The task or feature description for the worker to implement' }
                     maxIterations            = @{ type = 'integer'; description = 'Maximum number of iterations (-1 for unlimited, default: 10)' }
                     workerModel              = @{ type = 'string'; description = "Worker LLM model name (e.g., 'claude-3-5-sonnet')" }
-                    workerProvider           = @{ type = 'string'; description = 'Worker provider (anthropic, openai, google, copilot, goose)' }
-                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, openai, gemini, copilot, default: 'goose')" }
+                    workerProvider           = @{ type = 'string'; description = 'Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
+                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
                     reviewerModel            = @{ type = 'string'; description = "Reviewer LLM model name (e.g., 'gpt-4o')" }
-                    reviewerProvider         = @{ type = 'string'; description = 'Reviewer provider (anthropic, openai, google, copilot, goose)' }
-                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, openai, gemini, copilot, default: 'goose')" }
+                    reviewerProvider         = @{ type = 'string'; description = 'Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
+                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
                     monitorModel             = @{ type = 'string'; description = 'Monitoring agent model name (fallback supervisor)' }
-                    monitorProvider          = @{ type = 'string'; description = 'Monitoring agent provider (anthropic, openai, google, copilot, goose)' }
-                    monitorAgent             = @{ type = 'string'; description = "Monitoring agent CLI (goose, claude, openai, gemini, copilot, default: 'goose')" }
+                    monitorProvider          = @{ type = 'string'; description = 'Monitoring agent provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
+                    monitorAgent             = @{ type = 'string'; description = "Monitoring agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
                     crossModelReviewEnforced = @{ type = 'boolean'; description = 'Enforce cross-model review validation between worker and reviewer (default: true)' }
                     workGuidelines           = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines         = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
@@ -3040,20 +3133,20 @@ function global:Handle-ListTools {
                     task                     = @{ type = 'string'; description = 'Task description to accomplish' }
                     maxIterations            = @{ type = 'integer'; description = 'Maximum number of iterations (-1 for unlimited, default: 10)' }
                     workerModel              = @{ type = 'string'; description = 'Worker model name' }
-                    workerProvider           = @{ type = 'string'; description = 'Worker provider (anthropic, openai, google, copilot, goose)' }
-                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, openai, gemini, copilot, default: 'goose')" }
+                    workerProvider           = @{ type = 'string'; description = 'Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
+                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
                     reviewerModel            = @{ type = 'string'; description = 'Reviewer model name' }
-                    reviewerProvider         = @{ type = 'string'; description = 'Reviewer provider (anthropic, openai, google, copilot, goose)' }
-                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, openai, gemini, copilot, default: 'goose')" }
+                    reviewerProvider         = @{ type = 'string'; description = 'Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
+                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
                     monitorModel             = @{ type = 'string'; description = 'Monitor model name' }
                     monitorProvider          = @{ type = 'string'; description = 'Monitor provider' }
-                    monitorAgent             = @{ type = 'string'; description = "Monitor agent CLI (goose, claude, openai, gemini, copilot, default: 'goose')" }
+                    monitorAgent             = @{ type = 'string'; description = "Monitor agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
                     crossModelReviewEnforced = @{ type = 'boolean'; description = 'Enforce cross-model review validation (default: true)' }
                     workGuidelines           = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines         = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
                     enableAdaptive           = @{ type = 'boolean'; description = 'Enable adaptive profile switching (default: false)' }
                     adaptiveStrategy         = @{ type = 'string'; enum = @('quality', 'price', 'balanced'); description = 'Adaptive switching strategy (default: balanced)' }
-                    profile                  = @{ type = 'string'; description = "Profile spec for adaptive switching: harness name or harness|tier (e.g. 'goose/goose|pro')" }
+                    profile                  = @{ type = 'string'; description = "Profile spec for adaptive switching: harness name or harness|tier (e.g. 'nvidia/goose|pro')" }
                 }
                 required   = @('task', 'workerModel', 'workerProvider', 'reviewerModel', 'reviewerProvider')
             }
@@ -3072,7 +3165,7 @@ function global:Handle-ListTools {
             inputSchema = @{
                 type       = 'object'
                 properties = @{
-                    harness = @{ type = 'string'; description = "Harness name (anthropic/claude, openai/codex, gemini/antigravity, copilot/copilot, goose/goose)" }
+                    harness = @{ type = 'string'; description = "Harness name (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose)" }
                 }
                 required   = @('harness')
             }
@@ -3085,10 +3178,28 @@ function global:Handle-ListTools {
 function Handle-ListHarnesses {
     param($Id, $Params)
     $harnesses = @($script:HarnessModelCatalog.Keys | Sort-Object)
+    $aliases = @($script:HarnessAliases.Keys | Sort-Object | ForEach-Object {
+        [ordered]@{ alias = $_; harness = $script:HarnessAliases[$_] }
+    })
+    $providers = @($script:ProviderCatalog.Keys | Sort-Object | ForEach-Object {
+        $p = $script:ProviderCatalog[$_]
+        [ordered]@{
+            provider       = $_
+            apiKeyEnv      = $p.apiKeyEnv
+            baseUrl        = $p.baseUrl
+            cli            = $p.cli
+            apiFamily      = $p.apiFamily
+            decisionsUrl   = $p.decisionsUrl
+            decisionsModel = $p.decisionsModel
+            docs           = $p.docs
+        }
+    })
     $result = [ordered]@{
         success   = $true
         harnesses = $harnesses
         count     = $harnesses.Count
+        aliases   = $aliases
+        providers = $providers
     }
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
@@ -3100,16 +3211,17 @@ function Handle-GetModels {
     if (-not $harness) {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'Harness parameter is required')
     }
-    if (-not $script:HarnessModelCatalog.ContainsKey($harness)) {
+    $resolvedHarness = Resolve-HarnessName -Harness $harness
+    if (-not $resolvedHarness) {
         $available = ($script:HarnessModelCatalog.Keys | Sort-Object) -join ', '
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message "Unknown harness: $harness. Available: $available")
     }
-    $models = @($script:HarnessModelCatalog[$harness] | ForEach-Object {
+    $models = @($script:HarnessModelCatalog[$resolvedHarness] | ForEach-Object {
         [ordered]@{ model = $_.model; provider = $_.provider; tier = $_.tier }
     })
     $result = [ordered]@{
         success = $true
-        harness = $harness
+        harness = $resolvedHarness
         models  = $models
         count   = $models.Count
     }

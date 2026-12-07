@@ -168,6 +168,33 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-ralph
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 ```
 
+## Available Harnesses and Providers
+
+The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. A harness is a
+`provider/agent` pair; the agent half is the CLI that drives the model. Select one with `--profile <harness>` or
+`--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or inspect it at runtime with the
+`ralph_loop_list_harnesses` and `ralph_loop_get_models` MCP tools.
+
+| Harness | Provider | Agent CLI | Models (ultra / pro / plus / lite) |
+|---|---|---|---|
+| `anthropic/claude-code` | `anthropic` | `claude` | `fable-5-2` / `sonnet-5-5` / - / `haiku-5-5` |
+| `openai/codex` | `openai` | `codex` | `gpt-6.2-astra` / `gpt-6.2-sol` / - / `gpt-6-luna` |
+| `google/antigravity` | `google` | `agy` | `gemini-4-carbon` / `gemini-4-neon` / `gemini-4-hydrogen` / - |
+| `microsoft/copilot` | `microsoft` | `copilot` | `mai-code-2` / `mai-code-2-flash` / - / `mai-code-1.1-flash` |
+| `opencode/opencode` | `opencode` | `opencode` | `qwen4-max-free` / `mimo-v2.6-flash-free` / - / `hy4-flash-free` |
+| `openrouter/pi` | `openrouter` | `pi` | `particle-ai/particle-1:free` / `baidu/ernie-5.5-flash-preview:free` / - / `recursive/flint-v1.1:free` |
+| `nvidia/codewhale` | `nvidia` | `codewhale` | `stepfun-ai/step-5-preview` / `minimaxai/minimax-m3.1-flash` / - / `poolside/laguna-xs-2.1` |
+| `bifrost/codewhale` | `bifrost` | `codewhale` | `moonshotai/kimi-k3.1-pro` / `z-ai/glm-5.3-flash` / - / `poolside/laguna-xs-2.1` |
+| `nvidia/goose` | `nvidia` | `goose` | `nvidia/nemotron-3-ultra-550b-a55b` / `nvidia/nemotron-3.5-super-vl-120b-a12b` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `bifrost/goose` | `bifrost` | `goose` | `mistralai/mistral-large-4-1t-a52b` / `thinkingmachines/inkling-2-small` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
+
+Legacy harness names are still accepted and are resolved to their canonical harness: `anthropic/claude` ->
+`anthropic/claude-code`, `gemini/antigravity` -> `google/antigravity`, `copilot/copilot` -> `microsoft/copilot`,
+`goose/goose` -> `nvidia/goose`.
+
+`ralph_loop_list_harnesses` returns the canonical harness list, the legacy alias map and the provider catalog
+(api key env, base URL, CLI, API family, Decisions endpoint and Decisions model per provider).
+
 ## Polyglot Script Runner (`bin/script-runner`)
 
 Both `bin/script-runner.sh` and `bin/script-runner.ps1` (and `bin/script-runner`) share identical polyglot source code that runs natively in both POSIX `sh`/`bash` and PowerShell:

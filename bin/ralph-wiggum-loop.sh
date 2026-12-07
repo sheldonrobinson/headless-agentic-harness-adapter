@@ -90,33 +90,77 @@ DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
 # Each entry: "model|provider|tier" where tier is lite|plus|pro|ultra
 declare -A HARNESS_MODEL_CATALOG=(
-    [anthropic/claude]="fable-5-2|anthropic|ultra opus-5-5|anthropic|pro sonnet-5-5|anthropic|plus haiku-5-5|anthropic|lite"
-    [openai/codex]="gpt-6.2-astra|openai|ultra gpt-6.2-sol|openai|pro gpt-6.1-terra|openai|plus gpt-6-luna|openai|lite"
-    [gemini/antigravity]="gemini-4-carbon|google|ultra gemini-4-neon|google|pro gemini-4-hydrogen|google|plus gemini-4-argon|google|lite"
-    [copilot/copilot]="kimi-k3.1-pro|copilot|ultra deepseek-v4.1-flash-1017|copilot|pro phi-4-reasoning|copilot|plus phi-4-mini-reasoning|copilot|lite"
-    [goose/goose]="moonshotai/kimi-k3.1-pro|NVIDIA|ultra nvidia/nemotron-3.5-super-vl-120b-a12b|NVIDIA|pro nvidia/nemotron-3.5-lightning-30b-a3b|NVIDIA|plus nvidia/nemotron-3.5-bolt-e4b|NVIDIA|lite"
+    [anthropic/claude-code]="fable-5-2|anthropic|ultra sonnet-5-5|anthropic|pro haiku-5-5|anthropic|lite"
+    [openai/codex]="gpt-6.2-astra|openai|ultra gpt-6.2-sol|openai|pro gpt-6-luna|openai|lite"
+    [google/antigravity]="gemini-4-carbon|google|ultra gemini-4-neon|google|pro gemini-4-hydrogen|google|lite"
+    [microsoft/copilot]="mai-code-2|microsoft|ultra mai-code-2-flash|microsoft|pro mai-code-1.1-flash|microsoft|lite"
+    [opencode/opencode]="qwen4-max-free|opencode|ultra mimo-v2.6-flash-free|opencode|pro hy4-flash-free|opencode|lite"
+    [openrouter/pi]="particle-ai/particle-1:free|openrouter|ultra baidu/ernie-5.5-flash-preview:free|openrouter|pro recursive/flint-v1.1:free|openrouter|lite"
+    [nvidia/codewhale]="stepfun-ai/step-5-preview|nvidia|ultra minimaxai/minimax-m3.1-flash|nvidia|pro poolside/laguna-xs-2.1|nvidia|lite"
+    [bifrost/codewhale]="moonshotai/kimi-k3.1-pro|bifrost|ultra z-ai/glm-5.3-flash|bifrost|pro poolside/laguna-xs-2.1|bifrost|lite"
+    [nvidia/goose]="nvidia/nemotron-3-ultra-550b-a55b|nvidia|ultra nvidia/nemotron-3.5-super-vl-120b-a12b|nvidia|pro nvidia/nemotron-3.5-lightning-30b-a3b|nvidia|lite"
+    [bifrost/goose]="mistralai/mistral-large-4-1t-a52b|bifrost|ultra thinkingmachines/inkling-2-small|bifrost|pro nvidia/nemotron-3.5-lightning-30b-a3b|bifrost|lite"
+)
+
+# Legacy harness aliases kept so existing profiles and configs keep working
+declare -A HARNESS_ALIASES=(
+    [anthropic/claude]="anthropic/claude-code"
+    [gemini/antigravity]="google/antigravity"
+    [copilot/copilot]="microsoft/copilot"
+    [goose/goose]="nvidia/goose"
 )
 
 # Harness -> agent CLI mapping (which CLI binary drives the harness)
 declare -A HARNESS_AGENTS=(
-    [anthropic/claude]="claude"
+    [anthropic/claude-code]="claude"
     [openai/codex]="codex"
-    [gemini/antigravity]="antigravity"
-    [copilot/copilot]="copilot"
-    [goose/goose]="goose"
+    [google/antigravity]="agy"
+    [microsoft/copilot]="copilot"
+    [opencode/opencode]="opencode"
+    [openrouter/pi]="pi"
+    [nvidia/codewhale]="codewhale"
+    [bifrost/codewhale]="codewhale"
+    [nvidia/goose]="goose"
+    [bifrost/goose]="goose"
 )
 
 # Agent -> harness mapping (used to pick a harness for adaptive switching)
 declare -A AGENT_HARNESSES=(
-    [claude]="anthropic/claude"
-    [anthropic]="anthropic/claude"
+    [claude]="anthropic/claude-code"
+    [claude-code]="anthropic/claude-code"
+    [anthropic]="anthropic/claude-code"
     [codex]="openai/codex"
     [openai]="openai/codex"
-    [antigravity]="gemini/antigravity"
-    [gemini]="gemini/antigravity"
-    [google]="gemini/antigravity"
-    [copilot]="copilot/copilot"
-    [goose]="goose/goose"
+    [agy]="google/antigravity"
+    [antigravity]="google/antigravity"
+    [gemini]="google/antigravity"
+    [google]="google/antigravity"
+    [copilot]="microsoft/copilot"
+    [microsoft]="microsoft/copilot"
+    [opencode]="opencode/opencode"
+    [pi]="openrouter/pi"
+    [openrouter]="openrouter/pi"
+    [codewhale]="nvidia/codewhale"
+    [nvidia]="nvidia/codewhale"
+    [bifrost]="bifrost/codewhale"
+    [goose]="nvidia/goose"
+)
+
+# Provider catalog: REST/CLI metadata per provider
+# Sourced from references/headless-agent-harness-adapter-list.md
+# Fields: apiKeyEnv|baseUrl|cli|apiFamily|decisionsUrl|decisionsModel|docs
+declare -A PROVIDER_CATALOG=(
+    [anthropic]="ANTHROPIC_API_KEY|https://api.anthropic.com|ant|Messages||https://platform.claude.com/docs"
+    [openai]="OPENAI_API_KEY|https://api.openai.com/|openai|Responses|https://api.openai.com/v1/decisions|gpt-6-luna|https://developers.openai.com/"
+    [google]="GEMINI_API_KEY|https://generativelanguage.googleapis.com/v1beta|gemini-api|Interactions|https://generativelanguage.googleapis.com/v1beta/decisions|gemini-decision-1|https://aistudio.google.com/docs"
+    [microsoft]="GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|Response|http://api.individual.githubcopilot.com/v1/decisions|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
+    [opencode]="OPENCODE_API_KEY|https://opencode.ai/inference|opencode|Inference|https://opencode.ai/inference/systemone/v1/systemone|jev-1.13-free|https://opencode.ai/docs/api"
+    [openrouter]="OPENROUTER_API_KEY|https://openrouter.ai/api/|pi|Response|https://openrouter.ai/api/alpha/decisions|perplexity/pplx-decider-v1.3:free|https://openrouter.ai/docs/"
+    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|https://aisenseapi.com/services/v1/decide||https://build.nvidia.com/"
+    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/v1/decisions|antdigital/lingdt-decision-fast-1.0:free|https://docs.getbifrost.ai/"
+    [groq]="GROQ_API_KEY|https://api.groq.com/openai/||Responses||https://console.groq.com/docs/"
+    [typesafe]="TYPESAFE_API_KEY|https://api.typesafe.ai/v1|jev-cli|SystemOne|https://api.typesafe.ai/v1/systemone|jev-latestt|https://docs.typesafe.ai/api/system-one"
+    [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide||https://aisense.no/free-public-api-decide-api-endpoint"
 )
 
 CLI_TASK=""
@@ -376,11 +420,34 @@ resolve_profile_path() {
     return 1
 }
 
+# Resolves a harness name (including legacy aliases) to its canonical key.
+# Prints the canonical harness key, or nothing when the harness is unknown.
+resolve_harness_name() {
+    _rhn_harness="${1:-}"
+    if [ -z "${_rhn_harness}" ]; then
+        return 1
+    fi
+    if [ -n "${HARNESS_MODEL_CATALOG[${_rhn_harness}]:-}" ]; then
+        printf '%s' "${_rhn_harness}"
+        return 0
+    fi
+    _rhn_alias="${HARNESS_ALIASES[${_rhn_harness}]:-}"
+    if [ -n "${_rhn_alias}" ] && [ -n "${HARNESS_MODEL_CATALOG[${_rhn_alias}]:-}" ]; then
+        printf '%s' "${_rhn_alias}"
+        return 0
+    fi
+    return 1
+}
+
 # Returns the "model|provider|tier" catalog entry for a harness/tier pair
 harness_entry_by_tier() {
     _het_harness="${1:-}"
     _het_tier="${2:-}"
     if [ -z "${_het_harness}" ] || [ -z "${_het_tier}" ]; then
+        return 1
+    fi
+    _het_harness=$(resolve_harness_name "${_het_harness}" || printf '')
+    if [ -z "${_het_harness}" ]; then
         return 1
     fi
     _het_models="${HARNESS_MODEL_CATALOG[${_het_harness}]:-}"
@@ -403,7 +470,11 @@ get_harness_agent() {
         printf ''
         return 0
     fi
-    printf '%s' "${HARNESS_AGENTS[${1}]:-}"
+    _gha_harness=$(resolve_harness_name "${1}" || printf '')
+    if [ -z "${_gha_harness}" ]; then
+        _gha_harness="${1}"
+    fi
+    printf '%s' "${HARNESS_AGENTS[${_gha_harness}]:-}"
 }
 
 # Harness that drives an agent CLI (used by adaptive switching)
@@ -417,10 +488,10 @@ get_harness_for_agent() {
 
 # Resolves a dynamic profile spec into a pipe separated configuration string:
 #   harness|tier|agent|workerModel|workerProvider|reviewerModel|reviewerProvider|monitorModel|monitorProvider
-# Accepted inputs: 'goose/goose' (default tier ultra) or 'goose/goose|pro'
+# Accepted inputs: 'nvidia/goose' (default tier ultra) or 'nvidia/goose|pro'
 # Resolves a dynamic profile spec into the _PS_* variables.
 #   _PS_HARNESS _PS_TIER _PS_AGENT _PS_WM _PS_WP _PS_RM _PS_RP _PS_MM _PS_MP
-# Accepted inputs: 'goose/goose' (default tier ultra) or 'goose/goose|pro'
+# Accepted inputs: 'nvidia/goose' (default tier ultra) or 'nvidia/goose|pro'
 # Returns 1 when the value does not name a known harness.
 set_profile_spec() {
     _sps_value="${1:-}"
@@ -455,6 +526,12 @@ set_profile_spec() {
         return 1
     fi
 
+    # Resolve legacy aliases (e.g. 'goose/goose') to the canonical harness key.
+    _sps_resolved=$(resolve_harness_name "${_sps_harness}" || printf '')
+    if [ -z "${_sps_resolved}" ]; then
+        return 1
+    fi
+    _sps_harness="${_sps_resolved}"
     _sps_models="${HARNESS_MODEL_CATALOG[${_sps_harness}]:-}"
     if [ -z "${_sps_models}" ]; then
         return 1
@@ -605,10 +682,12 @@ get_adaptive_profile_switch() {
                 echo ""
                 return
             fi
-            if [ -z "${HARNESS_MODEL_CATALOG[${_gaps_harness}]:-}" ]; then
+            _gaps_resolved=$(resolve_harness_name "${_gaps_harness}" || printf '')
+            if [ -z "${_gaps_resolved}" ]; then
                 echo ""
                 return
             fi
+            _gaps_harness="${_gaps_resolved}"
             _gaps_next=""
             _gaps_found="false"
             for _gaps_item in ${_gaps_order}; do
@@ -931,8 +1010,11 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
     case "${_cd_agent}" in
         anthropic|claude) _cd_out=$(printf '%s' "${_cd_prompt}" | claude --model "${_cd_model}" --print 2>/dev/null || true) ;;
         openai|codex) _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model "${_cd_model}" --no-stream 2>/dev/null || true) ;;
-        google|gemini|antigravity) _cd_out=$(printf '%s' "${_cd_prompt}" | agy -p --model "${_cd_model}" --format=text 2>/dev/null || true) ;;
+        google|gemini|antigravity|agy) _cd_out=$(printf '%s' "${_cd_prompt}" | agy -p --model "${_cd_model}" --format=text 2>/dev/null || true) ;;
         copilot) _cd_out=$(printf '%s' "${_cd_prompt}" | copilot -p --allow-all-tools 2>/dev/null || true) ;;
+        opencode) _cd_out=$(opencode run --model "${_cd_model}" "${_cd_prompt}" 2>/dev/null || true) ;;
+        pi) _cd_out=$(pi --model "${_cd_model}" "${_cd_prompt}" 2>/dev/null || true) ;;
+        codewhale) _cd_out=$(codewhale run --model "${_cd_model}" "${_cd_prompt}" 2>/dev/null || true) ;;
         goose)
             _cd_state_dir="$(get_state_dir "${_cd_session}")"
             ensure_state_dir "${_cd_session}"
@@ -1369,11 +1451,20 @@ SUMMARY:
         openai|codex)
             execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream"
             ;;
-        google|gemini|antigravity)
+        google|gemini|antigravity|agy)
             execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | agy -p --model ${_clw_wm} --format=text"
             ;;
         copilot)
             execute_llm_with_retry "WORKER" "${_clw_session}" copilot -p --allow-all-tools "${_clw_prompt}"
+            ;;
+        opencode)
+            execute_llm_with_retry "WORKER" "${_clw_session}" opencode run --model "${_clw_wm}" "${_clw_prompt}"
+            ;;
+        pi)
+            execute_llm_with_retry "WORKER" "${_clw_session}" pi --model "${_clw_wm}" "${_clw_prompt}"
+            ;;
+        codewhale)
+            execute_llm_with_retry "WORKER" "${_clw_session}" codewhale run --model "${_clw_wm}" "${_clw_prompt}"
             ;;
         goose)
             _clw_params="task=${_clw_task} sessionId=${_clw_session}"
@@ -1471,11 +1562,20 @@ FEEDBACK: [your feedback, or empty if SHIP]"
         openai|codex)
             execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream"
             ;;
-        google|gemini|antigravity)
+        google|gemini|antigravity|agy)
             execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | agy -p --model ${_clr_rm} --format=text"
             ;;
         copilot)
             execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot -p --allow-all-tools "${_clr_prompt}"
+            ;;
+        opencode)
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run --model "${_clr_rm}" "${_clr_prompt}"
+            ;;
+        pi)
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" pi --model "${_clr_rm}" "${_clr_prompt}"
+            ;;
+        codewhale)
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale run --model "${_clr_rm}" "${_clr_prompt}"
             ;;
         goose)
             set -- run
@@ -1520,11 +1620,20 @@ call_llm_monitor() {
         openai|codex)
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream"
             ;;
-        google|gemini|antigravity)
+        google|gemini|antigravity|agy)
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | agy -p --model ${_clm_mm} --format=text"
             ;;
         copilot)
             execute_llm_with_retry "MONITOR" "${_clm_session}" copilot -p --allow-all-tools "${_clm_prompt}"
+            ;;
+        opencode)
+            execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run --model "${_clm_mm}" "${_clm_prompt}"
+            ;;
+        pi)
+            execute_llm_with_retry "MONITOR" "${_clm_session}" pi --model "${_clm_mm}" "${_clm_prompt}"
+            ;;
+        codewhale)
+            execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale run --model "${_clm_mm}" "${_clm_prompt}"
             ;;
         goose)
             execute_llm_with_retry "MONITOR" "${_clm_session}" env GOOSE_MODEL="${_clm_mm}" GOOSE_PROVIDER="${_clm_mp}" goose run --no-session --text "${_clm_prompt}"
@@ -2119,7 +2228,7 @@ run_cli() {
                 echo "  CLI Mode    : $0 [options] \"task description\" [--profile pro]"
                 echo ""
                 echo "Options:"
-                echo "  --profile PROFILE            Profile: harness (anthropic/claude, openai/codex, gemini/antigravity, copilot/copilot, goose/goose), harness|tier, or legacy JSON profile name"
+                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose), harness|tier, or legacy JSON profile name"
                 echo "  --worker-model MODEL         Worker model (default: \$RALPH_WORKER_MODEL)"
                 echo "  --worker-provider PROVIDER   Worker provider (default: \$RALPH_WORKER_PROVIDER)"
                 echo "  --worker-agent AGENT         Worker agent (default: \$RALPH_WORKER_AGENT)"
@@ -2393,7 +2502,7 @@ run_cli() {
             # Start from the dynamic harness catalog using the strategy's start tier
             _rc_start_harness="$(get_harness_for_agent "${_rc_wa}")"
             if [ -z "${_rc_start_harness}" ]; then
-                _rc_start_harness="goose/goose"
+                _rc_start_harness="nvidia/goose"
             fi
             case "${_rc_strategy}" in
                 quality) _rc_start_tier="ultra" ;;
@@ -3025,7 +3134,7 @@ handle_run() {
             # Start from the dynamic harness catalog using the strategy's start tier
             _hrun_start_harness="$(get_harness_for_agent "${_hrun_wa}")"
             if [ -z "${_hrun_start_harness}" ]; then
-                _hrun_start_harness="goose/goose"
+                _hrun_start_harness="nvidia/goose"
             fi
             case "${_hrun_strategy}" in
                 quality) _hrun_start_tier="ultra" ;;
@@ -3289,14 +3398,14 @@ handle_tools_list() {
         "task": { "type": "string", "description": "The task or feature description for the worker to implement" },
         "maxIterations": { "type": "integer", "description": "Maximum number of iterations (-1 for unlimited, default: 10)" },
         "workerModel": { "type": "string", "description": "Worker LLM model name (e.g., '\''claude-3-5-sonnet'\'')" },
-        "workerProvider": { "type": "string", "description": "Worker provider (anthropic, openai, google, copilot, goose)" },
-        "workerAgent": { "type": "string", "description": "Worker agent CLI (goose, claude, openai, gemini, copilot, default: '\''goose'\'')" },
+        "workerProvider": { "type": "string", "description": "Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)" },
+        "workerAgent": { "type": "string", "description": "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: '\''goose'\'')" },
         "reviewerModel": { "type": "string", "description": "Reviewer LLM model name (e.g., '\''gpt-4o'\'')" },
-        "reviewerProvider": { "type": "string", "description": "Reviewer provider (anthropic, openai, google, copilot, goose)" },
-        "reviewerAgent": { "type": "string", "description": "Reviewer agent CLI (goose, claude, openai, gemini, copilot, default: '\''goose'\'')" },
+        "reviewerProvider": { "type": "string", "description": "Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)" },
+        "reviewerAgent": { "type": "string", "description": "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: '\''goose'\'')" },
         "monitorModel": { "type": "string", "description": "Monitoring agent model name (fallback supervisor)" },
-        "monitorProvider": { "type": "string", "description": "Monitoring agent provider (anthropic, openai, google, copilot, goose)" },
-        "monitorAgent": { "type": "string", "description": "Monitoring agent CLI (goose, claude, openai, gemini, copilot, default: '\''goose'\'')" },
+        "monitorProvider": { "type": "string", "description": "Monitoring agent provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)" },
+        "monitorAgent": { "type": "string", "description": "Monitoring agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: '\''goose'\'')" },
         "crossModelReviewEnforced": { "type": "boolean", "description": "Enforce cross-model review validation between worker and reviewer (default: true)" },
         "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
         "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" }
@@ -3444,14 +3553,14 @@ handle_tools_list() {
         "task": { "type": "string", "description": "Task description to accomplish" },
         "maxIterations": { "type": "integer", "description": "Maximum number of iterations (-1 for unlimited, default: 10)" },
         "workerModel": { "type": "string", "description": "Worker model name" },
-        "workerProvider": { "type": "string", "description": "Worker provider (anthropic, openai, google, copilot, goose)" },
-        "workerAgent": { "type": "string", "description": "Worker agent CLI (goose, claude, openai, gemini, copilot, default: '\''goose'\'')" },
+        "workerProvider": { "type": "string", "description": "Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)" },
+        "workerAgent": { "type": "string", "description": "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: '\''goose'\'')" },
         "reviewerModel": { "type": "string", "description": "Reviewer model name" },
-        "reviewerProvider": { "type": "string", "description": "Reviewer provider (anthropic, openai, google, copilot, goose)" },
-        "reviewerAgent": { "type": "string", "description": "Reviewer agent CLI (goose, claude, openai, gemini, copilot, default: '\''goose'\'')" },
+        "reviewerProvider": { "type": "string", "description": "Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)" },
+        "reviewerAgent": { "type": "string", "description": "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: '\''goose'\'')" },
         "monitorModel": { "type": "string", "description": "Monitor model name" },
         "monitorProvider": { "type": "string", "description": "Monitor provider" },
-        "monitorAgent": { "type": "string", "description": "Monitor agent CLI (goose, claude, openai, gemini, copilot, default: '\''goose'\'')" },
+        "monitorAgent": { "type": "string", "description": "Monitor agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: '\''goose'\'')" },
         "crossModelReviewEnforced": { "type": "boolean", "description": "Enforce cross-model review validation (default: true)" },
         "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
         "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" },
@@ -3475,7 +3584,7 @@ handle_tools_list() {
       "inputSchema": {
         "type": "object",
         "properties": {
-          "harness": { "type": "string", "description": "Harness identifier (e.g., anthropic/claude, openai/codex, gemini/antigravity, copilot/copilot, goose/goose)" }
+          "harness": { "type": "string", "description": "Harness identifier (e.g., anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose)" }
         },
         "required": ["harness"]
       }
@@ -3557,7 +3666,32 @@ handle_list_harnesses() {
         fi
     done
     _hlh_count=${#HARNESS_MODEL_CATALOG[@]}
-    _hlh_res=$(jq -cn --argjson harnesses "[${_hlh_harnesses}]" --argjson count "${_hlh_count}" '{success: true, harnesses: $harnesses, count: $count}')
+    _hlh_aliases="[]"
+    for _hlh_key in "${!HARNESS_ALIASES[@]}"; do
+        _hlh_aliases=$(printf '%s' "${_hlh_aliases}" | jq -c --arg alias "${_hlh_key}" --arg harness "${HARNESS_ALIASES[${_hlh_key}]:-}" '. + [{alias: $alias, harness: $harness}]')
+    done
+    _hlh_providers="[]"
+    for _hlh_key in "${!PROVIDER_CATALOG[@]}"; do
+        _hlh_entry="${PROVIDER_CATALOG[${_hlh_key}]:-}"
+        _hlh_api_key_env=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f1)
+        _hlh_base_url=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f2)
+        _hlh_cli=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f3)
+        _hlh_api_family=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f4)
+        _hlh_decisions_url=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f5)
+        _hlh_decisions_model=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f6)
+        _hlh_docs=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f7)
+        _hlh_providers=$(printf '%s' "${_hlh_providers}" | jq -c \
+            --arg provider "${_hlh_key}" \
+            --arg apiKeyEnv "${_hlh_api_key_env}" \
+            --arg baseUrl "${_hlh_base_url}" \
+            --arg cli "${_hlh_cli}" \
+            --arg apiFamily "${_hlh_api_family}" \
+            --arg decisionsUrl "${_hlh_decisions_url}" \
+            --arg decisionsModel "${_hlh_decisions_model}" \
+            --arg docs "${_hlh_docs}" \
+            '. + [{provider: $provider, apiKeyEnv: $apiKeyEnv, baseUrl: $baseUrl, cli: $cli, apiFamily: $apiFamily, decisionsUrl: $decisionsUrl, decisionsModel: $decisionsModel, docs: $docs}]')
+    done
+    _hlh_res=$(jq -cn --argjson harnesses "[${_hlh_harnesses}]" --argjson count "${_hlh_count}" --argjson aliases "${_hlh_aliases}" --argjson providers "${_hlh_providers}" '{success: true, harnesses: $harnesses, count: $count, aliases: $aliases, providers: $providers}')
     json_response "${_hlh_id}" "${_hlh_res}"
 }
 
@@ -3573,7 +3707,8 @@ handle_get_models() {
         return
     fi
 
-    if [ -z "${HARNESS_MODEL_CATALOG[${_hgm_harness}]:-}" ]; then
+    _hgm_resolved=$(resolve_harness_name "${_hgm_harness}" || printf '')
+    if [ -z "${_hgm_resolved}" ]; then
         _hgm_available=""
         for _hgm_key in "${!HARNESS_MODEL_CATALOG[@]}"; do
             if [ -z "${_hgm_available}" ]; then
@@ -3586,6 +3721,7 @@ handle_get_models() {
         json_response "${_hgm_id}" "" "${_hgm_res}"
         return
     fi
+    _hgm_harness="${_hgm_resolved}"
 
     _hgm_models_str="${HARNESS_MODEL_CATALOG[${_hgm_harness}]:-}"
     _hgm_models_json=""

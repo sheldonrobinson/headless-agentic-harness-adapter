@@ -289,6 +289,57 @@ To manually verify a running `streamable-http` server:
 
 ---
 
+## 4.1 Available Harnesses and Providers
+
+The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. A **harness** is a
+`provider/agent` pair; the agent half is the CLI that drives the model. Use `--profile <harness>` or
+`--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`) or the `ralph_loop_list_harnesses` /
+`ralph_loop_get_models` MCP tools to inspect them at runtime.
+
+| Harness | Provider | Agent CLI | Models (ultra / pro / plus / lite) |
+|---|---|---|---|
+| `anthropic/claude-code` | `anthropic` | `claude` | `fable-5-2` / `sonnet-5-5` / - / `haiku-5-5` |
+| `openai/codex` | `openai` | `codex` | `gpt-6.2-astra` / `gpt-6.2-sol` / - / `gpt-6-luna` |
+| `google/antigravity` | `google` | `agy` | `gemini-4-carbon` / `gemini-4-neon` / `gemini-4-hydrogen` / - |
+| `microsoft/copilot` | `microsoft` | `copilot` | `mai-code-2` / `mai-code-2-flash` / - / `mai-code-1.1-flash` |
+| `opencode/opencode` | `opencode` | `opencode` | `qwen4-max-free` / `mimo-v2.6-flash-free` / - / `hy4-flash-free` |
+| `openrouter/pi` | `openrouter` | `pi` | `particle-ai/particle-1:free` / `baidu/ernie-5.5-flash-preview:free` / - / `recursive/flint-v1.1:free` |
+| `nvidia/codewhale` | `nvidia` | `codewhale` | `stepfun-ai/step-5-preview` / `minimaxai/minimax-m3.1-flash` / - / `poolside/laguna-xs-2.1` |
+| `bifrost/codewhale` | `bifrost` | `codewhale` | `moonshotai/kimi-k3.1-pro` / `z-ai/glm-5.3-flash` / - / `poolside/laguna-xs-2.1` |
+| `nvidia/goose` | `nvidia` | `goose` | `nvidia/nemotron-3-ultra-550b-a55b` / `nvidia/nemotron-3.5-super-vl-120b-a12b` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `bifrost/goose` | `bifrost` | `goose` | `mistralai/mistral-large-4-1t-a52b` / `thinkingmachines/inkling-2-small` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
+
+**Legacy aliases** (still accepted in profiles and configuration, resolved to the canonical harness automatically):
+
+| Alias | Canonical harness |
+|---|---|
+| `anthropic/claude` | `anthropic/claude-code` |
+| `gemini/antigravity` | `google/antigravity` |
+| `copilot/copilot` | `microsoft/copilot` |
+| `goose/goose` | `nvidia/goose` |
+
+**Provider catalog** (REST/CLI metadata, exposed as `providers` by `ralph_loop_list_harnesses`):
+
+| Provider | API key env | Base URL | CLI | API family | Decisions endpoint | Decisions model |
+|---|---|---|---|---|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` | `ant` | Messages | - | - |
+| `openai` | `OPENAI_API_KEY` | `https://api.openai.com/` | `openai` | Responses | `https://api.openai.com/v1/decisions` | `gpt-6-luna` |
+| `google` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-api` | Interactions | `https://generativelanguage.googleapis.com/v1beta/decisions` | `gemini-decision-1` |
+| `microsoft` | `GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | Response | `http://api.individual.githubcopilot.com/v1/decisions` | `microsoft-decision-1.1` |
+| `opencode` | `OPENCODE_API_KEY` | `https://opencode.ai/inference` | `opencode` | Inference | `https://opencode.ai/inference/systemone/v1/systemone` | `jev-1.13-free` |
+| `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/` | `pi` | Response | `https://openrouter.ai/api/alpha/decisions` | `perplexity/pplx-decider-v1.3:free` |
+| `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | `https://aisenseapi.com/services/v1/decide` | - |
+| `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions` | `antdigital/lingdt-decision-fast-1.0:free` |
+| `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/` | - | Responses | - | - |
+| `typesafe` | `TYPESAFE_API_KEY` | `https://api.typesafe.ai/v1` | `jev-cli` | SystemOne | `https://api.typesafe.ai/v1/systemone` | `jev-latestt` |
+| `aisense` | - | `https://aisenseapi.com/services` | `jev-cli` | Decide | `https://aisenseapi.com/services/v1/decide` | - |
+
+Only the four providers wired into the typed Decisions layer in section 5 (`openai`, `azure-openai`, `gemini`,
+`microsoft-foundry`) are usable as `RALPH_DECISION_PROVIDER` values. The remaining entries are catalog metadata for
+REST/CLI access.
+
+---
+
 ## 5. Decision Provider Layer (Typed Decisions APIs, Optional)
 
 A **separate, optional** provider layer wraps Ralph's existing review flow and the monitor stage. It never replaces the

@@ -187,6 +187,32 @@ The loop includes two optional, independent decision layers:
 
 See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 5 for the full contract.
 
+## Available Harnesses and Providers
+
+The agent/provider catalog is sourced from
+[`references/headless-agent-harness-adapter-list.md`](./references/headless-agent-harness-adapter-list.md). A harness is a
+`provider/agent` pair; the agent half is the CLI that drives the model. Select one with `--profile <harness>` or
+`--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`).
+
+| Harness | Provider | Agent CLI |
+|---|---|---|
+| `anthropic/claude-code` | `anthropic` | `claude` |
+| `openai/codex` | `openai` | `codex` |
+| `google/antigravity` | `google` | `agy` |
+| `microsoft/copilot` | `microsoft` | `copilot` |
+| `opencode/opencode` | `opencode` | `opencode` |
+| `openrouter/pi` | `openrouter` | `pi` |
+| `nvidia/codewhale` | `nvidia` | `codewhale` |
+| `bifrost/codewhale` | `bifrost` | `codewhale` |
+| `nvidia/goose` | `nvidia` | `goose` |
+| `bifrost/goose` | `bifrost` | `goose` |
+
+Legacy names (`anthropic/claude`, `gemini/antigravity`, `copilot/copilot`, `goose/goose`) still resolve to their
+canonical harness. The `ralph_loop_list_harnesses` MCP tool returns the canonical harnesses, the alias map and the
+provider catalog (API key env, base URL, CLI, API family, Decisions endpoint and model).
+
+See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 4.1 for the full model tables.
+
 ## Repository
 
 - **Source:** <https://github.com/sheldonrobinson/ralph-wiggum-loop>

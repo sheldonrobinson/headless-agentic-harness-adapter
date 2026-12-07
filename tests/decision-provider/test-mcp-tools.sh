@@ -69,6 +69,40 @@ assert_eq "config ship min probability" "0.95" "$(printf '%s' "${CONFIG}" | jq -
 # ralph_loop_submit_review keeps its original contract: REVISE requires feedback
 assert_eq "submit_review REVISE without feedback is rejected" "true" "$(printf '%s' "${REVIEW}" | jq -r '(.error != null)')"
 
+# The harness catalog was refreshed from the adapter list; the MCP tools expose
+# the canonical harnesses, the legacy aliases and the provider catalog.
+HARNESS_OUT=$(call_mcp \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_list_harnesses","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"anthropic/claude"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}')
+
+HARNESSES=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 2)' | head -n 1)
+ALIAS_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 3)' | head -n 1)
+UNKNOWN=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 4)' | head -n 1)
+
+assert_eq "list_harnesses succeeded" "true" "$(printf '%s' "${HARNESSES}" | jq -r '.result.success')"
+assert_eq "list_harnesses count" "10" "$(printf '%s' "${HARNESSES}" | jq -r '.result.count')"
+assert_eq "list_harnesses has google/antigravity" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("google/antigravity") != null')"
+assert_eq "list_harnesses has openrouter/pi" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("openrouter/pi") != null')"
+assert_eq "list_harnesses exposes aliases" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.aliases | length > 0')"
+assert_eq "list_harnesses alias maps to canonical" "anthropic/claude-code" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.aliases[] | select(.alias == "anthropic/claude") | .harness')"
+assert_eq "list_harnesses exposes providers" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.providers | length > 0')"
+assert_eq "list_harnesses provider openai decisions url" "https://api.openai.com/v1/decisions" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.providers[] | select(.provider == "openai") | .decisionsUrl')"
+assert_eq "get_models resolves legacy alias" "anthropic/claude-code" \
+    "$(printf '%s' "${ALIAS_MODELS}" | jq -r '.result.harness')"
+assert_eq "get_models returns models for alias" "true" \
+    "$(printf '%s' "${ALIAS_MODELS}" | jq -r '.result.models | length > 0')"
+assert_eq "get_models rejects unknown harness" "true" \
+    "$(printf '%s' "${UNKNOWN}" | jq -r '(.error != null)')"
+
 rm -rf "${RALPH_STATE_BASE}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="

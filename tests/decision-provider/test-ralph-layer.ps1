@@ -238,6 +238,38 @@ $toolsObj = $toolText | ConvertFrom-Json
 $submitTool = @($toolsObj.result.tools | Where-Object { $_.name -eq 'ralph_loop_submit_review' })
 Assert-Eq 'submit_review decision enum' 'SHIP,REVISE' (($submitTool[0].inputSchema.properties.decision.enum) -join ',')
 
+# ---------------------------------------------------------------------------
+# Harness / provider catalog refreshed from the adapter list (bash parity).
+# ---------------------------------------------------------------------------
+foreach ($h in @('anthropic/claude-code','openai/codex','google/antigravity','microsoft/copilot','opencode/opencode','openrouter/pi','nvidia/codewhale','bifrost/codewhale','nvidia/goose','bifrost/goose')) {
+    Assert-True "catalog has $h" $script:HarnessModelCatalog.ContainsKey($h)
+}
+Assert-True 'catalog dropped legacy anthropic/claude key' (-not $script:HarnessModelCatalog.ContainsKey('anthropic/claude'))
+
+Assert-Eq 'alias anthropic/claude resolves' 'anthropic/claude-code' (Resolve-HarnessName -Harness 'anthropic/claude')
+Assert-Eq 'alias gemini/antigravity resolves' 'google/antigravity' (Resolve-HarnessName -Harness 'gemini/antigravity')
+Assert-Eq 'alias copilot/copilot resolves' 'microsoft/copilot' (Resolve-HarnessName -Harness 'copilot/copilot')
+Assert-Eq 'alias goose/goose resolves' 'nvidia/goose' (Resolve-HarnessName -Harness 'goose/goose')
+Assert-Eq 'canonical harness resolves to itself' 'openai/codex' (Resolve-HarnessName -Harness 'openai/codex')
+Assert-Eq 'unknown harness resolves empty' '' (Resolve-HarnessName -Harness 'nope/nope')
+Assert-Eq 'alias harness agent' 'claude' (Get-HarnessAgent -Harness 'anthropic/claude')
+Assert-Eq 'antigravity harness agent' 'agy' (Get-HarnessAgent -Harness 'google/antigravity')
+Assert-Eq 'agent agy maps to harness' 'google/antigravity' (Get-HarnessForAgent -Agent 'agy')
+Assert-Eq 'agent codewhale maps to harness' 'nvidia/codewhale' (Get-HarnessForAgent -Agent 'codewhale')
+
+$aliasSpec = Resolve-ProfileSpec -ProfileValue 'goose/goose'
+Assert-Eq 'profile spec resolves legacy alias' 'nvidia/goose' $aliasSpec.Harness
+$canonicalSpec = Resolve-ProfileSpec -ProfileValue 'openrouter/pi|lite'
+Assert-Eq 'profile spec resolves canonical harness' 'openrouter/pi' $canonicalSpec.Harness
+Assert-Eq 'profile spec rejects unknown harness' '' (Resolve-ProfileSpec -ProfileValue 'nope/nope' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
+
+Assert-Eq 'provider catalog openai decisions url' 'https://api.openai.com/v1/decisions' $script:ProviderCatalog['openai'].decisionsUrl
+Assert-Eq 'provider catalog google api key env' 'GEMINI_API_KEY' $script:ProviderCatalog['google'].apiKeyEnv
+Assert-Eq 'provider catalog microsoft decisions model' 'microsoft-decision-1.1' $script:ProviderCatalog['microsoft'].decisionsModel
+Assert-True 'provider catalog has typesafe' $script:ProviderCatalog.ContainsKey('typesafe')
+Assert-True 'provider catalog has aisense' $script:ProviderCatalog.ContainsKey('aisense')
+Assert-True 'provider catalog has groq' $script:ProviderCatalog.ContainsKey('groq')
+
 Remove-Item -Recurse -Force $env:RALPH_STATE_BASE -ErrorAction SilentlyContinue
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="

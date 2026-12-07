@@ -55,3 +55,8 @@ CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured,
 - **Monitor stage:** In `hybrid` mode the monitor stage wraps the Work and Review stages and can interrupt the loop or
   inject hints. Add hints with `ralph_loop_add_hint`; an interrupt is reported as `interrupted` with a monitor checkpoint
   so the same session can be resumed.
+- **Harness / provider selection:** `--profile <harness>` or `--profile <harness>|<tier>` selects from the refreshed
+  catalog: `anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`,
+  `openrouter/pi`, `nvidia/codewhale`, `bifrost/codewhale`, `nvidia/goose`, `bifrost/goose` (tiers `ultra`, `pro`,
+  `plus`, `lite`). Legacy names such as `goose/goose` still resolve. Use `ralph_loop_list_harnesses` and
+  `ralph_loop_get_models` to inspect the catalog and the provider metadata at runtime.

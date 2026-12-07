@@ -48,6 +48,7 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 - **Optional Typed Decisions API Layer**: `off` / `shadow` / `hybrid` provider layer (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that strengthens the review judgment while the generative reviewer keeps ownership of `REVISE` feedback, `SHIP` confirmation, and fallback. See [Decision Model and Decision Provider Layer](./README.md#decision-model-and-decision-provider-layer).
 - **In-Session Stop Hooks (`io.github.sheldonrobinson.ralph-wiggum-loop/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
 - **5 Quality Profiles**: `lite`, `plus`, `pro`, `super`, `ultra` with adaptive profile switching and rate-limit backoff.
+- **Refreshed Harness / Provider Catalog**: 10 canonical `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`, `openrouter/pi`, `nvidia/codewhale`, `bifrost/codewhale`, `nvidia/goose`, `bifrost/goose`) plus a legacy alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
 
 ## Quick Start
 
