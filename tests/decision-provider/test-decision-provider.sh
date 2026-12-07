@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Parity tests for the typed Decisions API provider layer (bash implementation).
+# The PowerShell twin lives in tests/decision-provider/test-decision-provider.ps1
+# and must produce identical normalized results and threshold verdicts.
+#
+# Usage: bash tests/decision-provider/test-decision-provider.sh
+
+set -u
+
+TEST_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "${TEST_DIR}/../.." && pwd)"
+FIXTURES="${TEST_DIR}/fixtures"
+
+# shellcheck source=/dev/null
+. "${REPO_ROOT}/bin/decision-provider.sh"
+
+PASS=0
+FAIL=0
+
+assert_eq() {
+    # assert_eq <label> <expected> <actual>
+    if [ "$2" = "$3" ]; then
+        PASS=$((PASS + 1))
+        echo "  ok   $1"
+    else
+        FAIL=$((FAIL + 1))
+        echo "  FAIL $1: expected '$2' but got '$3'"
+    fi
+}
+
+assert_contains() {
+    # assert_contains <label> <needle> <haystack>
+    case "$3" in
+        *"$2"*) PASS=$((PASS + 1)); echo "  ok   $1" ;;
+        *) FAIL=$((FAIL + 1)); echo "  FAIL $1: '$2' not found in '$3'" ;;
+    esac
+}
+
+SETTINGS=$(dp_get_settings '{"decisionMode":"shadow"}')
+
+norm() {
+    # norm <provider> <model> <question> <options> <fixture>
+    dp_normalize "$1" "$2" "$3" "$4" "$(cat "${FIXTURES}/$5")"
+}
+
+echo "== bash decision provider parity =="
+
+# 1. OpenAI style ordered answers array, SHIP
+N=$(norm "openai" "gpt-6-luna" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" "openai-ship.json")
+assert_eq "openai-ship status" "answered" "$(printf '%s' "${N}" | jq -r '.status')"
+assert_eq "openai-ship selected" "ship" "$(printf '%s' "${N}" | jq -r '.selected')"
+assert_eq "openai-ship decision" "SHIP" "$(printf '%s' "${N}" | jq -r '.decision')"
+assert_eq "openai-ship probability" "0.97" "$(printf '%s' "${N}" | jq -r '.selectedProbability')"
+assert_eq "openai-ship confidence" "0.93" "$(printf '%s' "${N}" | jq -r '.confidence')"
+assert_eq "openai-ship schemaVersion" "1" "$(printf '%s' "${N}" | jq -r '.schemaVersion')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "openai-ship accepted" "true" "$(printf '%s' "${V}" | jq -r '.accepted')"
+assert_eq "openai-ship verdict" "SHIP" "$(printf '%s' "${V}" | jq -r '.decision')"
+
+# 2. OpenAI style ordered answers array, REVISE
+N=$(norm "openai" "gpt-6-luna" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" "openai-revise.json")
+assert_eq "openai-revise decision" "REVISE" "$(printf '%s' "${N}" | jq -r '.decision')"
+assert_eq "openai-revise probabilities keyed by option id" "0.94" \
+    "$(printf '%s' "${N}" | jq -r '.probabilities.revise')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "openai-revise accepted" "true" "$(printf '%s' "${V}" | jq -r '.accepted')"
+assert_eq "openai-revise verdict" "REVISE" "$(printf '%s' "${V}" | jq -r '.decision')"
+
+# 3. Gemini style object map, insufficient_evidence always abstains
+N=$(norm "gemini" "gemini-decision-1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" "gemini-insufficient-evidence.json")
+assert_eq "gemini-insufficient status" "answered" "$(printf '%s' "${N}" | jq -r '.status')"
+assert_eq "gemini-insufficient selected" "insufficient_evidence" "$(printf '%s' "${N}" | jq -r '.selected')"
+assert_eq "gemini-insufficient decision" "null" "$(printf '%s' "${N}" | jq -r '.decision')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "gemini-insufficient not accepted" "false" "$(printf '%s' "${V}" | jq -r '.accepted')"
+assert_contains "gemini-insufficient reason" "insufficient_evidence" "$(printf '%s' "${V}" | jq -r '.reason')"
+
+# 4. Gemini object map, SHIP but low confidence -> abstains on confidence
+N=$(norm "gemini" "gemini-decision-1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" "gemini-ship-low-confidence.json")
+assert_eq "gemini-low-confidence decision" "SHIP" "$(printf '%s' "${N}" | jq -r '.decision')"
+assert_eq "gemini-low-confidence confidence" "0.55" "$(printf '%s' "${N}" | jq -r '.confidence')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "gemini-low-confidence not accepted" "false" "$(printf '%s' "${V}" | jq -r '.accepted')"
+assert_contains "gemini-low-confidence reason" "confidence" "$(printf '%s' "${V}" | jq -r '.reason')"
+
+# 5. Refusal is treated as abstention, never as negative review evidence
+N=$(norm "microsoft-foundry" "Microsoft-Decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" "foundry-refusal.json")
+assert_eq "foundry-refusal status" "refused" "$(printf '%s' "${N}" | jq -r '.status')"
+assert_eq "foundry-refusal decision" "null" "$(printf '%s' "${N}" | jq -r '.decision')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "foundry-refusal not accepted" "false" "$(printf '%s' "${V}" | jq -r '.accepted')"
+
+# 6. Unknown option names produce no decision
+N=$(norm "openai" "gpt-6-luna" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" "malformed-unknown-option.json")
+assert_eq "unknown-option status" "abstained" "$(printf '%s' "${N}" | jq -r '.status')"
+assert_eq "unknown-option selected" "null" "$(printf '%s' "${N}" | jq -r '.selected')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "unknown-option not accepted" "false" "$(printf '%s' "${V}" | jq -r '.accepted')"
+
+# 7. Monitor question maps the interrupt option to the INTERRUPT verdict
+N=$(norm "gemini" "gemini-decision-1" "${DP_MONITOR_QUESTION}" "${DP_MONITOR_OPTIONS}" "gemini-monitor-interrupt.json")
+assert_eq "monitor selected" "interrupt" "$(printf '%s' "${N}" | jq -r '.selected')"
+assert_eq "monitor hints" "Only modify files listed in the acceptance criteria." \
+    "$(printf '%s' "${N}" | jq -r '.hints[0]')"
+V=$(dp_thresholds "${N}" "${SETTINGS}")
+assert_eq "monitor accepted" "true" "$(printf '%s' "${V}" | jq -r '.accepted')"
+assert_eq "monitor verdict" "INTERRUPT" "$(printf '%s' "${V}" | jq -r '.decision')"
+
+# 8. Base URL rules: HTTPS required except for loopback
+if dp_test_base_url "https://api.openai.com/v1"; then
+    PASS=$((PASS + 1)); echo "  ok   https base url accepted"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL https base url rejected"
+fi
+if dp_test_base_url "http://example.com/v1"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL remote http base url accepted"
+else
+    PASS=$((PASS + 1)); echo "  ok   remote http base url rejected"
+fi
+if dp_test_base_url "http://127.0.0.1:8080/v1"; then
+    PASS=$((PASS + 1)); echo "  ok   loopback http base url accepted"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL loopback http base url rejected"
+fi
+
+# 9. Request body shapes per provider
+BODY=$(dp_request_body "openai" "gpt-6-luna" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "openai body has input" "t" "$(printf '%s' "${BODY}" | jq -r '.input | fromjson | .task')"
+assert_eq "openai body question type" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
+assert_eq "openai body choices count" "3" "$(printf '%s' "${BODY}" | jq -r '.questions[0].choices | length')"
+BODY=$(dp_request_body "gemini" "gemini-decision-1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "gemini body question map" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions.ralph_review.type')"
+assert_eq "gemini body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r '.questions.ralph_review.criteria | keys | length')"
+BODY=$(dp_request_body "microsoft-foundry" "Microsoft-Decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "foundry body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+
+# 10. Evidence envelope is bounded and flagged when truncated
+EV=$(dp_new_evidence "task" "work" "summary" "feedback" "guidelines" "tests" "review" 1 "[]" "false")
+assert_eq "evidence truncated flag" "false" "$(printf '%s' "${EV}" | jq -r '.truncated')"
+assert_eq "evidence question" "ralph_review" "$(printf '%s' "${EV}" | jq -r '.question')"
+LONG=$(printf 'x%.0s' $(seq 1 9000))
+EV=$(dp_new_evidence "${LONG}" "work" "summary" "feedback" "guidelines" "tests" "review" 1 "[]" "false")
+assert_eq "long evidence truncated" "true" "$(printf '%s' "${EV}" | jq -r '.truncated')"
+
+# 11. Retry policy: retry exactly once for 408/429/5xx, honour Retry-After,
+#     never retry auth/validation errors. The HTTP layer is stubbed so the
+#     retry loop can be exercised without a network.
+dp_stub_codes=""
+dp_stub_retry_after=""
+dp_http_request() {
+    DP_SDR_CODE="${dp_stub_codes%% *}"
+    DP_SDR_BODY='{"answers":[]}'
+    DP_SDR_RETRY_AFTER="${dp_stub_retry_after}"
+    DP_SDR_ERROR=""
+    if [ "${dp_stub_codes}" != "${dp_stub_codes%% *}" ]; then
+        dp_stub_codes="${dp_stub_codes#* }"
+    else
+        dp_stub_codes=""
+    fi
+    return 0
+}
+
+dp_stub_codes="429 200"
+dp_stub_retry_after="0"
+TR=$(dp_transport "gemini" "https://example.invalid/decisions" "headers.txt" "body.json" "out.json" 5 "rest" "https://example.invalid" "")
+assert_eq "retry on 429 attempts" "2" "$(printf '%s' "${TR}" | jq -r '.attempts')"
+assert_eq "retry on 429 final code" "200" "$(printf '%s' "${TR}" | jq -r '.statusCode')"
+
+dp_stub_codes="503 503"
+dp_stub_retry_after="0"
+TR=$(dp_transport "gemini" "https://example.invalid/decisions" "headers.txt" "body.json" "out.json" 5 "rest" "https://example.invalid" "")
+assert_eq "retry on 5xx happens only once" "2" "$(printf '%s' "${TR}" | jq -r '.attempts')"
+assert_eq "retry on 5xx final code" "503" "$(printf '%s' "${TR}" | jq -r '.statusCode')"
+
+dp_stub_codes="401 200"
+dp_stub_retry_after="0"
+TR=$(dp_transport "gemini" "https://example.invalid/decisions" "headers.txt" "body.json" "out.json" 5 "rest" "https://example.invalid" "")
+assert_eq "auth error is not retried" "1" "$(printf '%s' "${TR}" | jq -r '.attempts')"
+assert_eq "auth error code preserved" "401" "$(printf '%s' "${TR}" | jq -r '.statusCode')"
+
+dp_stub_codes="429 200"
+dp_stub_retry_after="1"
+TR_START=$(date +%s)
+TR=$(dp_transport "gemini" "https://example.invalid/decisions" "headers.txt" "body.json" "out.json" 5 "rest" "https://example.invalid" "")
+TR_END=$(date +%s)
+assert_eq "retry-after is reported" "1" "$(printf '%s' "${TR}" | jq -r '.retryAfter')"
+if [ $((TR_END - TR_START)) -ge 1 ]; then
+    PASS=$((PASS + 1)); echo "  ok   retry-after delay honoured"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL retry-after delay honoured: waited $((TR_END - TR_START))s"
+fi
+
+# 12. Retry classification helpers (parity with Test-DecisionRetryable /
+#     Get-DecisionRetryDelay in the PowerShell module)
+if dp_retryable_code 408 ""; then PASS=$((PASS + 1)); echo "  ok   408 is retryable"; else FAIL=$((FAIL + 1)); echo "  FAIL 408 is retryable"; fi
+if dp_retryable_code 429 ""; then PASS=$((PASS + 1)); echo "  ok   429 is retryable"; else FAIL=$((FAIL + 1)); echo "  FAIL 429 is retryable"; fi
+if dp_retryable_code 503 ""; then PASS=$((PASS + 1)); echo "  ok   503 is retryable"; else FAIL=$((FAIL + 1)); echo "  FAIL 503 is retryable"; fi
+if dp_retryable_code 0 "network request failed"; then PASS=$((PASS + 1)); echo "  ok   network error is retryable"; else FAIL=$((FAIL + 1)); echo "  FAIL network error is retryable"; fi
+if dp_retryable_code 401 ""; then FAIL=$((FAIL + 1)); echo "  FAIL 401 is not retryable"; else PASS=$((PASS + 1)); echo "  ok   401 is not retryable"; fi
+if dp_retryable_code 400 ""; then FAIL=$((FAIL + 1)); echo "  FAIL 400 is not retryable"; else PASS=$((PASS + 1)); echo "  ok   400 is not retryable"; fi
+if dp_retryable_code 200 ""; then FAIL=$((FAIL + 1)); echo "  FAIL 200 is not retryable"; else PASS=$((PASS + 1)); echo "  ok   200 is not retryable"; fi
+assert_eq "retry delay default" "1" "$(dp_retry_delay "")"
+assert_eq "retry delay honours retry-after" "3" "$(dp_retry_delay "3")"
+assert_eq "retry delay ignores garbage retry-after" "1" "$(dp_retry_delay "soon")"
+
+echo "== passed: ${PASS}, failed: ${FAIL} =="
+[ "${FAIL}" -eq 0 ]

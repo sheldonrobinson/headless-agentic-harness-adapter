@@ -1,0 +1,375 @@
+# Headless Agent Harness Adapter
+## Claude Code (Anthropic)
+Name: claude-code
+provider: anthropic
+api-key: ANTHROPIC_API_KEY
+Documentation: https://platform.claude.com/docs
+Models:
+ - claude-fable-5-2, capable, non-free
+ - claude-sonnet-5-5. efficient, non-free
+ - claude-haiku-5-5, lightweight, non-free
+### Agent Harness
+CLI: claude
+Source: https://github.com/anthropics/claude-code
+Documentation: https://code.claude.com/docs
+### REST API
+URL: https://api.anthropic.com
+CLI: ant
+api-family: Messages
+Source: https://github.com/anthropics/anthropic-cli
+Documentation: https://platform.claude.com/docs/en/api
+### Decisions API
+Provider: TypeSafe
+CLI: jev-cli
+api-key: TYPESAFE_API_KEY
+URL: https://api.typesafe.ai/v1/systemone
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://docs.typesafe.ai/api/system-one
+Models:
+ - jev-latestt, non-free
+
+## Codex CLI / ChatGPT Work (OpenAI)
+Name: codex
+provider: openai
+api-key: OPENAI_API_KEY
+Documentation: hhttps://developers.openai.com/
+Models:
+ - gpt-6.2-astra, capable, non-free
+ - gpt-6.2-sol. efficient, non-free
+ - gpt-6-luna, lightweight, non-free
+### Agent Harness
+CLI: codex
+Source: https://github.com/openai/codex
+Documentation: https://learn.chatgpt.com/docs
+### REST API
+URL: https://api.openai.com/
+CLI: openai
+api-family: Responses
+Source: https://github.com/openai/openai-cli
+Documentation: https://developers.openai.com/api/docs/libraries/openai-cli
+### Decisions API
+Provider: OpenAI
+CLI: openai
+api-key: OPENAI_API_KEY
+URL: https://api.openai.com/v1/decisions
+Source: https://github.com/openai/openai-cli
+Documentation: https://developers.openai.com/api/reference/resources/decisions
+Models:
+ - gpt-6-luna, non-free
+
+## Antigravity (Google)
+Name: antigravity
+provider: google
+api-key: GEMINI_API_KEY
+Documentation: https://aistudio.google.com/docs
+Models:
+ - gemini-4-carbon, capable, non-free
+ - gemini-4-neon, efficient, non-free
+ - gemini-4-hydrogen, lightweight, non-free
+### Agent Harness
+CLI: agy
+Source: https://github.com/google-antigravity/antigravity-cli
+Documentation:https://antigravity.google/docs 
+### REST API
+URL: https://generativelanguage.googleapis.com/v1beta
+CLI: gemini-api
+api-family: Interactions
+Source: https://github.com/google-gemini/gemini-api-cli
+Documentation: https://aistudio.google.com/docs
+### Decisions API
+Provider: Google
+CLI: gemini-api
+api-key: GEMINI_API_KEY
+URL: https://generativelanguage.googleapis.com/v1beta/decisions
+Source: https://github.com/google-gemini/gemini-api-cli
+Documentation: https://aistudio.google.com/docs/decisions-api
+Models:
+ - gemini-decision-1, non-free
+
+# GitHub Copilot (Microsoft)
+Name: copilot
+provider: microsoft
+api-key: GITHUB_TOKEN
+Documentation: 
+  - https://docs.github.com/en/copilot
+  - https://github.com/features/copilot
+Models:
+ - mai-code-2, capable, non-free
+ - mai-code-2-flash, efficient, non-free
+ - mai-code-1.1-flash, fast, non-free
+### Agent Harness
+CLI: copilot
+Source: https://github.com/github/copilot-cli
+Documentation: https://docs.github.com/en/copilot/how-tos/copilot-cli
+### REST API
+URL: http://api.individual.githubcopilot.com
+CLI: copilot
+api-family: Response
+Source: https://github.com/github/copilot-cli
+Documentation: 
+  - https://docs.github.com/en/copilot/reference/copilot-cli-reference
+  - https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints
+### Decisions API
+Provider: Microsoft
+CLI: copilot
+api-key: GITHUB_TOKEN
+URL: http://api.individual.githubcopilot.com/v1/decisions
+Source:  https://github.com/github/copilot-cli
+Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision   
+Models:
+ - microsoft-decision-1.1, non-free
+
+# OpenCode
+Name: opencode
+provider: opencode
+api-key: OPENCODE_API_KEY
+Documentation: https://opencode.ai/docs/
+Models:
+ - qwen4-max-free, capable, free
+ - mimo-v2.6-flash-free, efficient, free
+ - hy4-flash-free,fast, free
+### Agent Harness
+CLI: opencode
+Source: https://github.com/anomalyco/opencode
+Documentation: https://opencode.ai/docs/cli/
+### REST API
+URL: https://opencode.ai/inference
+CLI: opencode
+api-family: Inference 
+Source: https://github.com/anomalyco/opencode
+Documentation: 
+  - https://opencode.ai/docs/api
+  - https://opencode.ai/docs/console/api/
+  - https://opencode.ai/docs/console/api/inference
+### Decisions API
+Provider: Opencode
+CLI: opencode
+api-key: OPENCODE_API_KEY
+URL: https://opencode.ai/inference/systemone/v1/systemone
+Source:  https://github.com/anomalyco/opencode
+Documentation: https://opencode.ai/docs/api#tag-generate
+Models:
+ - jev-1.13-free, free
+
+# Pi
+Name: pi
+provider: openrouter
+api-key: OPENROUTER_API_KEY
+Documentation: 
+  - https://docs.pi.dev/latest
+  - https://openrouter.ai/docs/
+Models:
+ - particle-ai/particle-1:free, capable, free
+ - baidu/ernie-5.5-flash-preview:free, efficient, free
+ - recursive/flint-v1.1:free, fast, non-free
+### Agent Harness
+CLI: pi
+Source: https://github.com/earendil-works/pi
+Documentation: https://docs.pi.dev/latest/cli
+### REST API
+URL: https://openrouter.ai/api/
+CLI: pi
+api-family: Response
+Source: https://github.com/earendil-works/pi
+Documentation:
+  - https://openrouter.ai/docs/
+### Decisions API
+Provider: Openrouter
+CLI: pi
+api-key: OPENROUTER_API_KEY
+URL: https://openrouter.ai/api/alpha/decisions
+Source:  https://github.com/earendil-works/pi
+Documentation: https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free   
+Models:
+ - perplexity/pplx-decider-v1.3:free, free
+
+# Codewhale
+name: codewhale
+provider: nvidia
+api-key: NVIDIA_API_KEY
+Documentation: 
+  - https://codewhale.net/en/docs
+  - https://build.nvidia.com/
+Models:
+ - stepfun-ai/step-5-preview, capable, free
+ - minimaxai/minimax-m3.1-flash, efficient, free
+ - poolside/laguna-xs-2.1, fast,free
+### Agent Harness
+CLI: codewhale
+Source: https://github.com/codewhale-hq/Codewhale
+Documentation: https://codewhale.net/en/docs
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+CLI: codewhale
+api-family: Completions
+Source: https://github.com/codewhale-hq/Codewhale
+Documentation: 
+  - https://build.nvidia.com/stepfun-ai/step-5-preview/apireference
+  - https://build.nvidia.com/minimaxai/minimax-m3.1-flash/apireference
+  - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
+### Decisions API
+Provider: aisense
+CLI: jev-cli
+api-key: 
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models:
+
+# Codewhale with Bifrost
+name: codewhale
+provider: bifrost
+api-key: BIFROST_TOKEN
+Documentation: 
+  - https://codewhale.net/en/docs
+  - https://docs.getbifrost.ai/
+  - https://build.nvidia.com/
+Models:
+ - moonshotai/kimi-k3.1-pro, capable, free
+ - z-ai/glm-5.3-flash, efficient, free
+ - poolside/laguna-xs-2.1, fast,free
+### Agent Harness
+CLI: codewhale
+Source: https://github.com/codewhale-hq/Codewhale
+Documentation: https://codewhale.net/en/docs
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+CLI: codewhale
+api-family: Completions
+Source: https://github.com/codewhale-hq/Codewhale
+Documentation:
+  - https://build.nvidia.com/moonshotai/kimi-k3_1-pro/apireference
+  - https://build.nvidia.com/z-ai/glm-5-3-flash/apireference
+  - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
+### Decisions API
+Provider: bifrost
+CLI: codewhale
+api-key: BIFROST_TOKEN 
+URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
+Source: https://github.com/codewhale-hq/Codewhale
+Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+Models:
+
+# Goose (Block)
+name Goose
+provider: nvidia
+api-key: NVIDIA_API_KEY
+Documentation:
+  - https://goose-docs.ai/docs
+  - https://build.nvidia.com/
+Models:
+ - nvidia/nemotron-3-ultra-550b-a55b, capable, free,  mistralai/mistral-large-4-1t-a52b
+ - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free thinkingmachines/inkling-2-small
+ - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+### Agent Harness
+CLI: codewhale
+Source: https://github.com/aaif-goose/goose
+Documentation: https://goose-docs.ai/docs/guides/goose-cli-commands
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+CLI: goose
+api-family: Completions
+Source: https://github.com/aaif-goose/goose
+Documentation: 
+  - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+### Decisions API
+Provider: aisense
+CLI: jev-cli
+api-key: 
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models:
+
+# Goose (Block) with Bifrost
+name Goose
+provider: bifrost
+api-key: BIFROST_TOKEN
+Documentation:
+  - https://goose-docs.ai/docs
+  - https://docs.getbifrost.ai/
+  - https://build.nvidia.com/
+Models:
+ - mistralai/mistral-large-4-1t-a52b, capable, free,  
+ - thinkingmachines/inkling-2-small, efficient, free 
+ - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+### Agent Harness
+CLI: codewhale
+Source: https://github.com/aaif-goose/goose
+Documentation: https://goose-docs.ai/docs/guides/goose-cli-commands
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+CLI: goose
+api-family: Completions
+Source: https://github.com/aaif-goose/goose
+Documentation: 
+  - https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference
+  - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+  - https://docs.getbifrost.ai/api
+### Decisions API
+Provider: bifrost
+CLI: goose
+api-key: BIFROST_TOEKN 
+URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
+Source: https://github.com/aaif-goose/goose
+Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+Models:
+
+
+# Other Providers
+## Groq
+provider: groq
+api-key: GROQ_API_KEY
+Documentation: 
+  - https://console.groq.com/docs/
+Models:
+ - openai/gpt-oss-120b, capable, free
+ - qwen/qwen3.8-27b, efficient, free
+ - openai/gpt-oss-20b, fast, non-free
+### REST API
+URL: https://api.groq.com/openai/
+api-family: Responses
+Documentation: https://console.groq.com/docs/api-reference
+
+
+## OpenRouter via Bifrost
+provider: bifrost
+api-key: BIFROST_TOKEN
+Documentation: 
+  - https://docs.getbifrost.ai/
+Models:
+ - nvidia/nemotron-3-ultra-550b-a55b:free, capable, free
+ - baidu/ernie-5.5-flash-preview:free, efficient, free
+ - google/gemma-4-26b-a4b-it:free, fast, non-free
+### REST API
+URL: https://api.groq.com/openai/
+api-family: Responses
+Documentation: https://docs.getbifrost.ai/api
+### Decisions API
+URL: https://openrouter.ai/api/alpha/decisions
+Documentation: https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free   
+Models:
+ - antdigital/lingdt-decision-fast-1.0:free, free
+
+## OpenRouter via Bifrost
+provider: bifrost
+api-key: BIFROST_TOKEN
+Documentation: 
+  - https://docs.getbifrost.ai/
+Models:
+ - baidu/ernie-5.5-flash-preview:free, capable, free
+ - google/gemma-4-31b-it:free, efficient, free
+ - liquid/lfm-3-1.7b:free, fast, non-free
+### REST API
+URL: https://api.groq.com/openai/
+api-family: Responses
+Documentation: https://console.groq.com/docs/api-reference
+### Decisions API
+URL: https://openrouter.ai/api/alpha/decisions
+Documentation: https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free   
+Models:
+ - antdigital/lingdt-decision-fast-1.0:free, free
+

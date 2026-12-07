@@ -1,0 +1,16 @@
+{
+  "model": "gemini-decision-1",
+  "answers": {
+    "ralph_review": {
+      "type": "choice",
+      "selected": "insufficient_evidence",
+      "probability": 0.71,
+      "confidence": 0.55,
+      "probabilities": {
+        "ship": 0.12,
+        "revise": 0.17,
+        "insufficient_evidence": 0.71
+      }
+    }
+  }
+}

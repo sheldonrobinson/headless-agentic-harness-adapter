@@ -13,5 +13,11 @@
     "monitorProvider":  "nvidia",
     "workerModel":  "stepfun-ai/step-5-preview",
     "workerAgent":  "goose",
-    "reviewerProvider":  "nvidia"
+    "reviewerProvider":  "nvidia",
+    "decisionMode":  "off",
+    "decisionServiceProvider":  "",
+    "decisionServiceModel":  "",
+    "decisionShipMinProbability":  "0.95",
+    "decisionReviseMinProbability":  "0.80",
+    "decisionTimeoutSeconds":  "30"
 }

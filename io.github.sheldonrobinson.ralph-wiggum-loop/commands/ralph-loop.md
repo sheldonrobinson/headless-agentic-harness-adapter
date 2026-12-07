@@ -40,3 +40,18 @@ The Ralph Wiggum Loop uses **Bash on Linux/macOS** and **PowerShell on Windows**
 4. When you attempt to exit, the Stop hook will feed the prompt back for the next iteration until completion.
 
 CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured, ONLY output it when every acceptance criterion and test requirement is 100% satisfied.
+
+## Step 3 (Optional): Decision Model and Decision Provider Layer
+
+- **Goal-tree decision model:** After each review, `ralph_loop_decide` evaluates the current goal-tree node and returns
+  exactly one of `COMPLETE` (task completed), `REVISIT` (update the task and continue with information from the
+  session/history), or `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with
+  `RALPH_GOAL_DECISION_MODEL`, `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`, and
+  `RALPH_GOAL_DECISION_STRATEGY`.
+- **Typed Decisions API layer (optional, disabled by default):** Set `RALPH_DECISION_MODE=shadow` to record agreement and
+  telemetry without changing behaviour, then `hybrid` once shadow results have been evaluated. Providers: `openai`,
+  `azure-openai`, `gemini`, `microsoft-foundry`. The existing generative reviewer always remains responsible for actionable
+  `REVISE` feedback, for confirming a typed `SHIP`, and for every fallback.
+- **Monitor stage:** In `hybrid` mode the monitor stage wraps the Work and Review stages and can interrupt the loop or
+  inject hints. Add hints with `ralph_loop_add_hint`; an interrupt is reported as `interrupted` with a monitor checkpoint
+  so the same session can be resumed.

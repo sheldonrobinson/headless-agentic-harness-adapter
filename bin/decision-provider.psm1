@@ -1,0 +1,1228 @@
+<#
+.SYNOPSIS
+    decision-provider.psm1 - Optional typed Decisions API provider layer for the Ralph Loop.
+
+.DESCRIPTION
+    This module implements the SEPARATE, OPTIONAL decision-provider layer that wraps Ralph's
+    existing generative review flow. It is intentionally NOT a reviewer model: Decisions APIs
+    return typed judgments and probabilities, never the actionable written feedback Ralph
+    requires on REVISE. The generative reviewer therefore remains responsible for feedback,
+    confirmation and fallback.
+
+    Contents:
+      * Normalized internal result schema (schemaVersion 1)
+      * One common semantic question "ralph_review" with options
+        ship / revise / insufficient_evidence
+      * A monitor question "ralph_monitor" with options proceed / interrupt used by the
+        monitor stage that wraps the Work and Review stages (interrupt + hints)
+      * Adapters: openai, azure-openai, gemini, microsoft-foundry
+      * Modes: off (default) / shadow / hybrid
+      * Asymmetric thresholds and the retry / failure policy
+      * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
+
+    The module never persists credentials or raw evidence in session state.
+#>
+
+Set-StrictMode -Version Latest
+
+# =============================================================================
+# CONSTANTS
+# =============================================================================
+$script:SchemaVersion = 1
+$script:ReviewQuestion = 'ralph_review'
+$script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
+$script:MonitorQuestion = 'ralph_monitor'
+$script:MonitorOptions = @('proceed', 'interrupt')
+$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry')
+$script:SupportedModes = @('off', 'shadow', 'hybrid')
+
+# Bootstrap thresholds (shadow calibration values, not calibrated defaults)
+$script:ShipMinConfidence = 0.90
+$script:ReviseMinConfidence = 0.70
+$script:ShipMinMargin = 0.30
+$script:ReviseMinMargin = 0.20
+
+# Evidence envelope bounds
+$script:MaxFieldChars = 8000
+
+$script:OptionDescriptions = @{
+    'ship'                 = 'All acceptance criteria are supported by the supplied evidence; no revision is needed'
+    'revise'               = 'Specific requirements remain incomplete or incorrect'
+    'insufficient_evidence' = 'The evidence is incomplete, truncated, contradictory, or unsuitable for a reliable decision'
+    'proceed'              = 'The stage may proceed; no interruption is required'
+    'interrupt'            = 'Processing should be interrupted so a human or another system can supply guidance'
+}
+
+# =============================================================================
+# SMALL HELPERS
+# =============================================================================
+function Get-CdpValue {
+    param($Value, $Default = '')
+    if ($null -ne $Value -and "$Value" -ne '') { return "$Value" }
+    return "$Default"
+}
+
+function Get-CdpEnv {
+    param([string]$Name, [string]$Default = '')
+    $v = [Environment]::GetEnvironmentVariable($Name)
+    if ($null -ne $v -and $v -ne '') { return $v }
+    return $Default
+}
+
+function Get-CdpProp {
+    param($Object, [string]$Name)
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return , $Object[$Name] }
+        foreach ($key in $Object.Keys) {
+            if ("$key" -eq $Name) { return , $Object[$key] }
+        }
+        return $null
+    }
+    if ($Object -is [System.Management.Automation.PSCustomObject]) {
+        $prop = $Object.PSObject.Properties[$Name]
+        if ($null -ne $prop) { return , $prop.Value }
+        return $null
+    }
+    return $null
+}
+
+function Test-CdpHasProp {
+    param($Object, [string]$Name)
+    return $null -ne (Get-CdpProp -Object $Object -Name $Name)
+}
+
+function Get-CdpAsDouble {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [double] -or $Value -is [decimal] -or $Value -is [int] -or $Value -is [long]) {
+        return [double]$Value
+    }
+    $parsed = 0.0
+    if ([double]::TryParse("$Value", [ref]$parsed)) { return $parsed }
+    return $null
+}
+
+function ConvertTo-CdpBool {
+    param($Value)
+    if ($null -eq $Value) { return $false }
+    if ($Value -is [bool]) { return [bool]$Value }
+    $s = "$Value".ToLowerInvariant()
+    return ($s -eq 'true' -or $s -eq '1' -or $s -eq 'yes')
+}
+
+function Get-CdpEnvBool {
+    param([string]$Name, [bool]$Default = $false)
+    $v = [Environment]::GetEnvironmentVariable($Name)
+    if ($null -eq $v -or $v -eq '') { return $Default }
+    return ConvertTo-CdpBool $v
+}
+
+# =============================================================================
+# SETTINGS
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Resolve the effective decision-provider settings.
+.DESCRIPTION
+    Session configuration (when present and non-empty) wins over the environment,
+    which in turn wins over the built-in defaults. Credentials are never read here.
+#>
+function Get-DecisionProviderSettings {
+    param($Config = $null)
+
+    $mode = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionMode') ''
+    if (-not $mode) { $mode = Get-CdpEnv 'RALPH_DECISION_MODE' 'off' }
+    $mode = $mode.ToLowerInvariant()
+    if ($script:SupportedModes -notcontains $mode) { $mode = 'off' }
+
+    $provider = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceProvider') ''
+    if (-not $provider) { $provider = Get-CdpEnv 'RALPH_DECISION_PROVIDER' '' }
+    $provider = $provider.ToLowerInvariant()
+
+    $model = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceModel') ''
+    if (-not $model) { $model = Get-CdpEnv 'RALPH_DECISION_MODEL' '' }
+
+    $shipMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionShipMinProbability') ''
+    if (-not $shipMin) { $shipMin = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_PROBABILITY' '0.95' }
+    $shipMinValue = Get-CdpAsDouble $shipMin
+    if ($null -eq $shipMinValue) { $shipMinValue = 0.95 }
+
+    $reviseMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionReviseMinProbability') ''
+    if (-not $reviseMin) { $reviseMin = Get-CdpEnv 'RALPH_DECISION_REVISE_MIN_PROBABILITY' '0.80' }
+    $reviseMinValue = Get-CdpAsDouble $reviseMin
+    if ($null -eq $reviseMinValue) { $reviseMinValue = 0.80 }
+
+    $timeout = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionTimeoutSeconds') ''
+    if (-not $timeout) { $timeout = Get-CdpEnv 'RALPH_DECISION_TIMEOUT_SECONDS' '30' }
+    $timeoutValue = 0
+    if (-not [int]::TryParse($timeout, [ref]$timeoutValue) -or $timeoutValue -le 0) { $timeoutValue = 30 }
+
+    $shipConfidence = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_CONFIDENCE' ''
+    $shipConfidenceValue = if ($shipConfidence) { Get-CdpAsDouble $shipConfidence } else { $null }
+    if ($null -eq $shipConfidenceValue) { $shipConfidenceValue = $script:ShipMinConfidence }
+
+    $reviseConfidence = Get-CdpEnv 'RALPH_DECISION_REVISE_MIN_CONFIDENCE' ''
+    $reviseConfidenceValue = if ($reviseConfidence) { Get-CdpAsDouble $reviseConfidence } else { $null }
+    if ($null -eq $reviseConfidenceValue) { $reviseConfidenceValue = $script:ReviseMinConfidence }
+
+    $shipMargin = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_MARGIN' ''
+    $shipMarginValue = if ($shipMargin) { Get-CdpAsDouble $shipMargin } else { $null }
+    if ($null -eq $shipMarginValue) { $shipMarginValue = $script:ShipMinMargin }
+
+    $reviseMargin = Get-CdpEnv 'RALPH_DECISION_REVISE_MIN_MARGIN' ''
+    $reviseMarginValue = if ($reviseMargin) { Get-CdpAsDouble $reviseMargin } else { $null }
+    if ($null -eq $reviseMarginValue) { $reviseMarginValue = $script:ReviseMinMargin }
+
+    $monitorMin = Get-CdpEnv 'RALPH_DECISION_MONITOR_MIN_PROBABILITY' ''
+    $monitorMinValue = if ($monitorMin) { Get-CdpAsDouble $monitorMin } else { $null }
+    if ($null -eq $monitorMinValue) { $monitorMinValue = $reviseMinValue }
+
+    $monitorConfidence = Get-CdpEnv 'RALPH_DECISION_MONITOR_MIN_CONFIDENCE' ''
+    $monitorConfidenceValue = if ($monitorConfidence) { Get-CdpAsDouble $monitorConfidence } else { $null }
+    if ($null -eq $monitorConfidenceValue) { $monitorConfidenceValue = $reviseConfidenceValue }
+
+    $monitorMargin = Get-CdpEnv 'RALPH_DECISION_MONITOR_MIN_MARGIN' ''
+    $monitorMarginValue = if ($monitorMargin) { Get-CdpAsDouble $monitorMargin } else { $null }
+    if ($null -eq $monitorMarginValue) { $monitorMarginValue = $reviseMarginValue }
+
+    $transport = Get-CdpEnv 'RALPH_DECISION_TRANSPORT' 'auto'
+    $transport = $transport.ToLowerInvariant()
+    if ($transport -notin @('auto', 'rest', 'cli')) { $transport = 'auto' }
+
+    return [ordered]@{
+        mode                    = $mode
+        provider                = $provider
+        model                   = $model
+        shipMinProbability      = $shipMinValue
+        reviseMinProbability    = $reviseMinValue
+        shipMinConfidence       = $shipConfidenceValue
+        reviseMinConfidence     = $reviseConfidenceValue
+        shipMinMargin           = $shipMarginValue
+        reviseMinMargin         = $reviseMarginValue
+        monitorMinProbability   = $monitorMinValue
+        monitorMinConfidence    = $monitorConfidenceValue
+        monitorMinMargin        = $monitorMarginValue
+        timeoutSeconds          = $timeoutValue
+        transport               = $transport
+        supported               = ($script:SupportedProviders -contains $provider)
+    }
+}
+
+# =============================================================================
+# BASE URL HANDLING (OPENAI_BASE_URL rules)
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Resolve the endpoint base URL for a provider.
+.DESCRIPTION
+    OPENAI_BASE_URL is honored ONLY for the native OpenAI adapter (or a genuinely
+    compatible endpoint). It is never applied to Codex, Gemini, Azure, Foundry or
+    any other agent CLI.
+#>
+function Resolve-DecisionBaseUrl {
+    param([string]$Provider)
+
+    switch ($Provider) {
+        'openai' {
+            $base = Get-CdpEnv 'OPENAI_BASE_URL' ''
+            if (-not $base) { $base = 'https://api.openai.com/v1' }
+            return $base.TrimEnd('/')
+        }
+        'azure-openai' {
+            $base = Get-CdpEnv 'AZURE_OPENAI_ENDPOINT' ''
+            if (-not $base) { return '' }
+            return $base.TrimEnd('/')
+        }
+        'gemini' {
+            $base = Get-CdpEnv 'GEMINI_DECISIONS_BASE_URL' ''
+            if (-not $base) { $base = 'https://generativelanguage.googleapis.com/v1beta' }
+            return $base.TrimEnd('/')
+        }
+        'microsoft-foundry' {
+            $base = Get-CdpEnv 'MICROSOFT_FOUNDRY_BASE_URL' ''
+            if (-not $base) { return '' }
+            return $base.TrimEnd('/')
+        }
+        default { return '' }
+    }
+}
+
+<#
+.SYNOPSIS
+    Validate a decision-provider base URL.
+.DESCRIPTION
+    HTTPS is required except for localhost or literal loopback addresses.
+#>
+function Test-DecisionBaseUrl {
+    param([string]$Url)
+    if (-not $Url) { return $false }
+    $uri = $null
+    if (-not [System.Uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri)) { return $false }
+    if ($uri.Scheme -eq 'https') { return $true }
+    if ($uri.Scheme -ne 'http') { return $false }
+    $host = $uri.Host.ToLowerInvariant()
+    if ($host -eq 'localhost') { return $true }
+    if ($host -eq '127.0.0.1' -or $host -eq '::1' -or $host -eq '[::1]') { return $true }
+    if ($host -match '^127\.\d+\.\d+\.\d+$') { return $true }
+    return $false
+}
+
+<#
+.SYNOPSIS
+    Build the fully qualified endpoint URL for a provider request.
+#>
+function Get-DecisionRequestUri {
+    param([string]$Provider, [string]$Question, [string]$BaseUrl)
+
+    switch ($Provider) {
+        'openai' {
+            if ($Question -eq $script:MonitorQuestion) { return "$BaseUrl/decisions" }
+            return "$BaseUrl/decisions"
+        }
+        'azure-openai' { return "$BaseUrl/openai/v1/decisions" }
+        'gemini' { return "$BaseUrl/decisions" }
+        'microsoft-foundry' { return "$BaseUrl/providers/microsoft/v1/systemone" }
+        default { return '' }
+    }
+}
+
+# =============================================================================
+# EVIDENCE ENVELOPE
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Build the bounded evidence envelope sent to the decision provider.
+.DESCRIPTION
+    Contains task/acceptance criteria, review guidelines, worker submission and
+    summary, previous unresolved feedback, reported tests (clearly marked as
+    REPORTED, not independently verified) and an explicit truncated flag.
+#>
+function New-DecisionEvidence {
+    param(
+        [string]$Task = '',
+        [string]$Work = '',
+        [string]$Summary = '',
+        [string]$Feedback = '',
+        [string]$Guidelines = '',
+        [string]$ReportedTests = '',
+        [string]$Stage = 'review',
+        [int]$Iteration = 1,
+        [string[]]$Hints = @(),
+        [bool]$Truncated = $false
+    )
+
+    $truncated = $Truncated
+    $taskText = $Task
+    $workText = $Work
+    $summaryText = $Summary
+    $feedbackText = $Feedback
+    $guidelinesText = $Guidelines
+    $testsText = $ReportedTests
+
+    foreach ($pair in @(
+            @{ name = 'task'; value = $taskText },
+            @{ name = 'work'; value = $workText },
+            @{ name = 'summary'; value = $summaryText },
+            @{ name = 'feedback'; value = $feedbackText },
+            @{ name = 'guidelines'; value = $guidelinesText },
+            @{ name = 'tests'; value = $testsText })) {
+        if ($pair.value.Length -gt $script:MaxFieldChars) {
+            $truncated = $true
+        }
+    }
+
+    if ($taskText.Length -gt $script:MaxFieldChars) { $taskText = $taskText.Substring(0, $script:MaxFieldChars) }
+    if ($workText.Length -gt $script:MaxFieldChars) { $workText = $workText.Substring(0, $script:MaxFieldChars) }
+    if ($summaryText.Length -gt $script:MaxFieldChars) { $summaryText = $summaryText.Substring(0, $script:MaxFieldChars) }
+    if ($feedbackText.Length -gt $script:MaxFieldChars) { $feedbackText = $feedbackText.Substring(0, $script:MaxFieldChars) }
+    if ($guidelinesText.Length -gt $script:MaxFieldChars) { $guidelinesText = $guidelinesText.Substring(0, $script:MaxFieldChars) }
+    if ($testsText.Length -gt $script:MaxFieldChars) { $testsText = $testsText.Substring(0, $script:MaxFieldChars) }
+
+    $hintList = @()
+    foreach ($hint in $Hints) {
+        if ($hint) { $hintList += "$hint" }
+    }
+
+    return [ordered]@{
+        question    = if ($Stage -eq 'monitor') { $script:MonitorQuestion } else { $script:ReviewQuestion }
+        stage       = $Stage
+        iteration   = $Iteration
+        task        = $taskText
+        acceptanceCriteria = $taskText
+        guidelines  = $guidelinesText
+        work        = $workText
+        summary     = $summaryText
+        previousUnresolvedFeedback = $feedbackText
+        reportedTests = [ordered]@{
+            note      = 'REPORTED by the worker; NOT independently verified'
+            content   = $testsText
+        }
+        hints       = $hintList
+        truncated   = $truncated
+    }
+}
+
+function ConvertTo-DecisionEvidenceText {
+    param($Evidence)
+    return ($Evidence | ConvertTo-Json -Depth 10 -Compress)
+}
+
+# =============================================================================
+# REQUEST BUILDING
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Build the provider-specific request body for a decision question.
+#>
+function New-DecisionRequestBody {
+    param(
+        [string]$Provider,
+        [string]$Model,
+        [string]$Question,
+        [string[]]$Options,
+        $Evidence
+    )
+
+    $evidenceText = ConvertTo-DecisionEvidenceText -Evidence $Evidence
+
+    switch ($Provider) {
+        'openai' {
+            $choices = @()
+            foreach ($option in $Options) {
+                $choices += [ordered]@{ value = $option; description = $script:OptionDescriptions[$option] }
+            }
+            return [ordered]@{
+                model      = $Model
+                input      = $evidenceText
+                questions  = @(
+                    [ordered]@{
+                        name     = $Question
+                        type     = 'choice'
+                        choices  = $choices
+                    }
+                )
+            }
+        }
+        'azure-openai' {
+            $choices = @()
+            foreach ($option in $Options) {
+                $choices += [ordered]@{ value = $option; description = $script:OptionDescriptions[$option] }
+            }
+            return [ordered]@{
+                model      = $Model
+                input      = $evidenceText
+                questions  = @(
+                    [ordered]@{
+                        name     = $Question
+                        type     = 'choice'
+                        choices  = $choices
+                    }
+                )
+            }
+        }
+        'gemini' {
+            $criteria = [ordered]@{}
+            foreach ($option in $Options) {
+                $criteria[$option] = $script:OptionDescriptions[$option]
+            }
+            return [ordered]@{
+                model      = $Model
+                input      = $evidenceText
+                questions  = [ordered]@{
+                    $Question = [ordered]@{
+                        type      = 'choice'
+                        criteria  = $criteria
+                    }
+                }
+            }
+        }
+        'microsoft-foundry' {
+            $criteria = [ordered]@{}
+            foreach ($option in $Options) {
+                $criteria[$option] = $script:OptionDescriptions[$option]
+            }
+            return [ordered]@{
+                model      = $Model
+                state      = $evidenceText
+                questions  = [ordered]@{
+                    $Question = [ordered]@{
+                        type      = 'choice'
+                        criteria  = $criteria
+                    }
+                }
+            }
+        }
+        default { return $null }
+    }
+}
+
+<#
+.SYNOPSIS
+    Build the authentication headers for a provider request.
+.DESCRIPTION
+    Credentials come from the environment only and are never persisted.
+#>
+function Get-DecisionRequestHeaders {
+    param([string]$Provider)
+
+    $headers = @{ 'Content-Type' = 'application/json' }
+    switch ($Provider) {
+        'openai' {
+            $key = Get-CdpEnv 'OPENAI_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'azure-openai' {
+            $apiKey = Get-CdpEnv 'AZURE_OPENAI_API_KEY' ''
+            $token = Get-CdpEnv 'AZURE_OPENAI_TOKEN' ''
+            if ($apiKey) { $headers['api-key'] = $apiKey }
+            elseif ($token) { $headers['Authorization'] = "Bearer $token" }
+        }
+        'gemini' {
+            $key = Get-CdpEnv 'GEMINI_API_KEY' ''
+            if ($key) { $headers['x-goog-api-key'] = $key }
+        }
+        'microsoft-foundry' {
+            $key = Get-CdpEnv 'MICROSOFT_FOUNDRY_API_KEY' ''
+            $token = Get-CdpEnv 'MICROSOFT_FOUNDRY_TOKEN' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+            elseif ($token) { $headers['Authorization'] = "Bearer $token" }
+        }
+    }
+    return $headers
+}
+
+# =============================================================================
+# TRANSPORT
+# =============================================================================
+
+<#
+.SYNOPSIS
+    POST a JSON payload to a decision provider endpoint.
+.DESCRIPTION
+    Redirects are never followed, so authorization is never forwarded across a
+    cross-origin redirect.
+#>
+function Send-DecisionHttpRequest {
+    param(
+        [string]$Uri,
+        [hashtable]$Headers,
+        [string]$Body,
+        [int]$TimeoutSeconds = 30
+    )
+
+    $result = [ordered]@{
+        ok         = $false
+        statusCode = 0
+        content    = ''
+        error      = ''
+        retryAfter = $null
+    }
+
+    try {
+        $response = Invoke-WebRequest -Uri $Uri -Method Post -Headers $Headers -Body $Body `
+            -ContentType 'application/json' -TimeoutSec $TimeoutSeconds -UseBasicParsing -MaximumRedirection 0
+        $result.ok = $true
+        $result.statusCode = [int]$response.StatusCode
+        $result.content = [string]$response.Content
+    }
+    catch {
+        $exception = $_.Exception
+        $result.error = $exception.Message
+        if ($exception.Response) {
+            try { $result.statusCode = [int]$exception.Response.StatusCode } catch { $result.statusCode = 0 }
+            try {
+                $retryAfter = $exception.Response.Headers['Retry-After']
+                if ($retryAfter) { $result.retryAfter = "$retryAfter" }
+            } catch { }
+            try {
+                $stream = $exception.Response.GetResponseStream()
+                if ($stream) {
+                    $reader = New-Object System.IO.StreamReader($stream)
+                    $result.content = $reader.ReadToEnd()
+                    $reader.Close()
+                }
+            } catch { }
+        }
+    }
+    return $result
+}
+
+<#
+.SYNOPSIS
+    Invoke the native OpenAI CLI transport for Decisions requests.
+.DESCRIPTION
+    Uses the confirmed invocation:
+        OPENAI_UNTRUSTED_STDIN=true openai --format json decisions create < request.json
+    OPENAI_UNTRUSTED_STDIN=true keeps submitted code or text beginning with '@' literal.
+#>
+function Send-DecisionCliRequest {
+    param(
+        [string]$RequestFile,
+        [string]$BaseUrl,
+        [int]$TimeoutSeconds = 30
+    )
+
+    $result = [ordered]@{
+        ok         = $false
+        statusCode = 0
+        content    = ''
+        error      = ''
+        retryAfter = $null
+    }
+
+    $previousUntrusted = $env:OPENAI_UNTRUSTED_STDIN
+    $previousBaseUrl = $env:OPENAI_BASE_URL
+    try {
+        $env:OPENAI_UNTRUSTED_STDIN = 'true'
+        if ($BaseUrl) { $env:OPENAI_BASE_URL = $BaseUrl }
+        $output = Get-Content -Path $RequestFile -Raw | openai --format json decisions create 2>&1
+        $result.ok = $true
+        $result.statusCode = 200
+        $result.content = ($output | Out-String)
+    }
+    catch {
+        $result.error = $_.Exception.Message
+    }
+    finally {
+        $env:OPENAI_UNTRUSTED_STDIN = $previousUntrusted
+        $env:OPENAI_BASE_URL = $previousBaseUrl
+    }
+    return $result
+}
+
+<#
+.SYNOPSIS
+    Decide whether a failed provider response may be retried.
+.DESCRIPTION
+    Retryable: network errors (status 0 with an error message), HTTP 408, HTTP
+    429 and retryable 5xx. Authentication, authorization, validation and schema
+    errors are never retried.
+#>
+function Test-DecisionRetryable {
+    param([int]$StatusCode, [string]$ErrorMessage = '')
+
+    if ($StatusCode -eq 408 -or $StatusCode -eq 429) { return $true }
+    if ($StatusCode -ge 500 -and $StatusCode -le 599) { return $true }
+    if ($StatusCode -eq 0 -and $ErrorMessage) { return $true }
+    return $false
+}
+
+<#
+.SYNOPSIS
+    Compute the delay before the single retry, honoring Retry-After.
+#>
+function Get-DecisionRetryDelay {
+    param($RetryAfter)
+
+    $delay = 1
+    if ($RetryAfter) {
+        $parsed = 0
+        if ([int]::TryParse("$RetryAfter", [ref]$parsed) -and $parsed -ge 0) {
+            $delay = $parsed
+        }
+    }
+    return $delay
+}
+
+<#
+.SYNOPSIS
+    Perform the provider request with the retry policy applied.
+.DESCRIPTION
+    Retry ONCE for network errors, HTTP 408, HTTP 429 and retryable 5xx, honoring
+    Retry-After. Authentication, authorization, validation and schema errors are
+    never retried. Credentials and providers are never switched silently.
+
+    -RequestScript allows tests to inject a request implementation (the bash
+    implementation achieves the same by stubbing dp_http_request).
+#>
+function Invoke-DecisionTransport {
+    param(
+        [string]$Provider,
+        [string]$Uri,
+        [hashtable]$Headers,
+        [string]$Body,
+        [int]$TimeoutSeconds = 30,
+        [string]$Transport = 'auto',
+        [string]$BaseUrl = '',
+        [string]$RequestFile = '',
+        [scriptblock]$RequestScript = $null
+    )
+
+    $response = $null
+    $usedCli = $false
+
+    if ($Provider -eq 'openai' -and $Transport -ne 'rest' -and $RequestFile -and -not $RequestScript) {
+        if ($Transport -eq 'cli' -or (Get-Command openai -ErrorAction SilentlyContinue)) {
+            $response = Send-DecisionCliRequest -RequestFile $RequestFile -BaseUrl $BaseUrl -TimeoutSeconds $TimeoutSeconds
+            $usedCli = $true
+        }
+    }
+
+    if (-not $usedCli) {
+        if ($RequestScript) {
+            $response = & $RequestScript $Uri $Headers $Body $TimeoutSeconds
+        }
+        else {
+            $response = Send-DecisionHttpRequest -Uri $Uri -Headers $Headers -Body $Body -TimeoutSeconds $TimeoutSeconds
+        }
+    }
+
+    $attempts = 0
+    while ($true) {
+        $attempts++
+        if ($response.ok) { break }
+        $retryable = Test-DecisionRetryable -StatusCode ([int]$response.statusCode) -ErrorMessage ([string]$response.error)
+        if (-not $retryable) { break }
+        if ($attempts -gt 1) { break }
+
+        $delay = Get-DecisionRetryDelay -RetryAfter $response.retryAfter
+        Start-Sleep -Seconds $delay
+
+        if ($usedCli) {
+            $response = Send-DecisionCliRequest -RequestFile $RequestFile -BaseUrl $BaseUrl -TimeoutSeconds $TimeoutSeconds
+        }
+        elseif ($RequestScript) {
+            $response = & $RequestScript $Uri $Headers $Body $TimeoutSeconds
+        }
+        else {
+            $response = Send-DecisionHttpRequest -Uri $Uri -Headers $Headers -Body $Body -TimeoutSeconds $TimeoutSeconds
+        }
+    }
+
+    $response['attempts'] = $attempts
+    $response['transport'] = if ($usedCli) { 'cli' } else { 'rest' }
+    return $response
+}
+
+# =============================================================================
+# NORMALIZATION
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Locate the answer entry for a question in a provider response.
+#>
+function Get-CdpAnswerEntry {
+    param($Response, [string]$Question)
+
+    $answers = Get-CdpProp -Object $Response -Name 'answers'
+    if ($null -eq $answers) { return $null }
+
+    if ($answers -is [System.Collections.IDictionary]) {
+        foreach ($key in $answers.Keys) {
+            if ("$key" -eq $Question) { return , $answers[$key] }
+        }
+        return $null
+    }
+
+    # Object map (Gemini / Microsoft Foundry): answers.<question>
+    if ($answers -is [System.Management.Automation.PSCustomObject]) {
+        $prop = $answers.PSObject.Properties[$Question]
+        if ($null -ne $prop) { return , $prop.Value }
+        $props = @($answers.PSObject.Properties)
+        if ($props.Count -eq 1) { return , $props[0].Value }
+        return $null
+    }
+
+    # Ordered array (OpenAI / Azure OpenAI)
+    $list = @($answers)
+    $fallback = $null
+    foreach ($entry in $list) {
+        $name = Get-CdpValue (Get-CdpProp -Object $entry -Name 'name') ''
+        if ($name -eq $Question) { return , $entry }
+        if ($null -eq $fallback) { $fallback = $entry }
+    }
+    if ($list.Count -eq 1) { return , $fallback }
+    return $null
+}
+
+<#
+.SYNOPSIS
+    Extract the selected option name from an answer entry.
+#>
+function Get-CdpSelectedOption {
+    param($AnswerEntry, [string[]]$Options)
+
+    foreach ($field in @('value', 'selected', 'answer', 'choice', 'option', 'id', 'name', 'label')) {
+        $candidate = Get-CdpValue (Get-CdpProp -Object $AnswerEntry -Name $field) ''
+        if (-not $candidate) { continue }
+        foreach ($option in $Options) {
+            if ($candidate -eq $option) { return $option }
+        }
+    }
+    return ''
+}
+
+<#
+.SYNOPSIS
+    Extract option probabilities, mapping BY OPTION ID (never by request position).
+.DESCRIPTION
+    Gemini sorts choice keys before evaluation, so probabilities are always keyed
+    by the option identifier rather than by the order of the request.
+#>
+function Get-CdpProbabilities {
+    param($AnswerEntry, $Response, [string[]]$Options)
+
+    $probabilities = [ordered]@{}
+
+    $sources = @()
+    $entryProbs = Get-CdpProp -Object $AnswerEntry -Name 'probabilities'
+    if ($null -ne $entryProbs) { $sources += $entryProbs }
+    $responseProbs = Get-CdpProp -Object $Response -Name 'probabilities'
+    if ($null -ne $responseProbs) { $sources += $responseProbs }
+
+    foreach ($source in $sources) {
+        if ($source -is [System.Collections.IDictionary]) {
+            foreach ($key in $source.Keys) {
+                $value = Get-CdpAsDouble $source[$key]
+                if ($null -eq $value) { continue }
+                foreach ($option in $Options) {
+                    if ("$key" -eq $option) { $probabilities[$option] = $value }
+                }
+            }
+        }
+        elseif ($source -is [System.Management.Automation.PSCustomObject]) {
+            foreach ($prop in @($source.PSObject.Properties)) {
+                $value = Get-CdpAsDouble $prop.Value
+                if ($null -eq $value) { continue }
+                foreach ($option in $Options) {
+                    if ("$($prop.Name)" -eq $option) { $probabilities[$option] = $value }
+                }
+            }
+        }
+        elseif ($source -is [System.Collections.IEnumerable] -and -not ($source -is [string])) {
+            foreach ($item in @($source)) {
+                $name = Get-CdpValue (Get-CdpProp -Object $item -Name 'value') ''
+                if (-not $name) { $name = Get-CdpValue (Get-CdpProp -Object $item -Name 'id') '' }
+                if (-not $name) { $name = Get-CdpValue (Get-CdpProp -Object $item -Name 'name') '' }
+                $value = Get-CdpAsDouble (Get-CdpProp -Object $item -Name 'probability')
+                if ($null -eq $value) { $value = Get-CdpAsDouble (Get-CdpProp -Object $item -Name 'confidence') }
+                if ($null -eq $value) { $value = Get-CdpAsDouble (Get-CdpProp -Object $item -Name 'score') }
+                if (-not $name -or $null -eq $value) { continue }
+                foreach ($option in $Options) {
+                    if ($name -eq $option) { $probabilities[$option] = $value }
+                }
+            }
+        }
+    }
+
+    foreach ($container in @($AnswerEntry)) {
+        foreach ($field in @('choices', 'options')) {
+            $list = Get-CdpProp -Object $container -Name $field
+            if ($null -eq $list) { continue }
+            if ($list -is [string]) { continue }
+            foreach ($item in @($list)) {
+                $name = Get-CdpValue (Get-CdpProp -Object $item -Name 'value') ''
+                if (-not $name) { $name = Get-CdpValue (Get-CdpProp -Object $item -Name 'id') '' }
+                if (-not $name) { $name = Get-CdpValue (Get-CdpProp -Object $item -Name 'name') '' }
+                $value = Get-CdpAsDouble (Get-CdpProp -Object $item -Name 'probability')
+                if ($null -eq $value) { $value = Get-CdpAsDouble (Get-CdpProp -Object $item -Name 'confidence') }
+                if ($null -eq $value) { $value = Get-CdpAsDouble (Get-CdpProp -Object $item -Name 'score') }
+                if (-not $name -or $null -eq $value) { continue }
+                foreach ($option in $Options) {
+                    if ($name -eq $option) { $probabilities[$option] = $value }
+                }
+            }
+        }
+    }
+
+    return $probabilities
+}
+
+<#
+.SYNOPSIS
+    Convert a provider response into the normalized internal result (schemaVersion 1).
+#>
+function ConvertTo-NormalizedDecision {
+    param(
+        [string]$Provider,
+        [string]$Model,
+        [string]$Question,
+        [string[]]$Options,
+        $Response,
+        [string]$FallbackReason = $null,
+        [string]$Status = 'answered'
+    )
+
+    $result = [ordered]@{
+        schemaVersion      = $script:SchemaVersion
+        provider           = $Provider
+        model              = $Model
+        status             = $Status
+        question           = $Question
+        selected           = $null
+        decision           = $null
+        selectedProbability = $null
+        confidence         = $null
+        probabilities      = [ordered]@{}
+        fallbackReason     = $FallbackReason
+        # Optional extensions to schemaVersion 1 (only populated when the
+        # provider actually returned them). They never replace the required
+        # fields above.
+        hints              = @()
+        reason             = $null
+    }
+
+    if ($null -eq $Response) {
+        $result.status = 'error'
+        if (-not $result.fallbackReason) { $result.fallbackReason = 'no response from decision provider' }
+        return $result
+    }
+
+    # Refusal detection (OpenAI-family refusal is abstention, not negative evidence)
+    $refusal = Get-CdpProp -Object $Response -Name 'refusal'
+    if ($refusal) {
+        $result.status = 'refused'
+        $result.fallbackReason = 'decision provider refused to answer'
+        return $result
+    }
+
+    $answerEntry = Get-CdpAnswerEntry -Response $Response -Question $Question
+    if ($null -eq $answerEntry) {
+        $result.status = 'abstained'
+        if (-not $result.fallbackReason) { $result.fallbackReason = 'decision provider returned no answer for the question' }
+        return $result
+    }
+
+    $answerType = Get-CdpValue (Get-CdpProp -Object $answerEntry -Name 'type') ''
+    if ($answerType -match 'refusal') {
+        $result.status = 'refused'
+        $result.fallbackReason = 'decision provider refused to answer'
+        return $result
+    }
+    if ($answerType -and $answerType -notmatch 'choice' -and $answerType -notmatch 'answer') {
+        $result.status = 'abstained'
+        $result.fallbackReason = "unsupported answer type '$answerType'"
+        return $result
+    }
+
+    $selected = Get-CdpSelectedOption -AnswerEntry $answerEntry -Options $Options
+    if (-not $selected) {
+        $result.status = 'abstained'
+        if (-not $result.fallbackReason) { $result.fallbackReason = 'decision provider returned an unknown option name' }
+        return $result
+    }
+
+    $probabilities = Get-CdpProbabilities -AnswerEntry $answerEntry -Response $Response -Options $Options
+    $selectedProbability = Get-CdpAsDouble (Get-CdpProp -Object $answerEntry -Name 'probability')
+    if ($null -eq $selectedProbability -and $probabilities.Contains($selected)) {
+        $selectedProbability = [double]$probabilities[$selected]
+    }
+
+    $confidence = Get-CdpAsDouble (Get-CdpProp -Object $answerEntry -Name 'confidence')
+    if ($null -eq $confidence) { $confidence = Get-CdpAsDouble (Get-CdpProp -Object $Response -Name 'confidence') }
+
+    $result.selected = $selected
+    $result.probabilities = $probabilities
+    $result.selectedProbability = $selectedProbability
+    $result.confidence = $confidence
+
+    if ($Question -eq $script:ReviewQuestion) {
+        if ($selected -eq 'ship') { $result.decision = 'SHIP' }
+        elseif ($selected -eq 'revise') { $result.decision = 'REVISE' }
+    }
+
+    # Optional extensions: hints and a human readable reason when supplied.
+    $hintSource = Get-CdpProp -Object $Response -Name 'hints'
+    if ($null -ne $hintSource) {
+        $hintList = @()
+        foreach ($hint in @($hintSource)) {
+            if ($hint -is [string]) {
+                if ($hint) { $hintList += $hint }
+            }
+            else {
+                $hintText = Get-CdpValue (Get-CdpProp -Object $hint -Name 'text') ''
+                if (-not $hintText) { $hintText = Get-CdpValue (Get-CdpProp -Object $hint -Name 'hint') '' }
+                if ($hintText) { $hintList += $hintText }
+            }
+        }
+        $result.hints = $hintList
+    }
+
+    $reason = Get-CdpValue (Get-CdpProp -Object $answerEntry -Name 'reason') ''
+    if (-not $reason) { $reason = Get-CdpValue (Get-CdpProp -Object $answerEntry -Name 'rationale') '' }
+    if (-not $reason) { $reason = Get-CdpValue (Get-CdpProp -Object $Response -Name 'reason') '' }
+    if ($reason) { $result.reason = $reason }
+
+    return $result
+}
+
+# =============================================================================
+# THRESHOLD GATE
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Apply the asymmetric threshold gate to a normalized decision result.
+.DESCRIPTION
+    SHIP  : probability >= shipMin, confidence (when returned) >= shipMinConfidence,
+            margin over the next option >= shipMinMargin
+    REVISE: probability >= reviseMin, confidence (when returned) >= reviseMinConfidence,
+            margin over the next option >= reviseMinMargin
+    insufficient_evidence always abstains, regardless of probability.
+#>
+function Test-DecisionThresholds {
+    param($Normalized, $Settings)
+
+    $verdict = [ordered]@{
+        accepted = $false
+        decision = $null
+        reason   = ''
+    }
+
+    if ($null -eq $Normalized) {
+        $verdict.reason = 'no normalized decision result'
+        return $verdict
+    }
+    if ($Normalized.status -ne 'answered') {
+        $verdict.reason = "decision provider status '$($Normalized.status)'"
+        return $verdict
+    }
+
+    $selected = $Normalized.selected
+    if (-not $selected) {
+        $verdict.reason = 'no selected option'
+        return $verdict
+    }
+    if ($selected -eq 'insufficient_evidence') {
+        $verdict.reason = 'insufficient_evidence always abstains'
+        return $verdict
+    }
+
+    $probability = $Normalized.selectedProbability
+    if ($null -eq $probability) {
+        $verdict.reason = 'no probability for the selected option'
+        return $verdict
+    }
+
+    # Margin over the next best option.
+    $maxOther = 0.0
+    foreach ($key in $Normalized.probabilities.Keys) {
+        if ("$key" -eq $selected) { continue }
+        $value = Get-CdpAsDouble $Normalized.probabilities[$key]
+        if ($null -eq $value) { continue }
+        if ($value -gt $maxOther) { $maxOther = $value }
+    }
+    $margin = [double]$probability - $maxOther
+    if ($margin -lt 0) { $margin = 0 }
+
+    $confidence = $Normalized.confidence
+
+    if ($selected -eq 'ship') {
+        if ($probability -lt $Settings.shipMinProbability) {
+            $verdict.reason = "ship probability $probability below threshold $($Settings.shipMinProbability)"
+            return $verdict
+        }
+        if ($null -ne $confidence -and $confidence -lt $Settings.shipMinConfidence) {
+            $verdict.reason = "ship confidence $confidence below threshold $($Settings.shipMinConfidence)"
+            return $verdict
+        }
+        if ($margin -lt $Settings.shipMinMargin) {
+            $verdict.reason = "ship margin $margin below threshold $($Settings.shipMinMargin)"
+            return $verdict
+        }
+        $verdict.accepted = $true
+        $verdict.decision = 'SHIP'
+        $verdict.reason = 'ship thresholds satisfied'
+        return $verdict
+    }
+
+    if ($selected -eq 'revise') {
+        if ($probability -lt $Settings.reviseMinProbability) {
+            $verdict.reason = "revise probability $probability below threshold $($Settings.reviseMinProbability)"
+            return $verdict
+        }
+        if ($null -ne $confidence -and $confidence -lt $Settings.reviseMinConfidence) {
+            $verdict.reason = "revise confidence $confidence below threshold $($Settings.reviseMinConfidence)"
+            return $verdict
+        }
+        if ($margin -lt $Settings.reviseMinMargin) {
+            $verdict.reason = "revise margin $margin below threshold $($Settings.reviseMinMargin)"
+            return $verdict
+        }
+        $verdict.accepted = $true
+        $verdict.decision = 'REVISE'
+        $verdict.reason = 'revise thresholds satisfied'
+        return $verdict
+    }
+
+    if ($selected -eq 'interrupt') {
+        $monitorMin = $Settings.monitorMinProbability
+        $monitorConfidence = $Settings.monitorMinConfidence
+        $monitorMargin = $Settings.monitorMinMargin
+        if ($probability -lt $monitorMin) {
+            $verdict.reason = "interrupt probability $probability below threshold $monitorMin"
+            return $verdict
+        }
+        if ($null -ne $confidence -and $confidence -lt $monitorConfidence) {
+            $verdict.reason = "interrupt confidence $confidence below threshold $monitorConfidence"
+            return $verdict
+        }
+        if ($margin -lt $monitorMargin) {
+            $verdict.reason = "interrupt margin $margin below threshold $monitorMargin"
+            return $verdict
+        }
+        $verdict.accepted = $true
+        $verdict.decision = 'INTERRUPT'
+        $verdict.reason = 'interrupt thresholds satisfied'
+        return $verdict
+    }
+
+    if ($selected -eq 'proceed') {
+        $verdict.reason = 'decision provider selected proceed'
+        return $verdict
+    }
+
+    $verdict.reason = "unsupported selected option '$selected'"
+    return $verdict
+}
+
+# =============================================================================
+# TOP LEVEL PROVIDER INVOCATION
+# =============================================================================
+
+<#
+.SYNOPSIS
+    Invoke the configured decision provider and return a normalized result.
+.DESCRIPTION
+    Never throws for provider failures: failures are reported through the
+    normalized result (status error / abstained) with a fallbackReason.
+#>
+function Invoke-RalphDecisionProvider {
+    param(
+        [string]$Provider,
+        [string]$Model,
+        [string]$Question = 'ralph_review',
+        [string[]]$Options = @(),
+        $Evidence = $null,
+        $Settings = $null,
+        [string]$BaseUrlOverride = ''
+    )
+
+    if ($null -eq $Settings) { $Settings = Get-DecisionProviderSettings }
+    if (-not $Options -or $Options.Count -eq 0) {
+        if ($Question -eq $script:MonitorQuestion) { $Options = $script:MonitorOptions }
+        else { $Options = $script:ReviewOptions }
+    }
+
+    $failure = [ordered]@{
+        schemaVersion      = $script:SchemaVersion
+        provider           = $Provider
+        model              = $Model
+        status             = 'error'
+        question           = $Question
+        selected           = $null
+        decision           = $null
+        selectedProbability = $null
+        confidence         = $null
+        probabilities      = [ordered]@{}
+        fallbackReason     = $null
+    }
+
+    if (-not $Provider) {
+        $failure.status = 'abstained'
+        $failure.fallbackReason = 'no decision provider configured'
+        return $failure
+    }
+    if ($script:SupportedProviders -notcontains $Provider) {
+        $failure.fallbackReason = "unsupported decision provider '$Provider'"
+        return $failure
+    }
+    if (-not $Model) {
+        $failure.status = 'abstained'
+        $failure.fallbackReason = 'no decision model configured'
+        return $failure
+    }
+
+    $baseUrl = $BaseUrlOverride
+    if (-not $baseUrl) { $baseUrl = Resolve-DecisionBaseUrl -Provider $Provider }
+    if (-not $baseUrl) {
+        $failure.status = 'abstained'
+        $failure.fallbackReason = "no base URL configured for provider '$Provider'"
+        return $failure
+    }
+    if (-not (Test-DecisionBaseUrl -Url $baseUrl)) {
+        $failure.status = 'error'
+        $failure.fallbackReason = "base URL '$baseUrl' is not HTTPS (loopback exceptions do not apply)"
+        return $failure
+    }
+
+    $uri = Get-DecisionRequestUri -Provider $Provider -Question $Question -BaseUrl $baseUrl
+    if (-not $uri) {
+        $failure.status = 'error'
+        $failure.fallbackReason = "could not build request URI for provider '$Provider'"
+        return $failure
+    }
+
+    $body = New-DecisionRequestBody -Provider $Provider -Model $Model -Question $Question -Options $Options -Evidence $Evidence
+    if ($null -eq $body) {
+        $failure.status = 'error'
+        $failure.fallbackReason = "could not build request body for provider '$Provider'"
+        return $failure
+    }
+    $bodyJson = $body | ConvertTo-Json -Depth 12 -Compress
+    $headers = Get-DecisionRequestHeaders -Provider $Provider
+
+    $requestFile = ''
+    if ($Provider -eq 'openai' -and $Settings.transport -ne 'rest') {
+        try {
+            $requestFile = Join-Path ([System.IO.Path]::GetTempPath()) ("ralph-decision-$([System.IO.Path]::GetRandomFileName()).json")
+            [System.IO.File]::WriteAllText($requestFile, $bodyJson, (New-Object System.Text.UTF8Encoding($false)))
+        } catch {
+            $requestFile = ''
+        }
+    }
+
+    try {
+        $response = Invoke-DecisionTransport -Provider $Provider -Uri $uri -Headers $headers -Body $bodyJson `
+            -TimeoutSeconds $Settings.timeoutSeconds -Transport $Settings.transport -BaseUrl $baseUrl -RequestFile $requestFile
+    }
+    finally {
+        if ($requestFile -and (Test-Path $requestFile)) { Remove-Item $requestFile -Force -ErrorAction SilentlyContinue }
+    }
+
+    if (-not $response.ok) {
+        $failure.status = 'error'
+        $failure.fallbackReason = "decision provider request failed (http $($response.statusCode)): $($response.error)"
+        return $failure
+    }
+
+    $parsed = $null
+    try {
+        $parsed = $response.content | ConvertFrom-Json
+    }
+    catch {
+        $failure.status = 'error'
+        $failure.fallbackReason = 'decision provider returned a malformed JSON response'
+        return $failure
+    }
+
+    return ConvertTo-NormalizedDecision -Provider $Provider -Model $Model -Question $Question -Options $Options -Response $parsed
+}
+
+Export-ModuleMember -Function @(
+    'Get-DecisionProviderSettings',
+    'Resolve-DecisionBaseUrl',
+    'Test-DecisionBaseUrl',
+    'Get-DecisionRequestUri',
+    'New-DecisionEvidence',
+    'ConvertTo-DecisionEvidenceText',
+    'New-DecisionRequestBody',
+    'Get-DecisionRequestHeaders',
+    'Send-DecisionHttpRequest',
+    'Send-DecisionCliRequest',
+    'Test-DecisionRetryable',
+    'Get-DecisionRetryDelay',
+    'Invoke-DecisionTransport',
+    'Get-CdpAnswerEntry',
+    'Get-CdpSelectedOption',
+    'Get-CdpProbabilities',
+    'ConvertTo-NormalizedDecision',
+    'Test-DecisionThresholds',
+    'Invoke-RalphDecisionProvider'
+)

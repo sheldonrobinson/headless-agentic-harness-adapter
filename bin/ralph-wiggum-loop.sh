@@ -28,6 +28,7 @@ MCP_SERVER_NAME="ralph-wiggum-loop"
 MCP_SERVER_VERSION="1.1.0"
 MCP_SDK_SOURCED="true"
 . "${SCRIPT_DIR}/mcp-sdk.sh"
+. "${SCRIPT_DIR}/decision-provider.sh"
 
 # =============================================================================
 # CONFIGURATION (from environment variables with defaults, supporting Agent Plugins PLUGIN_ROOT & PLUGIN_DATA)
@@ -58,6 +59,33 @@ REVIEW_GUIDELINES="${RALPH_REVIEW_GUIDELINES:-${RALPH_RECIPE_DIR}/ralph-review.y
 MONITOR_MODEL="${RALPH_MONITOR_MODEL:-}"
 MONITOR_PROVIDER="${RALPH_MONITOR_PROVIDER:-${RALPH_MONITON_PROVIDER:-}}"
 MONITOR_AGENT="${RALPH_MONITOR_AGENT:-goose}"
+# The typed Decisions API provider layer (decision-provider.sh) owns
+# RALPH_DECISION_MODE / RALPH_DECISION_PROVIDER / RALPH_DECISION_MODEL once it is
+# enabled. The goal tree decision model therefore prefers the dedicated
+# RALPH_GOAL_DECISION_* variables and only falls back to the original
+# RALPH_DECISION_* names while the Decisions API layer stays disabled.
+DECISION_SERVICE_MODE="${RALPH_DECISION_MODE:-off}"
+DECISION_SERVICE_PROVIDER="${RALPH_DECISION_PROVIDER:-}"
+DECISION_SERVICE_MODEL="${RALPH_DECISION_MODEL:-}"
+DECISION_SHIP_MIN_PROBABILITY="${RALPH_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
+DECISION_REVISE_MIN_PROBABILITY="${RALPH_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
+DECISION_TIMEOUT_SECONDS="${RALPH_DECISION_TIMEOUT_SECONDS:-30}"
+
+DECISION_MODEL="${RALPH_GOAL_DECISION_MODEL:-}"
+DECISION_PROVIDER="${RALPH_GOAL_DECISION_PROVIDER:-}"
+DECISION_AGENT="${RALPH_GOAL_DECISION_AGENT:-goose}"
+DECISION_STRATEGY="${RALPH_GOAL_DECISION_STRATEGY:-goal-tree}"
+
+# Legacy fallback: while the Decisions API layer is disabled, keep honouring the
+# original RALPH_DECISION_MODEL / RALPH_DECISION_PROVIDER names for the goal
+# tree decision model so existing setups continue to work unchanged.
+if [ -z "${DECISION_MODEL}" ] && [ "${DECISION_SERVICE_MODE}" = "off" ] && [ -n "${RALPH_DECISION_MODEL:-}" ]; then
+    DECISION_MODEL="${RALPH_DECISION_MODEL}"
+    DECISION_PROVIDER="${RALPH_DECISION_PROVIDER:-}"
+fi
+
+DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
+
 
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
 # Each entry: "model|provider|tier" where tier is lite|plus|pro|ultra
@@ -211,6 +239,17 @@ set_config() {
     _sc_m_model="${12:-}"
     _sc_m_prov="${13:-}"
     _sc_m_agent="${14:-goose}"
+    _sc_d_model="${18:-}"
+    _sc_d_prov="${19:-}"
+    _sc_d_agent="${20:-goose}"
+    _sc_d_strat="${21:-goal-tree}"
+    _sc_ds_mode="${22:-off}"
+    _sc_ds_provider="${23:-}"
+    _sc_ds_model="${24:-}"
+    _sc_ds_ship="${25:-0.95}"
+    _sc_ds_revise="${26:-0.80}"
+    _sc_ds_timeout="${27:-30}"
+
     _sc_backoff="${15:-5}"
     _sc_throttle="${16:-0}"
     _sc_retries="${17:-3}"
@@ -228,6 +267,16 @@ set_config() {
         --arg monitorModel "${_sc_m_model}" \
         --arg monitorProvider "${_sc_m_prov}" \
         --arg monitorAgent "${_sc_m_agent}" \
+        --arg decisionModel "${_sc_d_model}" \
+        --arg decisionProvider "${_sc_d_prov}" \
+        --arg decisionAgent "${_sc_d_agent}" \
+        --arg decisionStrategy "${_sc_d_strat}" \
+        --arg decisionMode "${_sc_ds_mode}" \
+        --arg decisionServiceProvider "${_sc_ds_provider}" \
+        --arg decisionServiceModel "${_sc_ds_model}" \
+        --arg decisionShipMinProbability "${_sc_ds_ship}" \
+        --arg decisionReviseMinProbability "${_sc_ds_revise}" \
+        --arg decisionTimeoutSeconds "${_sc_ds_timeout}" \
         --argjson maxIterations "${_sc_max_iter}" \
         --argjson initialBackoff "${_sc_backoff}" \
         --argjson throttleDelay "${_sc_throttle}" \
@@ -246,6 +295,17 @@ set_config() {
             monitorModel: $monitorModel,
             monitorProvider: $monitorProvider,
             monitorAgent: $monitorAgent,
+            decisionModel: $decisionModel,
+            decisionProvider: $decisionProvider,
+            decisionAgent: $decisionAgent,
+            decisionStrategy: $decisionStrategy,
+            decisionMode: $decisionMode,
+            decisionServiceProvider: $decisionServiceProvider,
+            decisionServiceModel: $decisionServiceModel,
+            decisionShipMinProbability: $decisionShipMinProbability,
+            decisionReviseMinProbability: $decisionReviseMinProbability,
+            decisionTimeoutSeconds: $decisionTimeoutSeconds,
+
             maxIterations: $maxIterations,
             initialBackoff: $initialBackoff,
             throttleDelay: $throttleDelay,
@@ -476,8 +536,14 @@ apply_profile() {
     _ap_mr=$(jq -r '.maxRetries // 3' "${_ap_path}")
     _ap_wg=$(jq -r '.workGuidelines // empty' "${_ap_path}")
     _ap_rg=$(jq -r '.reviewGuidelines // empty' "${_ap_path}")
+    _ap_dm=$(jq -r '.decisionMode // empty' "${_ap_path}")
+    _ap_dsp=$(jq -r '.decisionServiceProvider // empty' "${_ap_path}")
+    _ap_dsm=$(jq -r '.decisionServiceModel // empty' "${_ap_path}")
+    _ap_dship=$(jq -r '.decisionShipMinProbability // empty' "${_ap_path}")
+    _ap_drev=$(jq -r '.decisionReviseMinProbability // empty' "${_ap_path}")
+    _ap_dto=$(jq -r '.decisionTimeoutSeconds // empty' "${_ap_path}")
 
-    set_config "${_ap_session}" "${_ap_wm}" "${_ap_wp}" "${_ap_rm}" "${_ap_rp}" "${_ap_mi}" "true" "${_ap_wa}" "${_ap_ra}" "${_ap_wg}" "${_ap_rg}" "${_ap_mm}" "${_ap_mp}" "${_ap_ma}" "${_ap_ib}" "${_ap_td}" "${_ap_mr}"
+    set_config "${_ap_session}" "${_ap_wm}" "${_ap_wp}" "${_ap_rm}" "${_ap_rp}" "${_ap_mi}" "true" "${_ap_wa}" "${_ap_ra}" "${_ap_wg}" "${_ap_rg}" "${_ap_mm}" "${_ap_mp}" "${_ap_ma}" "${_ap_ib}" "${_ap_td}" "${_ap_mr}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${_ap_dm:-${DECISION_SERVICE_MODE:-off}}" "${_ap_dsp:-${DECISION_SERVICE_PROVIDER:-}}" "${_ap_dsm:-${DECISION_SERVICE_MODEL:-}}" "${_ap_dship:-${DECISION_SHIP_MIN_PROBABILITY:-0.95}}" "${_ap_drev:-${DECISION_REVISE_MIN_PROBABILITY:-0.80}}" "${_ap_dto:-${DECISION_TIMEOUT_SECONDS:-30}}"
 
     echo "[ADAPTIVE] Applied profile: ${_ap_name}" >&2
     return 0
@@ -616,7 +682,7 @@ switch_adaptive_profile() {
             _sap_cur_ib=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.initialBackoff // empty' 2>/dev/null || echo "")
             _sap_cur_td=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.throttleDelay // empty' 2>/dev/null || echo "")
             _sap_cur_mr=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.maxRetries // empty' 2>/dev/null || echo "")
-            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${RALPH_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${RALPH_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${RALPH_MAX_RETRIES:-3}}"
+            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${RALPH_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${RALPH_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${RALPH_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
             ;;
         *)
             # Legacy static JSON profile
@@ -756,6 +822,247 @@ get_feedback() {
     fi
 }
 
+handle_decide() {
+    _hd_id="${1}"
+    _hd_params="${2:-"{}"}"
+    _hd_session=$(printf '%s\n' "${_hd_params}" | jq -r '.sessionId // .session_id // "default"')
+    _hd_task=$(printf '%s\n' "${_hd_params}" | jq -r '.task // empty')
+    _hd_work=$(printf '%s\n' "${_hd_params}" | jq -r '.work // empty')
+    _hd_summary=$(printf '%s\n' "${_hd_params}" | jq -r '.summary // empty')
+    _hd_feedback=$(printf '%s\n' "${_hd_params}" | jq -r '.feedback // empty')
+    _hd_iter=$(printf '%s\n' "${_hd_params}" | jq -r '.iteration // empty')
+    if [ -z "${_hd_iter}" ]; then
+        json_response "${_hd_id}" "" "$(mcp_error -32602 "iteration is required")"
+        return
+    fi
+
+    _hd_cfg=$(get_config "${_hd_session}")
+    _hd_dm=$(printf '%s\n' "${_hd_cfg}" | jq -r '.decisionModel // empty')
+    _hd_dp=$(printf '%s\n' "${_hd_cfg}" | jq -r '.decisionProvider // empty')
+    _hd_da=$(printf '%s\n' "${_hd_cfg}" | jq -r '.decisionAgent // "goose"')
+    _hd_ds=$(printf '%s\n' "${_hd_cfg}" | jq -r '.decisionStrategy // "goal-tree"')
+
+    _hd_out=$(call_llm_decision "${_hd_task}" "${_hd_work}" "${_hd_summary}" "${_hd_feedback}" "${_hd_iter}" "${_hd_session}" "${_hd_dm}" "${_hd_dp}" "${_hd_da}" "${_hd_ds}" "true")
+    _hd_result=$(printf '%s\n' "${_hd_out}" | cut -d'|' -f1)
+    _hd_reasoning=$(printf '%s\n' "${_hd_out}" | cut -d'|' -f2)
+    _hd_child_nodes=$(printf '%s\n' "${_hd_out}" | cut -d'|' -f3)
+    set_decision "${_hd_session}" "${_hd_result}" "${_hd_reasoning}" "${_hd_child_nodes}" "${_hd_iter}"
+
+    _hd_status=$(get_status "${_hd_session}")
+    _hd_res=$(jq -n \
+        --arg decision "${_hd_result}" \
+        --arg reasoning "${_hd_reasoning}" \
+        --arg childNodes "${_hd_child_nodes}" \
+        --argjson iteration "${_hd_iter}" \
+        --argjson status "${_hd_status}" \
+        '{success: true, decision: $decision, reasoning: $reasoning, childNodes: $childNodes, iteration: $iteration, status: $status}')
+    json_response "${_hd_id}" "${_hd_res}"
+}
+
+# =============================================================================
+# DECISION MODEL (goal tree node evaluation) - Bash
+# =============================================================================
+
+call_llm_decision() {
+    _cd_task="${1}"
+    _cd_work="${2}"
+    _cd_summary="${3}"
+    _cd_feedback="${4}"
+    _cd_iter="${5}"
+    _cd_session="${6}"
+    _cd_model="${7:-}"
+    _cd_prov="${8:-}"
+    _cd_agent="${9:-goose}"
+    _cd_strat="${10:-goal-tree}"
+    _cd_existing="${11:-false}"
+
+    if [ -z "${_cd_model}" ]; then
+        _cd_cfg=$(get_config "${_cd_session}")
+        if [ -n "${_cd_cfg}" ]; then
+            _cd_model=$(printf '%s\n' "${_cd_cfg}" | jq -r '.decisionModel // empty')
+        fi
+        [ -z "${_cd_model}" ] && _cd_model="${WORKER_MODEL}"
+    fi
+    if [ -z "${_cd_prov}" ]; then
+        _cd_cfg=$(get_config "${_cd_session}")
+        if [ -n "${_cd_cfg}" ]; then
+            _cd_prov=$(printf '%s\n' "${_cd_cfg}" | jq -r '.decisionProvider // empty')
+        fi
+        [ -z "${_cd_prov}" ] && _cd_prov="${WORKER_PROVIDER}"
+    fi
+    if [ -z "${_cd_agent}" ] || [ "${_cd_agent}" = "goose" ]; then
+        _cd_agent="${DECISION_AGENT:-goose}"
+    fi
+
+    _cd_prompt="You are the DECISION MODEL in a Ralph Loop iteration ${_cd_iter}.
+Task: ${_cd_task}
+"
+    if [ -n "${_cd_work}" ]; then
+        _cd_prompt="${_cd_prompt}
+Worker's Work:
+${_cd_work}
+"
+    fi
+    if [ -n "${_cd_summary}" ]; then
+        _cd_prompt="${_cd_prompt}
+Worker's Summary: ${_cd_summary}
+"
+    fi
+    if [ -n "${_cd_feedback}" ]; then
+        _cd_prompt="${_cd_prompt}
+Previous Reviewer Feedback: ${_cd_feedback}
+"
+    fi
+    _cd_prompt="${_cd_prompt}
+Evaluate the current goal-tree node for this task and decide one of:
+  COMPLETE        - the task has completed; no further action needed
+  REVISIT         - update the task; continue running with information from session/history
+  INDETERMINATE   - insufficient information to decide; add child nodes to gather more information
+
+Strategy: ${_cd_strat}
+
+Output format:
+DECISION: COMPLETE or REVISIT or INDETERMINATE
+REASONING: [brief explanation]
+CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
+"
+
+    _cd_out=""
+    case "${_cd_agent}" in
+        anthropic|claude) _cd_out=$(printf '%s' "${_cd_prompt}" | claude --model "${_cd_model}" --print 2>/dev/null || true) ;;
+        openai|codex) _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model "${_cd_model}" --no-stream 2>/dev/null || true) ;;
+        google|gemini|antigravity) _cd_out=$(printf '%s' "${_cd_prompt}" | agy -p --model "${_cd_model}" --format=text 2>/dev/null || true) ;;
+        copilot) _cd_out=$(printf '%s' "${_cd_prompt}" | copilot -p --allow-all-tools 2>/dev/null || true) ;;
+        goose)
+            _cd_state_dir="$(get_state_dir "${_cd_session}")"
+            ensure_state_dir "${_cd_session}"
+            _cd_push_dir="$(pwd)"
+            cd "${_cd_state_dir}" || return 1
+            _cd_params="task=${_cd_task} sessionId=${_cd_session} decisionStrategy=${_cd_strat}"
+            [ -n "${_cd_work}" ] && _cd_params="${_cd_params} work=${_cd_work}"
+            [ -n "${_cd_summary}" ] && _cd_params="${_cd_params} summary=${_cd_summary}"
+            [ -n "${_cd_feedback}" ] && _cd_params="${_cd_params} feedback=${_cd_feedback}"
+            _cd_args=(run --params "${_cd_params}")
+            if [ "${_cd_session}" != "" ]; then
+                if [ "${_cd_existing}" = "true" ]; then _cd_args+=(--resume); fi
+                _cd_args+=(--name "${_cd_session}")
+            else
+                _cd_args+=(--no-session)
+            fi
+            _cd_args+=(--text "${_cd_prompt}")
+            GOOSE_MODEL="${_cd_model}" GOOSE_PROVIDER="${_cd_prov}" goose "${_cd_args[@]}" 1>decision.out 2>/dev/null || true
+            if [ -f decision.out ]; then _cd_out=$(cat decision.out); fi
+            cd "${_cd_push_dir}" || return 1
+            ;;
+        *) echo "Error: Unknown agent ${_cd_agent}" >&2; return 1 ;;
+    esac
+    printf '%s\n' "${_cd_out}"
+}
+
+parse_decision_output() {
+    _pd_out="${1}"
+    _pd_session="${2:-}"
+    _pd_decision=""
+    _pd_reasoning=""
+    _pd_child_nodes=""
+
+    _pd_decision=$(printf '%s\n' "${_pd_out}" | grep -iE '^DECISION:\s*' | sed -E 's/^DECISION:\s*//i' | tr '[:lower:]' '[:upper:]' | head -n1)
+    case "${_pd_decision}" in
+        COMPLETE|REVISIT|INDETERMINATE) ;;
+        REVISE) _pd_decision="REVISIT" ;;
+        *) _pd_decision="" ;;
+    esac
+
+    _pd_reasoning=$(printf '%s\n' "${_pd_out}" | sed -n '/^REASONING:/,/^CHILD_NODES:/p' | sed 's/^REASONING://' | sed '$d' | sed '/^$/d' | head -n1)
+    _pd_child_nodes=$(printf '%s\n' "${_pd_out}" | sed -n '/^CHILD_NODES:/,$p' | sed 's/^CHILD_NODES://' | sed '/^$/d')
+
+    printf '%s|%s|%s\n' "${_pd_decision}" "${_pd_reasoning}" "${_pd_child_nodes}"
+}
+
+set_decision() {
+    _sd_session="${1}"
+    _sd_decision="${2}"
+    _sd_reasoning="${3}"
+    _sd_child_nodes="${4}"
+    _sd_iter="${5}"
+    ensure_state_dir "${_sd_session}"
+    _sd_file="$(get_state_file "${_sd_session}" "decision.json")"
+    _sd_now="$(date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    jq -n \
+        --arg decision "${_sd_decision}" \
+        --arg reasoning "${_sd_reasoning}" \
+        --arg childNodes "${_sd_child_nodes}" \
+        --arg decidedAt "${_sd_now}" \
+        --argjson iteration "${_sd_iter}" \
+        '{decision: $decision, reasoning: $reasoning, childNodes: $childNodes, decidedAt: $decidedAt, iteration: $iteration}' > "${_sd_file}"
+    printf '%s\n' "${_sd_decision}" > "$(get_state_file "${_sd_session}" "decision-result.txt")"
+    printf '%s\n' "${_sd_reasoning}" > "$(get_state_file "${_sd_session}" "decision-reasoning.txt")"
+    printf '%s\n' "${_sd_child_nodes}" > "$(get_state_file "${_sd_session}" "decision-child-nodes.txt")"
+    _sd_hist="$(get_state_dir "${_sd_session}")/history/iteration_${_sd_iter}"
+    mkdir -p "${_sd_hist}"
+    cp "${_sd_file}" "${_sd_hist}/decision.json" 2>/dev/null || true
+    _sd_out="$(get_state_file "${_sd_session}" "decision.out")"
+    [ -f "${_sd_out}" ] && cp "${_sd_out}" "${_sd_hist}/decision.out" 2>/dev/null || true
+}
+
+get_decision() {
+    _gd_session="${1:-default}"
+    _gd_file="$(get_state_file "${_gd_session}" "decision.json")"
+    [ -f "${_gd_file}" ] && cat "${_gd_file}" || printf ''
+}
+
+get_decision_result() {
+    _gr_session="${1:-default}"
+    _gr_file="$(get_state_file "${_gr_session}" "decision-result.txt")"
+    [ -f "${_gr_file}" ] && cat "${_gr_file}" || printf ''
+}
+
+get_decision_reasoning() {
+    _gr_session="${1:-default}"
+    _gr_file="$(get_state_file "${_gr_session}" "decision-reasoning.txt")"
+    [ -f "${_gr_file}" ] && cat "${_gr_file}" || printf ''
+}
+
+get_decision_child_nodes() {
+    _gc_session="${1:-default}"
+    _gc_file="$(get_state_file "${_gc_session}" "decision-child-nodes.txt")"
+    [ -f "${_gc_file}" ] && cat "${_gc_file}" || printf ''
+}
+
+update_task_for_revisit() {
+    _ut_session="${1}"
+    _ut_task="${2}"
+    _ut_reasoning="${3}"
+    _ut_child_nodes="${4}"
+    _ut_iter="${5}"
+    ensure_state_dir "${_ut_session}"
+    _ut_file="$(get_state_file "${_ut_session}" "task.json")"
+    _ut_orig=""
+    if [ -f "${_ut_file}" ]; then
+        _ut_orig=$(printf '%s\n' "${_ut_task}" | jq -r '.task // empty' 2>/dev/null || printf '')
+    fi
+    _ut_updated="${_ut_task}"
+    _ut_updates=""
+    [ -n "${_ut_reasoning}" ] && _ut_updates="${_ut_updates}Reasoning: ${_ut_reasoning}
+"
+    [ -n "${_ut_child_nodes}" ] && _ut_updates="${_ut_updates}Child Nodes (gather more info): ${_ut_child_nodes}
+"
+    if [ -n "${_ut_updates}" ]; then
+        _ut_updated="${_ut_task}
+
+--- Decision Model Updates (Iteration ${_ut_iter}) ---
+${_ut_updates}"
+    fi
+    _ut_now="$(date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    jq -n \
+        --arg task "${_ut_updated}" \
+        --arg createdAt "${_ut_now}" \
+        --arg updatedAt "${_ut_now}" \
+        --arg originalTask "${_ut_orig}" \
+        '{task: $task, createdAt: $createdAt, updatedAt: $updatedAt, originalTask: $originalTask}' > "${_ut_file}"
+    printf '%s\n' "${_ut_updated}"
+}
+
 get_status() {
     _gs_session="${1:-default}"
     _gs_max_iter="${2:-10}"
@@ -825,6 +1132,42 @@ get_status() {
     _gs_mm=""
     _gs_mp=""
     _gs_ma=""
+    _gs_dm=""
+    _gs_dp=""
+    _gs_da=""
+    _gs_ds=""
+    _gs_last_decision=""
+    _gs_last_decision_reasoning=""
+    _gs_last_decision_child_nodes=""
+    _gs_last_decision_iteration=""
+    _gs_decision_mode=""
+    _gs_decision_service_provider=""
+    _gs_decision_service_model=""
+    _gs_decision_ship_min_probability=""
+    _gs_decision_revise_min_probability=""
+    _gs_decision_timeout_seconds=""
+
+    # Decision provider layer (typed Decisions API) state
+    _gs_decision_service_metadata="null"
+    _gs_ds_meta=$(get_decision_service_metadata "${_gs_session}")
+    if [ -n "${_gs_ds_meta}" ]; then
+        _gs_decision_service_metadata="${_gs_ds_meta}"
+    fi
+    _gs_pending_hints="[]"
+    _gs_hints=$(get_ralph_hints "${_gs_session}")
+    if [ -n "${_gs_hints}" ]; then
+        _gs_pending_hints="${_gs_hints}"
+    fi
+    _gs_monitor_checkpoint="null"
+    _gs_checkpoint=$(get_monitor_checkpoint "${_gs_session}")
+    if [ -n "${_gs_checkpoint}" ]; then
+        _gs_monitor_checkpoint="${_gs_checkpoint}"
+        if [ "$(printf '%s' "${_gs_checkpoint}" | jq -r '.status // ""')" = "interrupted" ]; then
+            _gs_phase="INTERRUPTED"
+            _gs_status="interrupted"
+        fi
+    fi
+
     _gs_cm_enforced="true"
     _gs_cm_valid="true"
     _gs_cm_warn=""
@@ -840,6 +1183,24 @@ get_status() {
         _gs_mm=$(printf '%s\n' "${_gs_cfg}" | jq -r '.monitorModel // empty')
         _gs_mp=$(printf '%s\n' "${_gs_cfg}" | jq -r '.monitorProvider // empty')
         _gs_ma=$(printf '%s\n' "${_gs_cfg}" | jq -r '.monitorAgent // empty')
+    _gs_dm=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionModel // empty')
+    _gs_dp=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionProvider // empty')
+    _gs_da=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionAgent // empty')
+    _gs_ds=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionStrategy // empty')
+    _gs_decision_mode=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionMode // empty')
+    _gs_decision_service_provider=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionServiceProvider // empty')
+    _gs_decision_service_model=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionServiceModel // empty')
+    _gs_decision_ship_min_probability=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionShipMinProbability // empty')
+    _gs_decision_revise_min_probability=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionReviseMinProbability // empty')
+    _gs_decision_timeout_seconds=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionTimeoutSeconds // empty')
+    _gs_decision_json=$(get_decision "${_gs_session}")
+    if [ -n "${_gs_decision_json}" ]; then
+        _gs_last_decision=$(printf '%s\n' "${_gs_decision_json}" | jq -r '.decision // empty')
+        _gs_last_decision_reasoning=$(printf '%s\n' "${_gs_decision_json}" | jq -r '.reasoning // empty')
+        _gs_last_decision_child_nodes=$(printf '%s\n' "${_gs_decision_json}" | jq -r '.childNodes // empty')
+        _gs_last_decision_iteration=$(printf '%s\n' "${_gs_decision_json}" | jq -r '.iteration // empty')
+    fi
+
         _gs_cm_enforced=$(printf '%s\n' "${_gs_cfg}" | jq -r '.crossModelReviewEnforced // true')
         _gs_cm_valid=$(printf '%s\n' "${_gs_cm_val}" | jq -r '.valid // true')
         _gs_cm_warn=$(printf '%s\n' "${_gs_cm_val}" | jq -r '.warning // empty')
@@ -872,6 +1233,23 @@ get_status() {
         --arg crossModelWarning "${_gs_cm_warn}" \
         --arg workGuidelines "${_gs_wg}" \
         --arg reviewGuidelines "${_gs_rg}" \
+        --arg decisionModel "${_gs_dm}" \
+        --arg decisionProvider "${_gs_dp}" \
+        --arg decisionAgent "${_gs_da}" \
+        --arg decisionStrategy "${_gs_ds}" \
+        --arg lastDecision "${_gs_last_decision}" \
+        --arg lastDecisionReasoning "${_gs_last_decision_reasoning}" \
+        --arg lastDecisionChildNodes "${_gs_last_decision_child_nodes}" \
+        --arg lastDecisionIteration "${_gs_last_decision_iteration}" \
+        --arg decisionMode "${_gs_decision_mode}" \
+        --arg decisionServiceProvider "${_gs_decision_service_provider}" \
+        --arg decisionServiceModel "${_gs_decision_service_model}" \
+        --arg decisionShipMinProbability "${_gs_decision_ship_min_probability}" \
+        --arg decisionReviseMinProbability "${_gs_decision_revise_min_probability}" \
+        --arg decisionTimeoutSeconds "${_gs_decision_timeout_seconds}" \
+        --argjson lastDecisionService "${_gs_decision_service_metadata}" \
+        --argjson pendingHints "${_gs_pending_hints}" \
+        --argjson monitorCheckpoint "${_gs_monitor_checkpoint}" \
         '{
             sessionId: $sessionId,
             currentIteration: $currentIteration,
@@ -892,6 +1270,23 @@ get_status() {
             monitorModel: (if $monitorModel == "" then null else $monitorModel end),
             monitorProvider: (if $monitorProvider == "" then null else $monitorProvider end),
             monitorAgent: (if $monitorAgent == "" then null else $monitorAgent end),
+            decisionModel: (if $decisionModel == "" then null else $decisionModel end),
+            decisionProvider: (if $decisionProvider == "" then null else $decisionProvider end),
+            decisionAgent: (if $decisionAgent == "" then null else $decisionAgent end),
+            decisionStrategy: (if $decisionStrategy == "" then null else $decisionStrategy end),
+            decisionMode: (if $decisionMode == "" then null else $decisionMode end),
+            decisionServiceProvider: (if $decisionServiceProvider == "" then null else $decisionServiceProvider end),
+            decisionServiceModel: (if $decisionServiceModel == "" then null else $decisionServiceModel end),
+            decisionShipMinProbability: (if $decisionShipMinProbability == "" then null else $decisionShipMinProbability end),
+            decisionReviseMinProbability: (if $decisionReviseMinProbability == "" then null else $decisionReviseMinProbability end),
+            decisionTimeoutSeconds: (if $decisionTimeoutSeconds == "" then null else $decisionTimeoutSeconds end),
+            lastDecisionService: $lastDecisionService,
+            pendingHints: $pendingHints,
+            monitorCheckpoint: $monitorCheckpoint,
+            lastDecision: (if $lastDecision == "" then null else $lastDecision end),
+            lastDecisionReasoning: (if $lastDecisionReasoning == "" then null else $lastDecisionReasoning end),
+            lastDecisionChildNodes: (if $lastDecisionChildNodes == "" then null else $lastDecisionChildNodes end),
+            lastDecisionIteration: (if $lastDecisionIteration == "" then null else $lastDecisionIteration end),
             crossModelReviewEnforced: $crossModelEnforced,
             crossModelReviewValid: $crossModelValid,
             crossModelReviewWarning: (if $crossModelWarning == "" then null else $crossModelWarning end),
@@ -936,10 +1331,18 @@ call_llm_worker() {
     _clw_wa="$7"
     _clw_wg="$8"
     _clw_existing="${9:-false}"
+    _clw_hints="${10:-}"
 
     _clw_prompt="You are the WORKER in a Ralph Loop iteration ${_clw_iter}.
 
 Task: ${_clw_task}"
+
+    if [ -n "${_clw_hints}" ]; then
+        _clw_prompt="${_clw_prompt}
+
+HINTS (from the monitor stage - follow them):
+${_clw_hints}"
+    fi
 
     if [ -n "${_clw_feedback}" ]; then
         _clw_prompt="${_clw_prompt}
@@ -1012,6 +1415,8 @@ call_llm_reviewer() {
     _clr_ra="$8"
     _clr_rg="$9"
     _clr_existing="${10:-false}"
+    _clr_hints="${11:-}"
+    _clr_forced="${12:-}"
 
     _clr_prompt="You are the REVIEWER in a Ralph Loop iteration ${_clr_iter}.
 
@@ -1020,7 +1425,36 @@ Original Task: ${_clr_task}
 Worker's Work:
 ${_clr_work}
 
-Worker's Summary: ${_clr_summary}
+Worker's Summary: ${_clr_summary}"
+
+    if [ -n "${_clr_hints}" ]; then
+        _clr_prompt="${_clr_prompt}
+
+HINTS (from the monitor stage - take them into account):
+${_clr_hints}"
+    fi
+
+    if [ "${_clr_forced}" = "REVISE" ]; then
+        _clr_prompt="${_clr_prompt}
+
+A typed decision provider determined that this work REQUIRES REVISION.
+Your job is to produce the actionable feedback the worker needs.
+You MUST identify the concrete failed acceptance criteria and produce non-empty FEEDBACK.
+
+Output format:
+DECISION: REVISE
+FEEDBACK: [specific, actionable feedback]"
+    elif [ "${_clr_forced}" = "SHIP" ]; then
+        _clr_prompt="${_clr_prompt}
+
+A typed decision provider judged this work SHIP. Independently confirm that result.
+If any requirement remains incomplete or incorrect, answer REVISE with specific, actionable feedback instead.
+
+Output format:
+DECISION: SHIP or REVISE
+FEEDBACK: [your feedback, or empty if SHIP]"
+    else
+        _clr_prompt="${_clr_prompt}
 
 Review this work thoroughly. Decide: SHIP (work is complete and correct) or REVISE (needs changes).
 If REVISE, provide specific, actionable feedback for the worker.
@@ -1028,6 +1462,7 @@ If REVISE, provide specific, actionable feedback for the worker.
 Output format:
 DECISION: SHIP or REVISE
 FEEDBACK: [your feedback, or empty if SHIP]"
+    fi
 
     case "${_clr_ra}" in
         anthropic|claude)
@@ -1169,6 +1604,23 @@ ${_pwo_output}"
     echo "${_pwo_work}|${_pwo_summary}"
 }
 
+extract_reviewer_feedback() {
+    # extract_reviewer_feedback <output>
+    # Mirrors the PowerShell regex 'FEEDBACK:\s*(.*)' semantics: feedback may be
+    # written inline after the FEEDBACK: marker or on the following lines.
+    printf '%s\n' "${1:-}" | awk '
+        /^FEEDBACK:/ {
+            flag = 1
+            sub(/^FEEDBACK:[[:space:]]*/, "")
+            gsub(/[[:space:]]+$/, "")
+            if (length($0) > 0) print
+            next
+        }
+        flag { print }
+    ' | awk 'BEGIN { ORS = "" } NR > 1 { print "\n" } { print }' \
+      | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
 parse_reviewer_output() {
     _pro_output="$1"
     _pro_session="${2:-}"
@@ -1184,7 +1636,7 @@ parse_reviewer_output() {
         _pro_decision=$(printf '%s\n' "${_pro_output}" | awk '/^DECISION:/{print toupper($2); exit}')
     fi
     if [ "${_pro_output#*FEEDBACK:}" != "${_pro_output}" ]; then
-        _pro_feedback=$(printf '%s\n' "${_pro_output}" | awk '/^FEEDBACK:/{flag=1; next} flag')
+        _pro_feedback=$(extract_reviewer_feedback "${_pro_output}")
     fi
 
     if [ "${_pro_decision}" != "SHIP" ] && [ "${_pro_decision}" != "REVISE" ]; then
@@ -1212,7 +1664,7 @@ ${_pro_output}"
                 _pro_decision=$(printf '%s\n' "${_pro_mresp}" | awk '/^DECISION:/{print toupper($2); exit}')
             fi
             if [ "${_pro_mresp#*FEEDBACK:}" != "${_pro_mresp}" ]; then
-                _pro_feedback=$(printf '%s\n' "${_pro_mresp}" | awk '/^FEEDBACK:/{flag=1; next} flag')
+                _pro_feedback=$(extract_reviewer_feedback "${_pro_mresp}")
             fi
         fi
 
@@ -1224,6 +1676,409 @@ ${_pro_output}"
     fi
 
     echo "${_pro_decision}|${_pro_feedback}"
+}
+
+# =============================================================================
+# DECISION PROVIDER LAYER (typed Decisions API around the generative reviewer)
+# =============================================================================
+# Mirrors the PowerShell implementation in ralph-wiggum-loop.ps1. The Decisions
+# APIs return typed judgments and probabilities, never the actionable written
+# feedback Ralph requires on REVISE, so the generative reviewer remains
+# responsible for feedback, confirmation and fallback.
+#
+# Modes:
+#   off    - default, exactly the current behaviour, no decision request
+#   shadow - call both, the existing reviewer decides, record agreement etc.
+#   hybrid - the typed judgment routes the review, conservatively
+
+get_ralph_hints() {
+    _grh_file="$(get_state_file "${1:-default}" "hints.json")"
+    if [ ! -f "${_grh_file}" ]; then
+        echo "[]"
+        return 0
+    fi
+    _grh_json=$(cat "${_grh_file}" 2>/dev/null || echo "{}")
+    _grh_out=$(printf '%s' "${_grh_json}" | jq -c '.hints // []' 2>/dev/null || echo "[]")
+    echo "${_grh_out}"
+}
+
+add_ralph_hint() {
+    _arh_session="${1:-default}"
+    _arh_text="${2:-}"
+    _arh_type="${3:-guidance}"
+    _arh_source="${4:-manual}"
+    if [ -z "${_arh_text}" ]; then
+        echo ""
+        return 1
+    fi
+    ensure_state_dir "${_arh_session}"
+    _arh_file="$(get_state_file "${_arh_session}" "hints.json")"
+    _arh_existing="[]"
+    if [ -f "${_arh_file}" ]; then
+        _arh_existing=$(jq -c '.hints // []' "${_arh_file}" 2>/dev/null || echo "[]")
+    fi
+    if [ -z "${_arh_existing}" ]; then _arh_existing="[]"; fi
+    if [ -z "${_arh_type}" ]; then _arh_type="guidance"; fi
+    if [ -z "${_arh_source}" ]; then _arh_source="manual"; fi
+    _arh_id="hint-$(date +%s)-$$"
+    _arh_created="$(date -Iseconds 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+    _arh_hint=$(jq -nc --arg id "${_arh_id}" --arg text "${_arh_text}" --arg type "${_arh_type}" \
+        --arg source "${_arh_source}" --arg createdAt "${_arh_created}" \
+        '{id:$id,text:$text,type:$type,source:$source,createdAt:$createdAt}')
+    jq -n --argjson hints "${_arh_existing}" --argjson hint "${_arh_hint}" \
+        '{hints: ($hints + [$hint])}' > "${_arh_file}"
+    echo "${_arh_hint}"
+}
+
+get_ralph_hint_text() {
+    _grht_hints=$(get_ralph_hints "${1:-default}")
+    _grht_text=$(printf '%s' "${_grht_hints}" | jq -r 'map("- [" + (.type // "guidance") + "] " + (.text // "")) | join("\n")' 2>/dev/null || echo "")
+    echo "${_grht_text}"
+}
+
+save_monitor_checkpoint() {
+    _smc_session="${1:-default}"
+    _smc_stage="${2:-work}"
+    _smc_iteration="${3:-1}"
+    _smc_reason="${4:-}"
+    _smc_status="${5:-interrupted}"
+    _smc_hint_text="${6:-}"
+    ensure_state_dir "${_smc_session}"
+    _smc_file="$(get_state_file "${_smc_session}" "monitor-checkpoint.json")"
+    _smc_created="$(date -Iseconds 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+    jq -nc --arg stage "${_smc_stage}" --argjson iteration "${_smc_iteration}" \
+        --arg reason "${_smc_reason}" --arg status "${_smc_status}" \
+        --arg hintText "${_smc_hint_text}" --arg createdAt "${_smc_created}" \
+        '{stage:$stage,iteration:$iteration,reason:$reason,status:$status,hintText:$hintText,createdAt:$createdAt}' > "${_smc_file}"
+    cat "${_smc_file}"
+}
+
+get_monitor_checkpoint() {
+    _gmc_file="$(get_state_file "${1:-default}" "monitor-checkpoint.json")"
+    if [ ! -f "${_gmc_file}" ]; then
+        echo ""
+        return 0
+    fi
+    cat "${_gmc_file}"
+}
+
+clear_monitor_checkpoint() {
+    _cmc_file="$(get_state_file "${1:-default}" "monitor-checkpoint.json")"
+    if [ -f "${_cmc_file}" ]; then
+        rm -f "${_cmc_file}"
+    fi
+}
+
+save_decision_service_metadata() {
+    _sdsm_session="${1:-default}"
+    _sdsm_result="${2:-null}"
+    _sdsm_mode="${3:-off}"
+    _sdsm_agreement="${4:-false}"
+    _sdsm_outcome="${5:-}"
+    _sdsm_latency="${6:-0}"
+    if ! printf '%s' "${_sdsm_result}" | jq -e . >/dev/null 2>&1; then
+        _sdsm_result="null"
+    fi
+    case "${_sdsm_agreement}" in
+        true|false) ;;
+        *) _sdsm_agreement="false" ;;
+    esac
+    case "${_sdsm_latency}" in
+        ''|*[!0-9]*) _sdsm_latency="0" ;;
+    esac
+    ensure_state_dir "${_sdsm_session}"
+    _sdsm_file="$(get_state_file "${_sdsm_session}" "decision-service.json")"
+    _sdsm_hist="$(get_state_file "${_sdsm_session}" "decision-service-history.jsonl")"
+    _sdsm_recorded="$(date -Iseconds 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+    _sdsm_obj=$(jq -nc --argjson sv 1 --arg mode "${_sdsm_mode}" --arg outcome "${_sdsm_outcome}" \
+        --argjson agreement "${_sdsm_agreement}" --argjson latencyMs "${_sdsm_latency}" \
+        --argjson result "${_sdsm_result}" --arg recordedAt "${_sdsm_recorded}" \
+        '{schemaVersion:$sv,mode:$mode,outcome:$outcome,agreement:$agreement,latencyMs:$latencyMs,result:$result,recordedAt:$recordedAt}')
+    printf '%s\n' "${_sdsm_obj}" > "${_sdsm_file}"
+    printf '%s\n' "${_sdsm_obj}" >> "${_sdsm_hist}"
+}
+
+get_decision_service_metadata() {
+    _gdsm_file="$(get_state_file "${1:-default}" "decision-service.json")"
+    if [ ! -f "${_gdsm_file}" ]; then
+        echo ""
+        return 0
+    fi
+    cat "${_gdsm_file}"
+}
+
+invoke_ralph_monitor_stage() {
+    # invoke_ralph_monitor_stage <session> <stage> <iteration> <task> <work> <summary> <feedback> <guidelines> [hints_json]
+    _irms_session="${1:-default}"
+    _irms_stage="${2:-work}"
+    _irms_iteration="${3:-1}"
+    _irms_task="${4:-}"
+    _irms_work="${5:-}"
+    _irms_summary="${6:-}"
+    _irms_feedback="${7:-}"
+    _irms_guidelines="${8:-}"
+    _irms_hints="${9:-[]}"
+
+    if [ -z "${_irms_hints}" ]; then _irms_hints="[]"; fi
+    if ! printf '%s' "${_irms_hints}" | jq -e . >/dev/null 2>&1; then _irms_hints="[]"; fi
+
+    _irms_cfg=$(get_config "${_irms_session}")
+    if [ -z "${_irms_cfg}" ]; then _irms_cfg="null"; fi
+    _irms_settings=$(dp_get_settings "${_irms_cfg}")
+    _irms_mode=$(printf '%s' "${_irms_settings}" | jq -r '.mode // "off"')
+    _irms_provider=$(printf '%s' "${_irms_settings}" | jq -r '.provider // ""')
+    _irms_model=$(printf '%s' "${_irms_settings}" | jq -r '.model // ""')
+    _irms_supported=$(printf '%s' "${_irms_settings}" | jq -r '.supported // false')
+
+    _irms_hint_text=$(get_ralph_hint_text "${_irms_session}")
+
+    # off / shadow: the monitor stage never changes loop behaviour.
+    if [ "${_irms_mode}" != "hybrid" ]; then
+        jq -nc --argjson hints "${_irms_hints}" --arg hintText "${_irms_hint_text}" \
+            '{action:"continue",interrupted:false,reason:"",hints:$hints,hintText:$hintText,decision:null}'
+        return 0
+    fi
+
+    if [ "${_irms_supported}" != "true" ] || [ -z "${_irms_provider}" ] || [ -z "${_irms_model}" ]; then
+        jq -nc --argjson hints "${_irms_hints}" --arg hintText "${_irms_hint_text}" \
+            --arg reason "decision provider not configured" \
+            '{action:"continue",interrupted:false,reason:$reason,hints:$hints,hintText:$hintText,decision:null}'
+        return 0
+    fi
+
+    _irms_evidence=$(dp_new_evidence "${_irms_task}" "${_irms_work}" "${_irms_summary}" "${_irms_feedback}" "${_irms_guidelines}" "" "monitor" "${_irms_iteration}" "${_irms_hints}")
+    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "ralph_monitor" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
+
+    # Provider supplied hints are persisted and injected into later stages.
+    _irms_provider_hints=$(printf '%s' "${_irms_normalized}" | jq -c '.hints // []' 2>/dev/null || echo "[]")
+    _irms_hint_count=$(printf '%s' "${_irms_provider_hints}" | jq -r 'length' 2>/dev/null || echo 0)
+    _irms_n=0
+    while [ "${_irms_n}" -lt "${_irms_hint_count}" ]; do
+        _irms_hint=$(printf '%s' "${_irms_provider_hints}" | jq -r --argjson i "${_irms_n}" '.[$i] // empty' 2>/dev/null || echo "")
+        if [ -n "${_irms_hint}" ]; then
+            add_ralph_hint "${_irms_session}" "${_irms_hint}" "guidance" "decision-provider" >/dev/null || true
+        fi
+        _irms_n=$((_irms_n + 1))
+    done
+    if [ "${_irms_hint_count}" -gt 0 ]; then
+        _irms_hint_text=$(get_ralph_hint_text "${_irms_session}")
+    fi
+
+    _irms_verdict=$(dp_thresholds "${_irms_normalized}" "${_irms_settings}")
+    _irms_accepted=$(printf '%s' "${_irms_verdict}" | jq -r '.accepted // false')
+    _irms_decision=$(printf '%s' "${_irms_verdict}" | jq -r '.decision // ""')
+    _irms_reason=$(printf '%s' "${_irms_verdict}" | jq -r '.reason // ""')
+
+    if [ "${_irms_accepted}" = "true" ] && [ "${_irms_decision}" = "INTERRUPT" ]; then
+        _irms_norm_reason=$(printf '%s' "${_irms_normalized}" | jq -r '.reason // ""')
+        if [ -z "${_irms_norm_reason}" ]; then
+            _irms_reason="decision provider requested an interrupt"
+        else
+            _irms_reason="${_irms_norm_reason}"
+        fi
+        save_monitor_checkpoint "${_irms_session}" "${_irms_stage}" "${_irms_iteration}" "${_irms_reason}" "interrupted" "${_irms_hint_text}" >/dev/null || true
+        jq -nc --argjson hints "${_irms_hints}" --arg hintText "${_irms_hint_text}" \
+            --arg reason "${_irms_reason}" --argjson decision "${_irms_normalized}" \
+            '{action:"interrupt",interrupted:true,reason:$reason,hints:$hints,hintText:$hintText,decision:$decision}'
+        return 0
+    fi
+
+    if [ -n "${_irms_hint_text}" ]; then
+        save_monitor_checkpoint "${_irms_session}" "${_irms_stage}" "${_irms_iteration}" "${_irms_reason}" "active" "${_irms_hint_text}" >/dev/null || true
+    fi
+
+    jq -nc --argjson hints "${_irms_hints}" --arg hintText "${_irms_hint_text}" \
+        --arg reason "${_irms_reason}" --argjson decision "${_irms_normalized}" \
+        '{action:"continue",interrupted:false,reason:$reason,hints:$hints,hintText:$hintText,decision:$decision}'
+}
+
+invoke_generative_ralph_review() {
+    # invoke_generative_ralph_review <task> <work> <summary> <iteration> <session> \
+    #   <reviewerModel> <reviewerProvider> <reviewerAgent> <reviewGuidelines> \
+    #   [monitorModel] [monitorProvider] [monitorAgent] [existing] [hints] [forcedDecision]
+    _igrr_task="$1"
+    _igrr_work="$2"
+    _igrr_summary="$3"
+    _igrr_iteration="$4"
+    _igrr_session="$5"
+    _igrr_rm="$6"
+    _igrr_rp="$7"
+    _igrr_ra="$8"
+    _igrr_rg="${9:-}"
+    _igrr_mm="${10:-}"
+    _igrr_mp="${11:-}"
+    _igrr_ma="${12:-}"
+    _igrr_existing="${13:-false}"
+    _igrr_hints="${14:-}"
+    _igrr_forced="${15:-}"
+
+    _igrr_output=$(call_llm_reviewer "${_igrr_task}" "${_igrr_work}" "${_igrr_summary}" "${_igrr_iteration}" "${_igrr_session}" "${_igrr_rm}" "${_igrr_rp}" "${_igrr_ra}" "${_igrr_rg}" "${_igrr_existing}" "${_igrr_hints}" "${_igrr_forced}" || true)
+
+    _igrr_failed="false"
+    case "${_igrr_output}" in
+        RATE_LIMIT_EXCEEDED*|'') _igrr_failed="true" ;;
+    esac
+
+    _igrr_file="$(get_state_file "${_igrr_session}" "review.out")"
+    if [ "${_igrr_failed}" != "true" ]; then
+        printf '%s\n' "${_igrr_output}" > "${_igrr_file}"
+    fi
+
+    _igrr_decision=""
+    _igrr_feedback=""
+    if [ "${_igrr_failed}" != "true" ]; then
+        _igrr_parsed=$(parse_reviewer_output "${_igrr_output}" "${_igrr_session}" "${_igrr_mm}" "${_igrr_mp}" "${_igrr_ma}" "${_igrr_file}")
+        if [ "${_igrr_parsed}" = "${_igrr_parsed%%|*}" ]; then
+            _igrr_decision="${_igrr_parsed}"
+        else
+            _igrr_decision="${_igrr_parsed%%|*}"
+            _igrr_feedback="${_igrr_parsed#*|}"
+        fi
+    fi
+
+    jq -nc --arg decision "${_igrr_decision}" --arg feedback "${_igrr_feedback}" \
+        --arg raw "${_igrr_output}" --argjson failed "${_igrr_failed}" \
+        '{decision:$decision,feedback:$feedback,raw:$raw,failed:$failed}'
+}
+
+invoke_ralph_review() {
+    # invoke_ralph_review <task> <work> <summary> <feedback> <iteration> <session> \
+    #   <reviewerModel> <reviewerProvider> <reviewerAgent> <reviewGuidelines> \
+    #   [monitorModel] [monitorProvider] [monitorAgent] [existing] [hints] [reportedTests]
+    _irr_task="$1"
+    _irr_work="$2"
+    _irr_summary="$3"
+    _irr_feedback="$4"
+    _irr_iteration="$5"
+    _irr_session="$6"
+    _irr_rm="$7"
+    _irr_rp="$8"
+    _irr_ra="$9"
+    _irr_rg="${10:-}"
+    _irr_mm="${11:-}"
+    _irr_mp="${12:-}"
+    _irr_ma="${13:-}"
+    _irr_existing="${14:-false}"
+    _irr_hints="${15:-}"
+    _irr_tests="${16:-}"
+
+    _irr_cfg=$(get_config "${_irr_session}")
+    if [ -z "${_irr_cfg}" ]; then _irr_cfg="null"; fi
+    _irr_settings=$(dp_get_settings "${_irr_cfg}")
+    _irr_mode=$(printf '%s' "${_irr_settings}" | jq -r '.mode // "off"')
+    _irr_provider=$(printf '%s' "${_irr_settings}" | jq -r '.provider // ""')
+    _irr_model=$(printf '%s' "${_irr_settings}" | jq -r '.model // ""')
+    _irr_supported=$(printf '%s' "${_irr_settings}" | jq -r '.supported // false')
+
+    _irr_gen_args="${_irr_task} ${_irr_work} ${_irr_summary} ${_irr_iteration} ${_irr_session} ${_irr_rm} ${_irr_rp} ${_irr_ra} ${_irr_rg} ${_irr_mm} ${_irr_mp} ${_irr_ma} ${_irr_existing} ${_irr_hints}"
+
+    # OFF: exactly the current behaviour, no decision service request.
+    if [ "${_irr_mode}" = "off" ]; then
+        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+        jq -nc --argjson gen "${_irr_gen}" \
+            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:null}'
+        return 0
+    fi
+
+    if [ "${_irr_supported}" != "true" ] || [ -z "${_irr_provider}" ] || [ -z "${_irr_model}" ]; then
+        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+        jq -nc --argjson gen "${_irr_gen}" \
+            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:"decision provider not configured"}'
+        return 0
+    fi
+
+    _irr_evidence=$(dp_new_evidence "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_feedback}" "${_irr_rg}" "${_irr_tests}" "review" "${_irr_iteration}" "[]")
+    _irr_start=$(date +%s 2>/dev/null || echo 0)
+    _irr_normalized=$(dp_invoke "${_irr_provider}" "${_irr_model}" "ralph_review" '["ship","revise","insufficient_evidence"]' "${_irr_evidence}" "${_irr_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
+    _irr_end=$(date +%s 2>/dev/null || echo 0)
+    _irr_latency=$(( (_irr_end - _irr_start) * 1000 ))
+    case "${_irr_latency}" in
+        ''|*[!0-9]*) _irr_latency="0" ;;
+    esac
+    _irr_verdict=$(dp_thresholds "${_irr_normalized}" "${_irr_settings}")
+    _irr_accepted=$(printf '%s' "${_irr_verdict}" | jq -r '.accepted // false')
+    _irr_verdict_decision=$(printf '%s' "${_irr_verdict}" | jq -r '.decision // ""')
+    _irr_verdict_reason=$(printf '%s' "${_irr_verdict}" | jq -r '.reason // ""')
+
+    # SHADOW: the existing reviewer decides; record agreement and telemetry.
+    if [ "${_irr_mode}" = "shadow" ]; then
+        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+        _irr_agreement="null"
+        if [ -n "${_irr_verdict_decision}" ]; then
+            _irr_gen_decision=$(printf '%s' "${_irr_gen}" | jq -r '.decision // ""')
+            if [ "${_irr_gen_decision}" = "${_irr_verdict_decision}" ]; then
+                _irr_agreement="true"
+            else
+                _irr_agreement="false"
+            fi
+        fi
+        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "shadow" "${_irr_agreement}" "shadow" "${_irr_latency}" || true
+        _irr_fallback=$(printf '%s' "${_irr_normalized}" | jq -r '.fallbackReason // ""')
+        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+            --argjson agreement "${_irr_agreement}" --arg fallbackReason "${_irr_fallback}" \
+            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:$agreement,blocked:false,fallbackReason:(if $fallbackReason=="" then null else $fallbackReason end)}'
+        return 0
+    fi
+
+    # HYBRID: low confidence / insufficient evidence / refusal / error abstain
+    # and fall back to the full generative reviewer path.
+    if [ "${_irr_accepted}" != "true" ]; then
+        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "fallback" "${_irr_latency}" || true
+        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+            --arg fallbackReason "${_irr_verdict_reason}" \
+            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:null,blocked:false,fallbackReason:(if $fallbackReason=="" then null else $fallbackReason end)}'
+        return 0
+    fi
+
+    if [ "${_irr_verdict_decision}" = "REVISE" ]; then
+        # Typed REVISE: the generative reviewer must produce actionable feedback.
+        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "REVISE")
+        _irr_gen_decision=$(printf '%s' "${_irr_gen}" | jq -r '.decision // ""')
+        _irr_gen_feedback=$(printf '%s' "${_irr_gen}" | jq -r '.feedback // ""')
+        if [ "${_irr_gen_decision}" = "REVISE" ] && [ -n "${_irr_gen_feedback}" ]; then
+            save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "true" "revise" "${_irr_latency}" || true
+            jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+                '{decision:"REVISE",feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:true,blocked:false,fallbackReason:null}'
+            return 0
+        fi
+        # Unresolvable disagreement or missing actionable feedback: block and
+        # escalate for manual review rather than inventing feedback.
+        _irr_reason="decision provider requested REVISE but the generative reviewer did not produce actionable feedback"
+        if [ "${_irr_gen_decision}" = "SHIP" ]; then
+            _irr_reason="unresolvable disagreement: decision provider requested REVISE but the generative reviewer returned SHIP"
+        fi
+        block_iteration "${_irr_session}" "${_irr_reason}"
+        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "blocked" "${_irr_latency}" || true
+        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+            --arg fallbackReason "${_irr_reason}" \
+            '{decision:"REVISE",feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:false,blocked:true,fallbackReason:$fallbackReason}'
+        return 0
+    fi
+
+    # Typed SHIP: initially require generative confirmation.
+    _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "SHIP")
+    _irr_gen_decision=$(printf '%s' "${_irr_gen}" | jq -r '.decision // ""')
+    _irr_gen_feedback=$(printf '%s' "${_irr_gen}" | jq -r '.feedback // ""')
+    if [ "${_irr_gen_decision}" = "SHIP" ]; then
+        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "true" "ship" "${_irr_latency}" || true
+        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+            '{decision:"SHIP",feedback:"",raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:true,blocked:false,fallbackReason:null}'
+        return 0
+    fi
+    if [ "${_irr_gen_decision}" = "REVISE" ] && [ -n "${_irr_gen_feedback}" ]; then
+        # Conservative downgrade.
+        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "downgraded" "${_irr_latency}" || true
+        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+            --arg fallbackReason "typed SHIP was not confirmed by the generative reviewer" \
+            '{decision:"REVISE",feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:false,blocked:false,fallbackReason:$fallbackReason}'
+        return 0
+    fi
+
+    save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "fallback" "${_irr_latency}" || true
+    jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
+        --arg fallbackReason "generative reviewer did not confirm the typed SHIP decision" \
+        '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:false,blocked:false,fallbackReason:$fallbackReason}'
 }
 
 # =============================================================================
@@ -1527,7 +2382,7 @@ run_cli() {
     echo ""
 
     set_task "${_rc_session}" "${_rc_task}"
-    set_config "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_rm}" "${_rc_rp}" "${_rc_max_iter}" "true" "${_rc_wa}" "${_rc_ra}" "${_rc_wg}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_backoff}" "${_rc_throttle}" "${_rc_retries}"
+    set_config "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_rm}" "${_rc_rp}" "${_rc_max_iter}" "true" "${_rc_wa}" "${_rc_ra}" "${_rc_wg}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_backoff}" "${_rc_throttle}" "${_rc_retries}" "${_rc_dm:-${DECISION_MODEL:-}}" "${_rc_dp:-${DECISION_PROVIDER:-}}" "${_rc_da:-${DECISION_AGENT:-goose}}" "${_rc_ds:-${DECISION_STRATEGY:-goal-tree}}" "${_rc_ds_mode:-${DECISION_SERVICE_MODE:-off}}" "${_rc_ds_provider:-${DECISION_SERVICE_PROVIDER:-}}" "${_rc_ds_model:-${DECISION_SERVICE_MODEL:-}}" "${_rc_ds_ship:-${DECISION_SHIP_MIN_PROBABILITY:-0.95}}" "${_rc_ds_revise:-${DECISION_REVISE_MIN_PROBABILITY:-0.80}}" "${_rc_ds_timeout:-${DECISION_TIMEOUT_SECONDS:-30}}"
 
     if [ "${_rc_adaptive}" = "true" ]; then
         case "${_rc_strategy}" in
@@ -1586,7 +2441,24 @@ run_cli() {
             _rc_existing="true"
         fi
 
-        _rc_w_out=$(call_llm_worker "${_rc_task}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_wa}" "${_rc_wg}" "${_rc_existing}" || true)
+        # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
+        _rc_monitor_work=$(invoke_ralph_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+        _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
+        _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
+        _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
+        if [ "${_rc_mw_interrupted}" = "true" ]; then
+            echo ""
+            echo ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." >&2
+            echo "Reason: ${_rc_mw_reason}" >&2
+            if [ -n "${_rc_mw_hints}" ]; then
+                echo "Hints:" >&2
+                printf '%s\n' "${_rc_mw_hints}" >&2
+            fi
+            echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
+            exit 2
+        fi
+
+        _rc_w_out=$(call_llm_worker "${_rc_task}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_wa}" "${_rc_wg}" "${_rc_existing}" "${_rc_mw_hints}" || true)
 
         case "${_rc_w_out}" in
             RATE_LIMIT_EXCEEDED*|'')
@@ -1602,7 +2474,7 @@ run_cli() {
                             _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
                         fi
                         echo "[ADAPTIVE] Retrying work phase with upgraded profile '${_rc_cur_prof}'" >&2
-                        _rc_w_out=$(call_llm_worker "${_rc_task}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_wa}" "${_rc_wg}" "${_rc_existing}" || true)
+                        _rc_w_out=$(call_llm_worker "${_rc_task}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_wa}" "${_rc_wg}" "${_rc_existing}" "${_rc_mw_hints}" || true)
                     fi
                 fi
                 ;;
@@ -1635,49 +2507,155 @@ run_cli() {
         echo "[REVIEW] REVIEW PHASE"
         echo "Reviewer: ${_rc_rm} (${_rc_rp}) via ${_rc_ra}"
 
-        _rc_r_out=$(call_llm_reviewer "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_existing}" || true)
+        # --- MONITOR STAGE (wraps the Review stage) ---
+        _rc_monitor_review=$(invoke_ralph_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+        _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
+        _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
+        _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
+        if [ "${_rc_mr_interrupted}" = "true" ]; then
+            echo ""
+            echo ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." >&2
+            echo "Reason: ${_rc_mr_reason}" >&2
+            if [ -n "${_rc_mr_hints}" ]; then
+                echo "Hints:" >&2
+                printf '%s\n' "${_rc_mr_hints}" >&2
+            fi
+            echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
+            exit 2
+        fi
 
-        case "${_rc_r_out}" in
-            RATE_LIMIT_EXCEEDED*|'')
-                if [ "${_rc_adaptive}" = "true" ]; then
-                    _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
-                    if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
-                        if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
-                            _rc_cur_prof="${_rc_new_prof}"
-                            _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
-                            _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
-                            _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
-                            _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
-                            _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
-                        fi
-                        echo "[ADAPTIVE] Retrying review phase with upgraded profile '${_rc_cur_prof}'" >&2
-                        _rc_r_out=$(call_llm_reviewer "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_existing}" || true)
+        _rc_review=$(invoke_ralph_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+
+        _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
+        if [ "${_rc_failed}" = "true" ]; then
+            if [ "${_rc_adaptive}" = "true" ]; then
+                _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
+                if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                    if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                        _rc_cur_prof="${_rc_new_prof}"
+                        _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                        _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                        _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                        _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                        _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
                     fi
+                    echo "[ADAPTIVE] Retrying review phase with upgraded profile '${_rc_cur_prof}'" >&2
+                    _rc_review=$(invoke_ralph_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+                    _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
                 fi
-                ;;
-        esac
+            fi
+        fi
 
-        case "${_rc_r_out}" in
-            RATE_LIMIT_EXCEEDED*|'')
-                echo "[WARN] REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer" >&2
-                block_iteration "${_rc_session}" "REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM"
-                exit 1
-                ;;
-        esac
+        if [ "${_rc_failed}" = "true" ]; then
+            echo "[WARN] REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer" >&2
+            block_iteration "${_rc_session}" "REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM"
+            exit 1
+        fi
 
-        _rc_r_file="$(get_state_file "${_rc_session}" "review.out")"
-        printf '%s\n' "${_rc_r_out}" > "${_rc_r_file}"
-
-        _rc_parsed=$(parse_reviewer_output "${_rc_r_out}" "${_rc_session}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_r_file}")
-        _rc_decision=$(printf '%s\n' "${_rc_parsed}" | cut -d'|' -f1)
-        _rc_feedback=$(printf '%s\n' "${_rc_parsed}" | cut -d'|' -f2)
+        _rc_r_out=$(printf '%s' "${_rc_review}" | jq -r '.raw // ""')
+        _rc_decision=$(printf '%s' "${_rc_review}" | jq -r '.decision // ""')
+        _rc_feedback=$(printf '%s' "${_rc_review}" | jq -r '.feedback // ""')
+        _rc_blocked=$(printf '%s' "${_rc_review}" | jq -r '.blocked // false')
+        _rc_fallback_reason=$(printf '%s' "${_rc_review}" | jq -r '.fallbackReason // ""')
 
         if [ "${_rc_decision}" != "SHIP" ] && [ "${_rc_decision}" != "REVISE" ]; then
             echo "[WARN] REVIEW PHASE FAILED - Invalid decision: ${_rc_decision}" >&2
             exit 1
         fi
 
+        if [ "${_rc_blocked}" = "true" ]; then
+            echo "[WARN] REVIEW PHASE FAILED - ${_rc_decision}" >&2
+            echo "Reason: ${_rc_fallback_reason}" >&2
+            exit 1
+        fi
+
         set_review "${_rc_session}" "${_rc_decision}" "${_rc_feedback}" "${_rc_iter}"
+
+        # --- Decision Model Phase (goal tree node evaluation) ---
+        _rc_dm_out=$(call_llm_decision "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_dm}" "${_rc_dp}" "${_rc_da}" "${_rc_ds}" "${_rc_existing}")
+        _rc_dm_result=$(printf '%s\n' "${_rc_dm_out}" | cut -d'|' -f1)
+        _rc_dm_reasoning=$(printf '%s\n' "${_rc_dm_out}" | cut -d'|' -f2)
+        _rc_dm_child_nodes=$(printf '%s\n' "${_rc_dm_out}" | cut -d'|' -f3)
+        set_decision "${_rc_session}" "${_rc_dm_result}" "${_rc_dm_reasoning}" "${_rc_dm_child_nodes}" "${_rc_iter}"
+        echo "Decision Model: ${_rc_dm_result}"
+        [ -n "${_rc_dm_reasoning}" ] && echo "Reasoning: ${_rc_dm_reasoning}"
+        [ -n "${_rc_dm_child_nodes}" ] && echo "Child Nodes: ${_rc_dm_child_nodes}"
+
+        if [ "${_rc_dm_result}" = "COMPLETE" ]; then
+            echo ""
+            echo "======================================================================"
+            echo "  COMPLETE after ${_rc_iter} iteration(s)"
+            echo "======================================================================"
+            echo "Session: ${_rc_session}"
+            echo "Complete: $(date)"
+            exit 0
+        elif [ "${_rc_dm_result}" = "REVISIT" ]; then
+            # Update task with decision info, continue running
+            _rc_updated_task=$(update_task_for_revisit "${_rc_session}" "${_rc_task}" "${_rc_dm_reasoning}" "${_rc_dm_child_nodes}" "${_rc_iter}")
+            _rc_task="${_rc_updated_task}"
+            set_task "${_rc_session}" "${_rc_task}"
+            _rc_feedback="${_rc_dm_reasoning}"
+            echo ""
+            echo ">> REVISIT - Task updated. Continue running task updated with information from session/history."
+            [ -n "${_rc_dm_reasoning}" ] && echo "${_rc_dm_reasoning}"
+            echo ""
+
+            if [ "${_rc_adaptive}" = "true" ]; then
+                _rc_new_prof=""
+                _rc_trigger=""
+                if test_quality_trigger "${_rc_w_out}" "${_rc_r_out}" "${_rc_feedback}"; then
+                    _rc_trigger="quality"
+                elif test_resource_trigger "${_rc_w_out}" "${_rc_r_out}" "${_rc_feedback}"; then
+                    _rc_trigger="resource"
+                fi
+                if [ -n "${_rc_trigger}" ]; then
+                    _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "${_rc_trigger}" "${_rc_cur_prof}")
+                fi
+                if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                    if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                        _rc_cur_prof="${_rc_new_prof}"
+                        _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                        _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                        _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                        _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                        _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
+                    fi
+                fi
+            fi
+        elif [ "${_rc_dm_result}" = "INDETERMINATE" ]; then
+            # Insufficient information - add child nodes to gather more information
+            _rc_updated_task=$(update_task_for_revisit "${_rc_session}" "${_rc_task}" "${_rc_dm_reasoning}" "${_rc_dm_child_nodes}" "${_rc_iter}")
+            _rc_task="${_rc_updated_task}"
+            set_task "${_rc_session}" "${_rc_task}"
+            _rc_feedback="${_rc_dm_reasoning}"
+            echo ""
+            echo ">> INDETERMINATE - Insufficient information to decide. Child nodes added to gather more information."
+            [ -n "${_rc_dm_child_nodes}" ] && echo "${_rc_dm_child_nodes}"
+            echo ""
+
+            if [ "${_rc_adaptive}" = "true" ]; then
+                _rc_new_prof=""
+                _rc_trigger=""
+                if test_quality_trigger "${_rc_w_out}" "${_rc_r_out}" "${_rc_feedback}"; then
+                    _rc_trigger="quality"
+                elif test_resource_trigger "${_rc_w_out}" "${_rc_r_out}" "${_rc_feedback}"; then
+                    _rc_trigger="resource"
+                fi
+                if [ -n "${_rc_trigger}" ]; then
+                    _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "${_rc_trigger}" "${_rc_cur_prof}")
+                fi
+                if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                    if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                        _rc_cur_prof="${_rc_new_prof}"
+                        _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                        _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                        _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                        _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                        _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
+                    fi
+                fi
+            fi
+        fi
 
         if [ "${_rc_decision}" = "SHIP" ]; then
             echo ""
@@ -1746,6 +2724,17 @@ handle_ralph_initialize() {
     _hri_mm=$(printf '%s\n' "${_hri_params}" | jq -r --arg m "${MONITOR_MODEL:-}" '.monitorModel // .monitor_model // $m // empty')
     _hri_mp=$(printf '%s\n' "${_hri_params}" | jq -r --arg p "${MONITOR_PROVIDER:-}" '.monitorProvider // .monitor_provider // $p // empty')
     _hri_ma=$(printf '%s\n' "${_hri_params}" | jq -r --arg a "${MONITOR_AGENT:-goose}" '.monitorAgent // .monitor_agent // $a // "goose"')
+    _hri_dm=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionModel // empty')
+    _hri_dp=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionProvider // empty')
+    _hri_da=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionAgent // "goose"')
+    _hri_ds=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionStrategy // "goal-tree"')
+    _hri_dmode=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SERVICE_MODE:-off}" '.decisionMode // .decision_mode // $d')
+    _hri_ds_provider=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SERVICE_PROVIDER:-}" '.decisionServiceProvider // .decisionApiProvider // .decision_api_provider // $d')
+    _hri_ds_model=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SERVICE_MODEL:-}" '.decisionServiceModel // .decisionApiModel // .decision_api_model // $d')
+    _hri_ds_ship=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" '.decisionShipMinProbability // .decision_ship_min_probability // $d')
+    _hri_ds_revise=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" '.decisionReviseMinProbability // .decision_revise_min_probability // $d')
+    _hri_ds_timeout=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_TIMEOUT_SECONDS:-30}" '.decisionTimeoutSeconds // .decision_timeout_seconds // $d')
+
     _hri_enforced=$(printf '%s\n' "${_hri_params}" | jq -r 'if (.crossModelReviewEnforced == false or .cross_model_review_enforced == false) then "false" else "true" end')
     _hri_wg=$(printf '%s\n' "${_hri_params}" | jq -r '.workGuidelines // .work_guidelines // empty')
     _hri_rg=$(printf '%s\n' "${_hri_params}" | jq -r '.reviewGuidelines // .review_guidelines // empty')
@@ -1756,7 +2745,7 @@ handle_ralph_initialize() {
     fi
 
     set_task "${_hri_session}" "${_hri_task}"
-    set_config "${_hri_session}" "${_hri_wm}" "${_hri_wp}" "${_hri_rm}" "${_hri_rp}" "${_hri_max_iter}" "${_hri_enforced}" "${_hri_wa}" "${_hri_ra}" "${_hri_wg}" "${_hri_rg}" "${_hri_mm}" "${_hri_mp}" "${_hri_ma}" "${_hri_backoff}" "${_hri_throttle}" "${_hri_retries}"
+    set_config "${_hri_session}" "${_hri_wm}" "${_hri_wp}" "${_hri_rm}" "${_hri_rp}" "${_hri_max_iter}" "${_hri_enforced}" "${_hri_wa}" "${_hri_ra}" "${_hri_wg}" "${_hri_rg}" "${_hri_mm}" "${_hri_mp}" "${_hri_ma}" "${_hri_backoff}" "${_hri_throttle}" "${_hri_retries}" "${_hri_dm}" "${_hri_dp}" "${_hri_da}" "${_hri_ds}" "${_hri_dmode}" "${_hri_ds_provider}" "${_hri_ds_model}" "${_hri_ds_ship}" "${_hri_ds_revise}" "${_hri_ds_timeout}"
 
     _hri_val=$(validate_cross_model "${_hri_session}")
     _hri_status=$(get_status "${_hri_session}" "${_hri_max_iter}")
@@ -1907,6 +2896,25 @@ handle_get_status() {
     json_response "${_hgs_id}" "${_hgs_res}"
 }
 
+handle_add_hint() {
+    _hah_id="${1}"
+    _hah_params="${2:-"{}"}"
+    _hah_session=$(printf '%s\n' "${_hah_params}" | jq -r '.sessionId // .session_id // "default"')
+    _hah_text=$(printf '%s\n' "${_hah_params}" | jq -r '.text // .hint // empty')
+    _hah_type=$(printf '%s\n' "${_hah_params}" | jq -r '.type // .hintType // "guidance"')
+    _hah_source=$(printf '%s\n' "${_hah_params}" | jq -r '.source // .hintSource // "manual"')
+    if [ -z "${_hah_text}" ]; then
+        json_response "${_hah_id}" "" "$(mcp_error -32602 "text is required")"
+        return
+    fi
+    _hah_hint=$(add_ralph_hint "${_hah_session}" "${_hah_text}" "${_hah_type}" "${_hah_source}")
+    _hah_status=$(get_status "${_hah_session}")
+    _hah_res=$(jq -n --arg msg "Hint added. It will be injected into the next Work and Review stages." \
+        --argjson hint "${_hah_hint}" --argjson status "${_hah_status}" \
+        '{success:true,message:$msg,hint:$hint,pendingHints:($status.pendingHints // [])}')
+    json_response "${_hah_id}" "${_hah_res}"
+}
+
 handle_get_config() {
     _hgc_id="${1}"
     _hgc_params="${2:-"{}"}"
@@ -1924,7 +2932,7 @@ handle_get_config() {
     _hgc_res=$(jq -n \
         --argjson config "${_hgc_cfg}" \
         --argjson validation "${_hgc_val}" \
-        '{success: true, config: {workerModel: $config.workerModel, workerProvider: $config.workerProvider, workerAgent: $config.workerAgent, reviewerModel: $config.reviewerModel, reviewerProvider: $config.reviewerProvider, reviewerAgent: $config.reviewerAgent, monitorModel: $config.monitorModel, monitorProvider: $config.monitorProvider, monitorAgent: $config.monitorAgent, maxIterations: $config.maxIterations, crossModelReviewEnforced: $config.crossModelReviewEnforced, workGuidelines: $config.workGuidelines, reviewGuidelines: $config.reviewGuidelines, configuredAt: $config.configuredAt}, crossModelReview: {enforced: $config.crossModelReviewEnforced, valid: $validation.valid, warning: $validation.warning}}')
+        '{success: true, config: {workerModel: $config.workerModel, workerProvider: $config.workerProvider, workerAgent: $config.workerAgent, reviewerModel: $config.reviewerModel, reviewerProvider: $config.reviewerProvider, reviewerAgent: $config.reviewerAgent, monitorModel: $config.monitorModel, monitorProvider: $config.monitorProvider, monitorAgent: $config.monitorAgent, decisionModel: ($config.decisionModel // null), decisionProvider: ($config.decisionProvider // null), decisionAgent: ($config.decisionAgent // null), decisionStrategy: ($config.decisionStrategy // null), decisionMode: ($config.decisionMode // null), decisionServiceProvider: ($config.decisionServiceProvider // null), decisionServiceModel: ($config.decisionServiceModel // null), decisionShipMinProbability: ($config.decisionShipMinProbability // null), decisionReviseMinProbability: ($config.decisionReviseMinProbability // null), decisionTimeoutSeconds: ($config.decisionTimeoutSeconds // null), maxIterations: $config.maxIterations, crossModelReviewEnforced: $config.crossModelReviewEnforced, workGuidelines: $config.workGuidelines, reviewGuidelines: $config.reviewGuidelines, configuredAt: $config.configuredAt}, crossModelReview: {enforced: $config.crossModelReviewEnforced, valid: $validation.valid, warning: $validation.warning}}')
 
     json_response "${_hgc_id}" "${_hgc_res}"
 }
@@ -1983,6 +2991,17 @@ handle_run() {
     _hrun_mm=$(printf '%s\n' "${_hrun_params}" | jq -r --arg m "${MONITOR_MODEL:-}" '.monitorModel // $m // empty')
     _hrun_mp=$(printf '%s\n' "${_hrun_params}" | jq -r --arg p "${MONITOR_PROVIDER:-}" '.monitorProvider // $p // empty')
     _hrun_ma=$(printf '%s\n' "${_hrun_params}" | jq -r --arg a "${MONITOR_AGENT:-goose}" '.monitorAgent // $a // "goose"')
+    _hrun_dm=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionModel // empty')
+    _hrun_dp=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionProvider // empty')
+    _hrun_da=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionAgent // "goose"')
+    _hrun_ds=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionStrategy // "goal-tree"')
+    _hrun_dmode=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SERVICE_MODE:-off}" '.decisionMode // .decision_mode // $d')
+    _hrun_ds_provider=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SERVICE_PROVIDER:-}" '.decisionServiceProvider // .decisionApiProvider // .decision_api_provider // $d')
+    _hrun_ds_model=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SERVICE_MODEL:-}" '.decisionServiceModel // .decisionApiModel // .decision_api_model // $d')
+    _hrun_ds_ship=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" '.decisionShipMinProbability // .decision_ship_min_probability // $d')
+    _hrun_ds_revise=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" '.decisionReviseMinProbability // .decision_revise_min_probability // $d')
+    _hrun_ds_timeout=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_TIMEOUT_SECONDS:-30}" '.decisionTimeoutSeconds // .decision_timeout_seconds // $d')
+
 
     if [ -z "${_hrun_task}" ]; then
         json_response "${_hrun_id}" "" "$(mcp_error -32602 "Task is required")"
@@ -1995,7 +3014,7 @@ handle_run() {
     fi
 
     set_task "${_hrun_session}" "${_hrun_task}"
-    set_config "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_max_iter}" "${_hrun_enforced}" "${_hrun_wa}" "${_hrun_ra}" "${_hrun_wg}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_backoff}" "${_hrun_throttle}" "${_hrun_retries}"
+    set_config "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_max_iter}" "${_hrun_enforced}" "${_hrun_wa}" "${_hrun_ra}" "${_hrun_wg}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_backoff}" "${_hrun_throttle}" "${_hrun_retries}" "${_hrun_dm}" "${_hrun_dp}" "${_hrun_da}" "${_hrun_ds}" "${_hrun_dmode}" "${_hrun_ds_provider}" "${_hrun_ds_model}" "${_hrun_ds_ship}" "${_hrun_ds_revise}" "${_hrun_ds_timeout}"
 
     if [ "${_hrun_adaptive}" = "true" ]; then
         case "${_hrun_strategy}" in
@@ -2026,7 +3045,22 @@ handle_run() {
             _hrun_existing="true"
         fi
 
-        _hrun_w_out=$(call_llm_worker "${_hrun_task}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_wa}" "${_hrun_wg}" "${_hrun_existing}" || true)
+        # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
+        _hrun_monitor_work=$(invoke_ralph_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+        _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
+        _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
+        _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
+        if [ "${_hrun_mw_interrupted}" = "true" ]; then
+            _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+            _hrun_res=$(jq -n --arg msg "INTERRUPTED at the WORK stage: ${_hrun_mw_reason}" --arg stage "work" \
+                --arg reason "${_hrun_mw_reason}" --arg hints "${_hrun_mw_hints}" \
+                --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
+            json_response "${_hrun_id}" "${_hrun_res}"
+            return
+        fi
+
+        _hrun_w_out=$(call_llm_worker "${_hrun_task}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_wa}" "${_hrun_wg}" "${_hrun_existing}" "${_hrun_mw_hints}" || true)
 
         case "${_hrun_w_out}" in
             RATE_LIMIT_EXCEEDED*|'')
@@ -2041,7 +3075,7 @@ handle_run() {
                             _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
                             _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
                         fi
-                        _hrun_w_out=$(call_llm_worker "${_hrun_task}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_wa}" "${_hrun_wg}" "${_hrun_existing}" || true)
+                        _hrun_w_out=$(call_llm_worker "${_hrun_task}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_wa}" "${_hrun_wg}" "${_hrun_existing}" "${_hrun_mw_hints}" || true)
                     fi
                 fi
                 ;;
@@ -2069,48 +3103,139 @@ handle_run() {
 
         set_work "${_hrun_session}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_i}"
 
-        _hrun_r_out=$(call_llm_reviewer "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_existing}" || true)
+        # --- MONITOR STAGE (wraps the Review stage) ---
+        _hrun_monitor_review=$(invoke_ralph_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+        _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
+        _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
+        _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
+        if [ "${_hrun_mr_interrupted}" = "true" ]; then
+            _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+            _hrun_res=$(jq -n --arg msg "INTERRUPTED at the REVIEW stage: ${_hrun_mr_reason}" --arg stage "review" \
+                --arg reason "${_hrun_mr_reason}" --arg hints "${_hrun_mr_hints}" \
+                --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
+            json_response "${_hrun_id}" "${_hrun_res}"
+            return
+        fi
 
-        case "${_hrun_r_out}" in
-            RATE_LIMIT_EXCEEDED*|'')
-                if [ "${_hrun_adaptive}" = "true" ]; then
-                    _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
-                    if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
-                        if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
-                            _hrun_cur_prof="${_hrun_new_prof}"
-                            _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
-                            _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
-                            _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
-                            _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
-                            _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
-                        fi
-                        _hrun_r_out=$(call_llm_reviewer "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_existing}" || true)
+        _hrun_review=$(invoke_ralph_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+
+        _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
+        if [ "${_hrun_failed}" = "true" ]; then
+            if [ "${_hrun_adaptive}" = "true" ]; then
+                _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
+                if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                    if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                        _hrun_cur_prof="${_hrun_new_prof}"
+                        _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                        _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                        _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                        _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                        _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
                     fi
+                    _hrun_review=$(invoke_ralph_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+                    _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
                 fi
-                ;;
-        esac
+            fi
+        fi
 
-        case "${_hrun_r_out}" in
-            RATE_LIMIT_EXCEEDED*|'')
-                block_iteration "${_hrun_session}" "REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM"
-                json_response "${_hrun_id}" "" "$(mcp_error -32603 "REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer")"
-                return
-                ;;
-        esac
+        if [ "${_hrun_failed}" = "true" ]; then
+            block_iteration "${_hrun_session}" "REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM"
+            json_response "${_hrun_id}" "" "$(mcp_error -32603 "REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer")"
+            return
+        fi
 
-        _hrun_r_file="$(get_state_file "${_hrun_session}" "review.out")"
-        printf '%s\n' "${_hrun_r_out}" > "${_hrun_r_file}"
-
-        _hrun_parsed=$(parse_reviewer_output "${_hrun_r_out}" "${_hrun_session}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_r_file}")
-        _hrun_decision=$(printf '%s\n' "${_hrun_parsed}" | cut -d'|' -f1)
-        _hrun_feedback=$(printf '%s\n' "${_hrun_parsed}" | cut -d'|' -f2)
+        _hrun_r_out=$(printf '%s' "${_hrun_review}" | jq -r '.raw // ""')
+        _hrun_decision=$(printf '%s' "${_hrun_review}" | jq -r '.decision // ""')
+        _hrun_feedback=$(printf '%s' "${_hrun_review}" | jq -r '.feedback // ""')
+        _hrun_blocked=$(printf '%s' "${_hrun_review}" | jq -r '.blocked // false')
+        _hrun_fallback_reason=$(printf '%s' "${_hrun_review}" | jq -r '.fallbackReason // ""')
 
         if [ "${_hrun_decision}" != "SHIP" ] && [ "${_hrun_decision}" != "REVISE" ]; then
             json_response "${_hrun_id}" "" "$(mcp_error -32603 "REVIEW PHASE FAILED - Invalid decision: ${_hrun_decision}")"
             return
         fi
 
+        if [ "${_hrun_blocked}" = "true" ]; then
+            json_response "${_hrun_id}" "" "$(mcp_error -32603 "REVIEW PHASE FAILED - ${_hrun_fallback_reason}")"
+            return
+        fi
+
         set_review "${_hrun_session}" "${_hrun_decision}" "${_hrun_feedback}" "${_hrun_i}"
+
+        # --- Decision Model Phase (goal tree node evaluation) ---
+        _hrun_existing="false"
+        [ "${_hrun_i}" -gt 1 ] && _hrun_existing="true"
+        _hrun_dm_out=$(call_llm_decision "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_dm}" "${_hrun_dp}" "${_hrun_da}" "${_hrun_ds}" "${_hrun_existing}")
+        _hrun_dm_result=$(printf '%s\n' "${_hrun_dm_out}" | cut -d'|' -f1)
+        _hrun_dm_reasoning=$(printf '%s\n' "${_hrun_dm_out}" | cut -d'|' -f2)
+        _hrun_dm_child_nodes=$(printf '%s\n' "${_hrun_dm_out}" | cut -d'|' -f3)
+        set_decision "${_hrun_session}" "${_hrun_dm_result}" "${_hrun_dm_reasoning}" "${_hrun_dm_child_nodes}" "${_hrun_i}"
+
+        if [ "${_hrun_dm_result}" = "COMPLETE" ]; then
+            _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+            _hrun_res=$(jq -n --arg msg "COMPLETE after ${_hrun_i} iteration(s)" --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" '{success: true, message: $msg, status: $status, completed: true, iterations: $iter}')
+            json_response "${_hrun_id}" "${_hrun_res}"
+            return
+        elif [ "${_hrun_dm_result}" = "REVISIT" ]; then
+            # Update task with decision info, continue
+            _hrun_updated_task=$(update_task_for_revisit "${_hrun_session}" "${_hrun_task}" "${_hrun_dm_reasoning}" "${_hrun_dm_child_nodes}" "${_hrun_i}")
+            _hrun_task="${_hrun_updated_task}"
+            set_task "${_hrun_session}" "${_hrun_task}"
+            _hrun_feedback="${_hrun_dm_reasoning}"
+
+            if [ "${_hrun_adaptive}" = "true" ]; then
+                _hrun_new_prof=""
+                _hrun_trigger=""
+                if test_quality_trigger "${_hrun_w_out}" "${_hrun_r_out}" "${_hrun_feedback}"; then
+                    _hrun_trigger="quality"
+                elif test_resource_trigger "${_hrun_w_out}" "${_hrun_r_out}" "${_hrun_feedback}"; then
+                    _hrun_trigger="resource"
+                fi
+                if [ -n "${_hrun_trigger}" ]; then
+                    _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "${_hrun_trigger}" "${_hrun_cur_prof}")
+                fi
+                if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                    if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                        _hrun_cur_prof="${_hrun_new_prof}"
+                        _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                        _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                        _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                        _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                        _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
+                    fi
+                fi
+            fi
+        elif [ "${_hrun_dm_result}" = "INDETERMINATE" ]; then
+            # Insufficient information - add child nodes to gather more information
+            _hrun_updated_task=$(update_task_for_revisit "${_hrun_session}" "${_hrun_task}" "${_hrun_dm_reasoning}" "${_hrun_dm_child_nodes}" "${_hrun_i}")
+            _hrun_task="${_hrun_updated_task}"
+            set_task "${_hrun_session}" "${_hrun_task}"
+            _hrun_feedback="${_hrun_dm_reasoning}"
+
+            if [ "${_hrun_adaptive}" = "true" ]; then
+                _hrun_new_prof=""
+                _hrun_trigger=""
+                if test_quality_trigger "${_hrun_w_out}" "${_hrun_r_out}" "${_hrun_feedback}"; then
+                    _hrun_trigger="quality"
+                elif test_resource_trigger "${_hrun_w_out}" "${_hrun_r_out}" "${_hrun_feedback}"; then
+                    _hrun_trigger="resource"
+                fi
+                if [ -n "${_hrun_trigger}" ]; then
+                    _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "${_hrun_trigger}" "${_hrun_cur_prof}")
+                fi
+                if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                    if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                        _hrun_cur_prof="${_hrun_new_prof}"
+                        _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                        _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                        _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                        _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                        _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
+                    fi
+                fi
+            fi
+        fi
 
         if [ "${_hrun_decision}" = "SHIP" ]; then
             _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
@@ -2238,6 +3363,36 @@ handle_tools_list() {
     }
   },
   {
+    "name": "ralph_loop_decide",
+    "description": "Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "description": "Session ID (default: '\''default'\'')" },
+        "task": { "type": "string", "description": "Current task description (goal-tree node)" },
+        "work": { "type": "string", "description": "Worker'\''s submitted work (optional)" },
+        "summary": { "type": "string", "description": "Worker'\''s summary (optional)" },
+        "feedback": { "type": "string", "description": "Reviewer feedback (optional)" },
+        "iteration": { "type": "integer", "description": "Current iteration number" }
+      },
+      "required": ["iteration"]
+    }
+  },
+  {
+    "name": "ralph_loop_add_hint",
+    "description": "Add a hint to the session. Hints are injected into the next Work and Review stages (agentic workflows with interrupts and hints)",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "description": "Session ID (default: '\''default'\'')" },
+        "text": { "type": "string", "description": "The hint text to inject as contextual guidance" },
+        "type": { "type": "string", "enum": ["constraint", "preference", "guidance"], "description": "Hint kind (default: guidance)" },
+        "source": { "type": "string", "description": "Where the hint came from (default: '\''manual'\'')" }
+      },
+      "required": ["text"]
+    }
+  },
+  {
     "name": "ralph_loop_get_status",
     "description": "Get current session status, phase, iteration, and configuration",
     "inputSchema": {
@@ -2354,6 +3509,12 @@ dispatch_ralph_tool() {
             ;;
         ralph_loop_get_feedback|ralf_loop_get_feedback)
             handle_get_feedback "${_drt_id}" "${_drt_args}"
+            ;;
+        ralph_loop_decide|ralf_loop_decide)
+            handle_decide "${_drt_id}" "${_drt_args}"
+            ;;
+        ralph_loop_add_hint|ralf_loop_add_hint)
+            handle_add_hint "${_drt_id}" "${_drt_args}"
             ;;
         ralph_loop_get_status|ralf_loop_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"

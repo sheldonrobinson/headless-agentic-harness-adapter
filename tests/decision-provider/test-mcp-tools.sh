@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# End-to-end MCP checks for the decision-provider layer (bash):
+# tool inventory, ralph_loop_add_hint, get_status exposure and the unchanged
+# ralph_loop_submit_review contract.
+#
+# Usage: bash tests/decision-provider/test-mcp-tools.sh
+
+set -u
+
+TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${TEST_DIR}/../.." && pwd)"
+
+RALPH_STATE_BASE="$(mktemp -d)"
+export RALPH_STATE_BASE
+
+SESSION="mcp-test-session"
+
+PASS=0
+FAIL=0
+
+assert_eq() {
+    if [ "$2" = "$3" ]; then
+        PASS=$((PASS + 1)); echo "  ok   $1"
+    else
+        FAIL=$((FAIL + 1)); echo "  FAIL $1: expected '$2' but got '$3'"
+    fi
+}
+
+call_mcp() {
+    # call_mcp <json lines...>
+    printf '%s\n' "$@" | bash "${REPO_ROOT}/bin/ralph-wiggum-loop.sh" --stdio 2>/dev/null
+}
+
+echo "== bash mcp decision layer =="
+
+OUT=$(call_mcp \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_initialize\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"task\":\"demo task\",\"workerModel\":\"wm\",\"workerProvider\":\"wp\",\"reviewerModel\":\"rm\",\"reviewerProvider\":\"rp\",\"decisionMode\":\"shadow\",\"decisionServiceProvider\":\"gemini\",\"decisionServiceModel\":\"gemini-decision-1\",\"decisionShipMinProbability\":\"0.95\",\"decisionReviseMinProbability\":\"0.80\",\"decisionTimeoutSeconds\":\"30\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_add_hint\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"text\":\"Prefer small diffs\",\"type\":\"guidance\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_get_status\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_get_config\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_submit_review\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"decision\":\"REVISE\",\"feedback\":\"\",\"iteration\":1}}}")
+
+INIT=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 2)' | head -n 1)
+HINT=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 3)' | head -n 1)
+STATUS=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 4)' | head -n 1)
+CONFIG=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 5)' | head -n 1)
+REVIEW=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 6)' | head -n 1)
+
+assert_eq "initialize succeeded" "true" "$(printf '%s' "${INIT}" | jq -r '.result.success')"
+assert_eq "initialize decision mode" "shadow" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionMode')"
+assert_eq "initialize decision service provider" "gemini" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionServiceProvider')"
+assert_eq "initialize decision service model" "gemini-decision-1" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionServiceModel')"
+
+assert_eq "add_hint succeeded" "true" "$(printf '%s' "${HINT}" | jq -r '.result.success')"
+assert_eq "add_hint text" "Prefer small diffs" "$(printf '%s' "${HINT}" | jq -r '.result.hint.text')"
+assert_eq "add_hint pending count" "1" "$(printf '%s' "${HINT}" | jq -r '.result.pendingHints | length')"
+
+assert_eq "status pending hints" "1" "$(printf '%s' "${STATUS}" | jq -r '.result.pendingHints | length')"
+assert_eq "status monitor checkpoint" "null" "$(printf '%s' "${STATUS}" | jq -r '.result.monitorCheckpoint')"
+assert_eq "status decision mode" "shadow" "$(printf '%s' "${STATUS}" | jq -r '.result.decisionMode')"
+assert_eq "status last decision service" "null" "$(printf '%s' "${STATUS}" | jq -r '.result.lastDecisionService')"
+
+assert_eq "config decision mode" "shadow" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionMode')"
+assert_eq "config decision service provider" "gemini" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionServiceProvider')"
+assert_eq "config ship min probability" "0.95" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionShipMinProbability')"
+
+# ralph_loop_submit_review keeps its original contract: REVISE requires feedback
+assert_eq "submit_review REVISE without feedback is rejected" "true" "$(printf '%s' "${REVIEW}" | jq -r '(.error != null)')"
+
+rm -rf "${RALPH_STATE_BASE}"
+
+echo "== passed: ${PASS}, failed: ${FAIL} =="
+[ "${FAIL}" -eq 0 ]

@@ -27,6 +27,7 @@ if ([string]::IsNullOrEmpty($env:MCP_TRANSPORT) -and -not [string]::IsNullOrEmpt
 }
 $script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Import-Module (Join-Path $script:ScriptDir 'mcp-sdk.psm1') -Force -DisableNameChecking -WarningAction SilentlyContinue
+Import-Module (Join-Path $script:ScriptDir 'decision-provider.psm1') -Force -DisableNameChecking -WarningAction SilentlyContinue
 Set-McpServerInfo -Name 'ralph-wiggum-loop' -Version '1.1.0'
 
 function JsonToDict {
@@ -68,6 +69,43 @@ $script:CmdTimeout = 30
 $script:MaxRetries = [int](Coalesce $env:RALPH_MAX_RETRIES 3)
 $script:InitialBackoff = [int](Coalesce $env:RALPH_INITIAL_BACKOFF 5)
 $script:ThrottleDelay = [int](Coalesce $env:RALPH_THROTTLE_DELAY 0)
+
+# =============================================================================
+# DECISION MODEL CONFIGURATION (goal tree node evaluation)
+# =============================================================================
+# The typed Decisions API provider layer (decision-provider.psm1) owns
+# RALPH_DECISION_MODE / RALPH_DECISION_PROVIDER / RALPH_DECISION_MODEL once it is
+# enabled. The goal tree decision model therefore prefers the dedicated
+# RALPH_GOAL_DECISION_* variables and only falls back to the original
+# RALPH_DECISION_* names while the Decisions API layer stays disabled.
+$script:DecisionServiceMode = Coalesce $env:RALPH_DECISION_MODE 'off'
+$script:DecisionServiceProvider = Coalesce $env:RALPH_DECISION_PROVIDER ''
+$script:DecisionServiceModel = Coalesce $env:RALPH_DECISION_MODEL ''
+$script:DecisionShipMinProbability = Coalesce $env:RALPH_DECISION_SHIP_MIN_PROBABILITY '0.95'
+$script:DecisionReviseMinProbability = Coalesce $env:RALPH_DECISION_REVISE_MIN_PROBABILITY '0.80'
+$script:DecisionTimeoutSeconds = Coalesce $env:RALPH_DECISION_TIMEOUT_SECONDS '30'
+
+$script:DecisionModel = Coalesce $env:RALPH_GOAL_DECISION_MODEL ''
+$script:DecisionProvider = Coalesce $env:RALPH_GOAL_DECISION_PROVIDER ''
+$script:DecisionAgent = Coalesce $env:RALPH_GOAL_DECISION_AGENT 'goose'
+$script:DecisionStrategy = Coalesce $env:RALPH_GOAL_DECISION_STRATEGY 'goal-tree'
+
+# Legacy fallback: while the Decisions API layer is disabled, keep honouring the
+# original RALPH_DECISION_MODEL / RALPH_DECISION_PROVIDER names for the goal
+# tree decision model so existing setups continue to work unchanged.
+if ((-not $script:DecisionModel) -and ($script:DecisionServiceMode -eq 'off')) {
+    $legacyDecisionModel = Coalesce $env:RALPH_DECISION_MODEL ''
+    if ($legacyDecisionModel) {
+        $script:DecisionModel = $legacyDecisionModel
+        $script:DecisionProvider = Coalesce $env:RALPH_DECISION_PROVIDER ''
+    }
+}
+
+# Decision model output options:
+#   COMPLETE        - the task has completed; loop terminates successfully
+#   REVISIT         - update the task; continue running with info from session/history
+#   INDETERMINATE   - insufficient info; add child nodes to gather more information
+$script:DecisionValidValues = @('COMPLETE', 'REVISIT', 'INDETERMINATE')
 
 # Environment variable defaults
 $script:WorkerModel = Coalesce $env:RALPH_WORKER_MODEL ''
@@ -188,7 +226,9 @@ function Resolve-ProfileSpec {
         $harness = $parts[0].Trim()
         if ($parts.Count -gt 1 -and $parts[1].Trim()) { $tier = $parts[1].Trim().ToLower() }
     }
-    $models = Get-HarnessModels -Harness $harness
+    # Wrap in @(): an empty result would otherwise unroll to $null and break the
+    # .Count lookup under Set-StrictMode (legacy JSON profiles hit this path).
+    $models = @(Get-HarnessModels -Harness $harness)
     if ($models.Count -eq 0) { return $null }
 
     $workerIndex = -1
@@ -222,6 +262,19 @@ $script:CurrentProfile = ''
 $script:CLITask = ''
 $script:CLISessionId = ''
 
+function Get-ProfileValue {
+    <#
+    .SYNOPSIS
+        Reads a property from a legacy JSON profile without failing when the
+        property is absent (Set-StrictMode would otherwise throw).
+    #>
+    param($Profile, [string]$Name)
+    if ($null -eq $Profile) { return '' }
+    $prop = $Profile.PSObject.Properties[$Name]
+    if ($null -eq $prop -or $null -eq $prop.Value) { return '' }
+    return [string]$prop.Value
+}
+
 # Profile support via environment variable - now supports dynamic harness profiles
 if ($env:RALPH_PROFILE) {
     $profileName = $env:RALPH_PROFILE
@@ -248,18 +301,45 @@ if ($env:RALPH_PROFILE) {
     elseif (Test-Path $profileName) {
         try {
             $profile = Get-Content $profileName -Raw | ConvertFrom-Json
-            if ($profile.workerModel)      { $script:WorkerModel = $profile.workerModel }
-            if ($profile.workerProvider)   { $script:WorkerProvider = $profile.workerProvider }
-            if ($profile.workerAgent)      { $script:WorkerAgent = $profile.workerAgent }
-            if ($profile.reviewerModel)    { $script:ReviewerModel = $profile.reviewerModel }
-            if ($profile.reviewerProvider) { $script:ReviewerProvider = $profile.reviewerProvider }
-            if ($profile.reviewerAgent)    { $script:ReviewerAgent = $profile.reviewerAgent }
-            if ($profile.monitorModel)     { $script:MonitorModel = $profile.monitorModel }
-            if ($profile.monitorProvider)  { $script:MonitorProvider = $profile.monitorProvider }
-            if ($profile.monitorAgent)     { $script:MonitorAgent = $profile.monitorAgent }
-            if ($profile.maxIterations)    { $script:MaxIterations = [int]$profile.maxIterations }
-            if ($profile.workGuidelines)   { $script:WorkGuidelines = $profile.workGuidelines }
-            if ($profile.reviewGuidelines) { $script:ReviewGuidelines = $profile.reviewGuidelines }
+            # Read every field through Get-ProfileValue so partial profiles stay
+            # usable under Set-StrictMode (missing properties would throw).
+            $profileWorkerModel = Get-ProfileValue $profile 'workerModel'
+            if ($profileWorkerModel) { $script:WorkerModel = $profileWorkerModel }
+            $profileWorkerProvider = Get-ProfileValue $profile 'workerProvider'
+            if ($profileWorkerProvider) { $script:WorkerProvider = $profileWorkerProvider }
+            $profileWorkerAgent = Get-ProfileValue $profile 'workerAgent'
+            if ($profileWorkerAgent) { $script:WorkerAgent = $profileWorkerAgent }
+            $profileReviewerModel = Get-ProfileValue $profile 'reviewerModel'
+            if ($profileReviewerModel) { $script:ReviewerModel = $profileReviewerModel }
+            $profileReviewerProvider = Get-ProfileValue $profile 'reviewerProvider'
+            if ($profileReviewerProvider) { $script:ReviewerProvider = $profileReviewerProvider }
+            $profileReviewerAgent = Get-ProfileValue $profile 'reviewerAgent'
+            if ($profileReviewerAgent) { $script:ReviewerAgent = $profileReviewerAgent }
+            $profileMonitorModel = Get-ProfileValue $profile 'monitorModel'
+            if ($profileMonitorModel) { $script:MonitorModel = $profileMonitorModel }
+            $profileMonitorProvider = Get-ProfileValue $profile 'monitorProvider'
+            if ($profileMonitorProvider) { $script:MonitorProvider = $profileMonitorProvider }
+            $profileMonitorAgent = Get-ProfileValue $profile 'monitorAgent'
+            if ($profileMonitorAgent) { $script:MonitorAgent = $profileMonitorAgent }
+            $profileMaxIterations = Get-ProfileValue $profile 'maxIterations'
+            if ($profileMaxIterations) { $script:MaxIterations = [int]$profileMaxIterations }
+            $profileWorkGuidelines = Get-ProfileValue $profile 'workGuidelines'
+            if ($profileWorkGuidelines) { $script:WorkGuidelines = $profileWorkGuidelines }
+            $profileReviewGuidelines = Get-ProfileValue $profile 'reviewGuidelines'
+            if ($profileReviewGuidelines) { $script:ReviewGuidelines = $profileReviewGuidelines }
+            # Optional typed Decisions API layer settings (off by default).
+            $profileDecisionMode = Get-ProfileValue $profile 'decisionMode'
+            if ($profileDecisionMode) { $script:DecisionServiceMode = $profileDecisionMode }
+            $profileDecisionProvider = Get-ProfileValue $profile 'decisionServiceProvider'
+            if ($profileDecisionProvider) { $script:DecisionServiceProvider = $profileDecisionProvider }
+            $profileDecisionModel = Get-ProfileValue $profile 'decisionServiceModel'
+            if ($profileDecisionModel) { $script:DecisionServiceModel = $profileDecisionModel }
+            $profileShipProbability = Get-ProfileValue $profile 'decisionShipMinProbability'
+            if ($profileShipProbability) { $script:DecisionShipMinProbability = $profileShipProbability }
+            $profileReviseProbability = Get-ProfileValue $profile 'decisionReviseMinProbability'
+            if ($profileReviseProbability) { $script:DecisionReviseMinProbability = $profileReviseProbability }
+            $profileTimeout = Get-ProfileValue $profile 'decisionTimeoutSeconds'
+            if ($profileTimeout) { $script:DecisionTimeoutSeconds = $profileTimeout }
         }
         catch {
             Write-Error "Failed to load profile from '$profileName': $_"
@@ -400,6 +480,17 @@ function Set-Config {
         [string]$MonitorModel = '',
         [string]$MonitorProvider = '',
         [string]$MonitorAgent = 'goose',
+        [string]$DecisionModel = '',
+        [string]$DecisionProvider = '',
+        [string]$DecisionAgent = 'goose',
+        [string]$DecisionStrategy = 'goal-tree',
+        [string]$DecisionMode = 'off',
+        [string]$DecisionServiceProvider = '',
+        [string]$DecisionServiceModel = '',
+        [string]$DecisionShipMinProbability = '0.95',
+        [string]$DecisionReviseMinProbability = '0.80',
+        [string]$DecisionTimeoutSeconds = '30',
+
         [int]$InitialBackoff = 5,
         [int]$ThrottleDelay = 0,
         [int]$MaxRetries = 3
@@ -416,6 +507,17 @@ function Set-Config {
         monitorModel             = [string]$MonitorModel
         monitorProvider          = [string]$MonitorProvider
         monitorAgent             = [string]$MonitorAgent
+        decisionModel            = [string]$DecisionModel
+        decisionProvider         = [string]$DecisionProvider
+        decisionAgent            = [string]$DecisionAgent
+        decisionStrategy         = [string]$DecisionStrategy
+        decisionMode             = [string]$DecisionMode
+        decisionServiceProvider  = [string]$DecisionServiceProvider
+        decisionServiceModel     = [string]$DecisionServiceModel
+        decisionShipMinProbability = [string]$DecisionShipMinProbability
+        decisionReviseMinProbability = [string]$DecisionReviseMinProbability
+        decisionTimeoutSeconds   = [string]$DecisionTimeoutSeconds
+
         maxIterations            = $MaxIterations
         initialBackoff           = $InitialBackoff
         throttleDelay            = $ThrottleDelay
@@ -623,6 +725,30 @@ function Get-Status {
     $monitorModel = ''
     $monitorProvider = ''
     $monitorAgent = ''
+    $decisionModel = ''
+    $decisionProvider = ''
+    $decisionAgent = ''
+    $decisionStrategy = ''
+    $decisionMode = ''
+    $decisionServiceProvider = ''
+    $decisionServiceModel = ''
+    $decisionShipMinProbability = ''
+    $decisionReviseMinProbability = ''
+    $decisionTimeoutSeconds = ''
+    $lastDecision = ''
+    $lastDecisionReasoning = ''
+    $lastDecisionChildNodes = ''
+    $lastDecisionIteration = ''
+
+    # Decision provider layer (typed Decisions API) state
+    $decisionServiceMetadata = Get-DecisionServiceMetadata -SessionId $SessionId
+    $pendingHints = @(Get-RalphHints -SessionId $SessionId)
+    $monitorCheckpoint = Get-MonitorCheckpoint -SessionId $SessionId
+    if ($monitorCheckpoint -and (Coalesce $monitorCheckpoint['status'] '') -eq 'interrupted') {
+        $phase = 'INTERRUPTED'
+        $status = 'interrupted'
+    }
+
     $crossModelEnforced = $true
     $crossModelValid = $true
     $crossModelWarning = ''
@@ -639,6 +765,26 @@ function Get-Status {
         $monitorModel = Coalesce $configObj['monitorModel'] ''
         $monitorProvider = Coalesce $configObj['monitorProvider'] ''
         $monitorAgent = Coalesce $configObj['monitorAgent'] ''
+        $decisionModel = Coalesce $configObj['decisionModel'] ''
+        $decisionProvider = Coalesce $configObj['decisionProvider'] ''
+        $decisionAgent = Coalesce $configObj['decisionAgent'] ''
+        $decisionStrategy = Coalesce $configObj['decisionStrategy'] ''
+        $decisionMode = Coalesce $configObj['decisionMode'] ''
+        $decisionServiceProvider = Coalesce $configObj['decisionServiceProvider'] ''
+        $decisionServiceModel = Coalesce $configObj['decisionServiceModel'] ''
+        $decisionShipMinProbability = Coalesce $configObj['decisionShipMinProbability'] ''
+        $decisionReviseMinProbability = Coalesce $configObj['decisionReviseMinProbability'] ''
+        $decisionTimeoutSeconds = Coalesce $configObj['decisionTimeoutSeconds'] ''
+# Read latest decision from state
+        $decisionJson = Get-Decision -SessionId $SessionId
+        if ($decisionJson) {
+            $decisionObj = $decisionJson | ConvertFrom-Json
+            $lastDecision = Coalesce $decisionObj.decision ''
+            $lastDecisionReasoning = Coalesce $decisionObj.reasoning ''
+            $lastDecisionChildNodes = Coalesce $decisionObj.childNodes ''
+            $lastDecisionIteration = Coalesce $decisionObj.iteration ''
+        }
+
         if ($null -ne $configObj['crossModelReviewEnforced']) {
             $crossModelEnforced = [bool]$configObj['crossModelReviewEnforced']
         }
@@ -669,6 +815,24 @@ function Get-Status {
         monitorModel             = if ($monitorModel) { $monitorModel } else { $null }
         monitorProvider          = if ($monitorProvider) { $monitorProvider } else { $null }
         monitorAgent             = if ($monitorAgent) { $monitorAgent } else { $null }
+        decisionModel            = if ($decisionModel) { $decisionModel } else { $null }
+        decisionProvider         = if ($decisionProvider) { $decisionProvider } else { $null }
+        decisionAgent            = if ($decisionAgent) { $decisionAgent } else { $null }
+        decisionStrategy         = if ($decisionStrategy) { $decisionStrategy } else { $null }
+        decisionMode             = if ($decisionMode) { $decisionMode } else { $null }
+        decisionServiceProvider  = if ($decisionServiceProvider) { $decisionServiceProvider } else { $null }
+        decisionServiceModel     = if ($decisionServiceModel) { $decisionServiceModel } else { $null }
+        decisionShipMinProbability = if ($decisionShipMinProbability) { $decisionShipMinProbability } else { $null }
+        decisionReviseMinProbability = if ($decisionReviseMinProbability) { $decisionReviseMinProbability } else { $null }
+        decisionTimeoutSeconds   = if ($decisionTimeoutSeconds) { $decisionTimeoutSeconds } else { $null }
+        lastDecisionService      = if ($decisionServiceMetadata) { $decisionServiceMetadata } else { $null }
+        pendingHints             = @($pendingHints)
+        monitorCheckpoint        = if ($monitorCheckpoint) { $monitorCheckpoint } else { $null }
+        lastDecision             = if ($lastDecision) { $lastDecision } else { $null }
+        lastDecisionReasoning    = if ($lastDecisionReasoning) { $lastDecisionReasoning } else { $null }
+        lastDecisionChildNodes   = if ($lastDecisionChildNodes) { $lastDecisionChildNodes } else { $null }
+        lastDecisionIteration    = if ($lastDecisionIteration) { $lastDecisionIteration } else { $null }
+
         crossModelReviewEnforced = $crossModelEnforced
         crossModelReviewValid    = $crossModelValid
         crossModelReviewWarning  = if ($crossModelWarning) { $crossModelWarning } else { $null }
@@ -703,8 +867,9 @@ function Block-Iteration {
 # ORCHESTRATION HELPERS
 # =============================================================================
 function Call-WorkerLlm {
-    param([string]$Task, [string]$Feedback, [int]$Iteration, [string]$SessionId, [string]$WorkerModel, [string]$WorkerProvider, [string]$WorkerAgent, [string]$WorkGuidelines, [bool]$IsExisting = $false)
+    param([string]$Task, [string]$Feedback, [int]$Iteration, [string]$SessionId, [string]$WorkerModel, [string]$WorkerProvider, [string]$WorkerAgent, [string]$WorkGuidelines, [bool]$IsExisting = $false, [string]$Hints = '')
     $prompt = "You are the WORKER in a Ralph Loop iteration $Iteration.`n`nTask: $Task`n"
+    if ($Hints) { $prompt += "HINTS (from the monitor stage - follow them):`n$Hints`n`n" }
     if ($Feedback) { $prompt += "Previous feedback from reviewer: $Feedback`nPlease revise your work based on this feedback.`n" }
     $prompt += "Provide your complete work output and a brief summary.`nOutput format:`nWORK:`n[your complete work here]`n`nSUMMARY:`n[brief summary of what you did]`n"
 
@@ -754,8 +919,18 @@ function Call-WorkerLlm {
 }
 
 function Call-ReviewerLlm {
-    param([string]$Task, [string]$Work, [string]$Summary, [int]$Iteration, [string]$SessionId, [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent, [string]$ReviewGuidelines, [bool]$IsExisting = $false)
-    $prompt = "You are the REVIEWER in a Ralph Loop iteration $Iteration.`n`nOriginal Task: $Task`n`nWorker's Work:`n$Work`n`nWorker's Summary: $Summary`n`nReview this work thoroughly. Decide: SHIP (work is complete and correct) or REVISE (needs changes).`nIf REVISE, provide specific, actionable feedback for the worker.`n`nOutput format:`nDECISION: SHIP or REVISE`nFEEDBACK: [your feedback, or empty if SHIP]`n"
+    param([string]$Task, [string]$Work, [string]$Summary, [int]$Iteration, [string]$SessionId, [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent, [string]$ReviewGuidelines, [bool]$IsExisting = $false, [string]$Hints = '', [string]$ForcedDecision = '')
+    $prompt = "You are the REVIEWER in a Ralph Loop iteration $Iteration.`n`nOriginal Task: $Task`n`nWorker's Work:`n$Work`n`nWorker's Summary: $Summary`n`n"
+    if ($Hints) { $prompt += "HINTS (from the monitor stage - take them into account):`n$Hints`n`n" }
+    if ($ForcedDecision -eq 'REVISE') {
+        $prompt += "A typed decision provider determined that this work REQUIRES REVISION.`nYour job is to produce the actionable feedback the worker needs.`nYou MUST identify the concrete failed acceptance criteria and produce non-empty FEEDBACK.`n`nOutput format:`nDECISION: REVISE`nFEEDBACK: [specific, actionable feedback]`n"
+    }
+    elseif ($ForcedDecision -eq 'SHIP') {
+        $prompt += "A typed decision provider judged this work SHIP. Independently confirm that result.`nIf any requirement remains incomplete or incorrect, answer REVISE with specific, actionable feedback instead.`n`nOutput format:`nDECISION: SHIP or REVISE`nFEEDBACK: [your feedback, or empty if SHIP]`n"
+    }
+    else {
+        $prompt += "Review this work thoroughly. Decide: SHIP (work is complete and correct) or REVISE (needs changes).`nIf REVISE, provide specific, actionable feedback for the worker.`n`nOutput format:`nDECISION: SHIP or REVISE`nFEEDBACK: [your feedback, or empty if SHIP]`n"
+    }
 
     return Invoke-LlmWithRetry -RoleName 'REVIEWER' -SessionId $SessionId -ScriptBlock {
         switch ($ReviewerAgent) {
@@ -849,6 +1024,224 @@ function Call-MonitorLlm {
     }
 }
 
+
+# =============================================================================
+# DECISION MODEL (goal tree node evaluation)
+# =============================================================================
+
+function Call-DecisionModel {
+    param(
+        [string]$Task,
+        [string]$Work,
+        [string]$Summary,
+        [string]$Feedback,
+        [int]$Iteration,
+        [string]$SessionId,
+        [string]$DecisionModel,
+        [string]$DecisionProvider,
+        [string]$DecisionAgent,
+        [string]$DecisionStrategy,
+        [bool]$IsExisting = $false
+    )
+    if (-not $DecisionModel) {
+        $config = JsonToDict (Get-Config -SessionId $SessionId)
+        if ($config) { $DecisionModel = Coalesce $config['decisionModel'] '' }
+        if (-not $DecisionModel) { $DecisionModel = $script:WorkerModel }
+    }
+    if (-not $DecisionProvider) {
+        $config = JsonToDict (Get-Config -SessionId $SessionId)
+        if ($config) { $DecisionProvider = Coalesce $config['decisionProvider'] '' }
+        if (-not $DecisionProvider) { $DecisionProvider = $script:WorkerProvider }
+    }
+    if (-not $DecisionAgent) {
+        $config = JsonToDict (Get-Config -SessionId $SessionId)
+        if ($config) { $DecisionAgent = Coalesce $config['decisionAgent'] '' }
+        if (-not $DecisionAgent) { $DecisionAgent = $script:WorkerAgent }
+    }
+
+    $prompt = "You are the DECISION MODEL in a Ralph Loop iteration $Iteration.`n`nTask: $Task`n"
+    if ($Work) { $prompt += "Worker's Work:`n$Work`n`n" }
+    if ($Summary) { $prompt += "Worker's Summary: $Summary`n`n" }
+    if ($Feedback) { $prompt += "Previous Reviewer Feedback: $Feedback`n`n" }
+    $prompt += "Evaluate the current goal-tree node for this task and decide one of:`n"
+    $prompt += "  COMPLETE     - the task has completed; no further action needed`n"
+    $prompt += "  REVISIT      - update the task; continue running with information from session/history`n"
+    $prompt += "  INDETERMINATE - insufficient information to decide; add child nodes to gather more information`n"
+    $prompt += "`nStrategy: $DecisionStrategy`n"
+    $prompt += "`nOutput format:`nDECISION: COMPLETE or REVISIT or INDETERMINATE`nREASONING: [brief explanation]`nCHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]`n"
+
+    return Invoke-LlmWithRetry -RoleName 'DECISION' -SessionId $SessionId -ScriptBlock {
+        switch ($DecisionAgent) {
+            'anthropic' { return $prompt | claude --model $DecisionModel --print 2>$null }
+            'claude'    { return $prompt | claude --model $DecisionModel --print 2>$null }
+            'openai'      { return $prompt | codex exec --model $DecisionModel --no-stream 2>$null }
+            'codex'       { return $prompt | codex exec --model $DecisionModel --no-stream 2>$null }
+            'google'      { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
+            'gemini'      { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
+            'antigravity' { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
+            'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
+            'goose' {
+                $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")
+                if ($Work) { $gooseParams += "work=$Work" }
+                if ($Summary) { $gooseParams += "summary=$Summary" }
+                if ($Feedback) { $gooseParams += "feedback=$Feedback" }
+                $gooseArgs = @('run')
+                $gooseArgs += '--params', ($gooseParams -join ' ')
+                if ($SessionId) {
+                    if ($IsExisting) { $gooseArgs += '--resume' }
+                    $gooseArgs += '--name', $SessionId
+                }
+                else {
+                    $gooseArgs += '--no-session'
+                }
+                $gooseArgs += '--text', $prompt
+                $env:GOOSE_MODEL = $DecisionModel
+                $env:GOOSE_PROVIDER = $DecisionProvider
+                $stateDir = Get-StateDir -SessionId $SessionId
+                Ensure-StateDir -SessionId $SessionId
+                Push-Location $stateDir
+                try {
+                    goose $gooseArgs 1>decision.out 2>$null
+                    if (Test-Path decision.out) { return Get-Content decision.out -Raw }
+                    return $null
+                }
+                finally {
+                    Pop-Location
+                }
+            }
+            default { Write-Host "Error: Unknown agent $DecisionAgent" -ForegroundColor Red; return $null }
+        }
+    }
+}
+
+function Parse-DecisionOutput {
+    param([string]$Output, [string]$SessionId = '')
+    $decision = ''; $reasoning = ''; $childNodes = ''
+    $mDecision = [regex]::Match($Output, '(?i)DECISION:\s*(COMPLETE|REVISIT|INDETERMINATE)')
+    if ($mDecision.Success) { $decision = $mDecision.Groups[1].Value.ToUpper() }
+    $mReasoning = [regex]::Match($Output, '(?s)REASONING:\s*(.*?)(?:CHILD_NODES:|$)')
+    if ($mReasoning.Success) { $reasoning = $mReasoning.Groups[1].Value.Trim() }
+    $mChildNodes = [regex]::Match($Output, '(?s)CHILD_NODES:\s*(.*)')
+    if ($mChildNodes.Success) { $childNodes = $mChildNodes.Groups[1].Value.Trim() }
+
+    if ($decision -ne 'COMPLETE' -and $decision -ne 'REVISE' -and $decision -ne 'REVISIT' -and $decision -ne 'INDETERMINATE') {
+        Write-Host "  Regex parsing failed for decision output, consulting Monitor LLM..." -ForegroundColor Yellow
+        $monitorPrompt = "Extract the DECISION (COMPLETE, REVISIT, or INDETERMINATE), REASONING, and CHILD_NODES from the following raw agent output.`n`nOutput format:`nDECISION: COMPLETE or REVISIT or INDETERMINATE`nREASONING: [brief explanation]`nCHILD_NODES: [sub-tasks if INDETERMINATE, otherwise empty]`n`n---`n$Output"
+        $monitorResponse = Call-MonitorLlm -Prompt $monitorPrompt -SessionId $SessionId
+        if ($monitorResponse) {
+            $mDecision2 = [regex]::Match($monitorResponse, '(?i)DECISION:\s*(COMPLETE|REVISIT|INDETERMINATE)')
+            if ($mDecision2.Success) { $decision = $mDecision2.Groups[1].Value.ToUpper() }
+            $mReasoning2 = [regex]::Match($monitorResponse, '(?s)REASONING:\s*(.*?)(?:CHILD_NODES:|$)')
+            if ($mReasoning2.Success) { $reasoning = $mReasoning2.Groups[1].Value.Trim() }
+            $mChildNodes2 = [regex]::Match($monitorResponse, '(?s)CHILD_NODES:\s*(.*)')
+            if ($mChildNodes2.Success) { $childNodes = $mChildNodes2.Groups[1].Value.Trim() }
+        }
+    }
+
+    # Normalize REVISE to REVISIT (alias)
+    if ($decision -eq 'REVISE') { $decision = 'REVISIT' }
+
+    return @{ decision = $decision; reasoning = $reasoning; childNodes = $childNodes }
+}
+
+function Set-Decision {
+    param([string]$SessionId, [string]$Decision, [string]$Reasoning, [string]$ChildNodes, [int]$Iteration)
+    Ensure-StateDir -SessionId $SessionId
+    $decisionFile = Get-StateFile -SessionId $SessionId -FileName 'decision.json'
+    $decisionObj = [PSCustomObject]@{
+        decision   = [string]$Decision
+        reasoning  = [string]$Reasoning
+        childNodes = [string]$ChildNodes
+        decidedAt  = (Get-Date).ToString('o')
+        iteration  = $Iteration
+    }
+    $json = ConvertTo-Json -InputObject $decisionObj -Depth 10
+    $json | Set-Content -Path $decisionFile -Encoding UTF8
+
+    $resultFile = Get-StateFile -SessionId $SessionId -FileName 'decision-result.txt'
+    $resultObj = [PSCustomObject]@{ decision = [string]$Decision }
+    (ConvertTo-Json -InputObject $resultObj -Compress -Depth 10) | Set-Content -Path $resultFile -Encoding UTF8
+
+    $reasoningFile = Get-StateFile -SessionId $SessionId -FileName 'decision-reasoning.txt'
+    $reasoningObj = [PSCustomObject]@{ reasoning = [string]$Reasoning }
+    (ConvertTo-Json -InputObject $reasoningObj -Compress -Depth 10) | Set-Content -Path $reasoningFile -Encoding UTF8
+
+    $childNodesFile = Get-StateFile -SessionId $SessionId -FileName 'decision-child-nodes.txt'
+    $childNodesObj = [PSCustomObject]@{ childNodes = [string]$ChildNodes }
+    (ConvertTo-Json -InputObject $childNodesObj -Compress -Depth 10) | Set-Content -Path $childNodesFile -Encoding UTF8
+
+    $histDir = Join-Path (Join-Path (Get-StateDir -SessionId $SessionId) 'history') "iteration_$Iteration"
+    if (-not (Test-Path $histDir)) { New-Item -ItemType Directory -Path $histDir -Force | Out-Null }
+    Copy-Item -Path $decisionFile -Destination (Join-Path $histDir 'decision.json') -Force
+    $decisionOutFile = Get-StateFile -SessionId $SessionId -FileName 'decision.out'
+    if (Test-Path $decisionOutFile) { Copy-Item -Path $decisionOutFile -Destination (Join-Path $histDir 'decision.out') -Force }
+}
+
+function Get-Decision {
+    param([string]$SessionId = 'default')
+    $decisionFile = Get-StateFile -SessionId $SessionId -FileName 'decision.json'
+    if (Test-Path $decisionFile) { return Get-Content $decisionFile -Raw -Encoding UTF8 }
+    return ''
+}
+
+function Get-DecisionResult {
+    param([string]$SessionId = 'default')
+    $resultFile = Get-StateFile -SessionId $SessionId -FileName 'decision-result.txt'
+    if (Test-Path $resultFile) {
+        $content = Get-Content $resultFile -Raw -Encoding UTF8
+        return ($content | ConvertFrom-Json).decision
+    }
+    return ''
+}
+
+function Get-DecisionReasoning {
+    param([string]$SessionId = 'default')
+    $file = Get-StateFile -SessionId $SessionId -FileName 'decision-reasoning.txt'
+    if (Test-Path $file) {
+        $content = Get-Content $file -Raw -Encoding UTF8
+        return ($content | ConvertFrom-Json).reasoning
+    }
+    return ''
+}
+
+function Get-DecisionChildNodes {
+    param([string]$SessionId = 'default')
+    $file = Get-StateFile -SessionId $SessionId -FileName 'decision-child-nodes.txt'
+    if (Test-Path $file) {
+        $content = Get-Content $file -Raw -Encoding UTF8
+        return ($content | ConvertFrom-Json).childNodes
+    }
+    return ''
+}
+
+function Update-TaskForRevisit {
+    param([string]$SessionId, [string]$Task, [string]$Reasoning, [string]$ChildNodes, [int]$Iteration)
+    Ensure-StateDir -SessionId $SessionId
+    $taskFile = Get-StateFile -SessionId $SessionId -FileName 'task.json'
+    $existingTask = ''
+    if (Test-Path $taskFile) {
+        $existingTask = (Get-Content $taskFile -Raw -Encoding UTF8 | ConvertFrom-Json).task
+    }
+
+    $updatedTask = $Task
+    $updates = @()
+    if ($Reasoning) { $updates += "Reasoning: $Reasoning" }
+    if ($ChildNodes) { $updates += "Child Nodes (gather more info): $ChildNodes" }
+    if ($updates.Count -gt 0) {
+        $updatedTask = $Task + "`n`n--- Decision Model Updates (Iteration $Iteration) ---`n" + ($updates -join "`n")
+    }
+
+    $taskObj = [PSCustomObject]@{
+        task      = [string]$updatedTask
+        createdAt = (Get-Date).ToString('o')
+        updatedAt = (Get-Date).ToString('o')
+        originalTask = [string]$existingTask
+    }
+    $json = ConvertTo-Json -InputObject $taskObj -Depth 10
+    $json | Set-Content -Path $taskFile -Encoding UTF8
+    return $updatedTask
+}
+
 function Parse-WorkerOutput {
     param([string]$Output, [string]$MonitorModel = '', [string]$MonitorProvider = '', [string]$MonitorAgent = '', [string]$OutputFile = '', [string]$SessionId = '')
     $work = ''; $summary = ''
@@ -906,6 +1299,427 @@ function Parse-ReviewerOutput {
 }
 
 # =============================================================================
+# =============================================================================
+# DECISION PROVIDER LAYER (typed Decisions API around the generative reviewer)
+# =============================================================================
+# The Decisions APIs return typed judgments and probabilities, never the
+# actionable written feedback Ralph requires on REVISE. The generative reviewer
+# therefore remains responsible for feedback, confirmation and fallback.
+#
+# Modes:
+#   off    - default, exactly the current behaviour, no decision request
+#   shadow - call both, the existing reviewer decides, record agreement etc.
+#   hybrid - the typed judgment routes the review, conservatively
+
+function Get-SessionConfigDict {
+    param([string]$SessionId = 'default')
+    $config = Get-Config -SessionId $SessionId
+    if (-not $config) { return @{} }
+    return JsonToDict $config
+}
+
+function Get-RalphDecisionSettings {
+    param([string]$SessionId = 'default')
+    $cfg = Get-SessionConfigDict -SessionId $SessionId
+    if (-not $cfg -or $cfg.Count -eq 0) { $cfg = @{} }
+    return Get-DecisionProviderSettings -Config $cfg
+}
+
+# --- HINTS -------------------------------------------------------------------
+
+function Get-RalphHints {
+    param([string]$SessionId = 'default')
+    $file = Get-StateFile -SessionId $SessionId -FileName 'hints.json'
+    if (-not (Test-Path $file)) { return @() }
+    try {
+        $obj = JsonToDict (Get-Content $file -Raw)
+        $hints = $obj['hints']
+        if ($null -eq $hints) { return @() }
+        return @($hints)
+    } catch { return @() }
+}
+
+function Add-RalphHint {
+    param([string]$SessionId = 'default', [string]$Text = '', [string]$Type = 'guidance', [string]$Source = 'manual')
+    if (-not $Text) { return $null }
+    Ensure-StateDir -SessionId $SessionId
+    $hints = @(Get-RalphHints -SessionId $SessionId)
+    $hint = [ordered]@{
+        id        = ('hint-' + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
+        text      = $Text
+        type      = (Coalesce $Type 'guidance')
+        source    = (Coalesce $Source 'manual')
+        createdAt = (Get-Date).ToString('o')
+    }
+    $hints += [PSCustomObject]$hint
+    $payload = [ordered]@{ hints = @($hints) }
+    $file = Get-StateFile -SessionId $SessionId -FileName 'hints.json'
+    ($payload | ConvertTo-Json -Depth 10) | Set-Content -Path $file -Encoding UTF8
+    return [PSCustomObject]$hint
+}
+
+function Get-RalphHintText {
+    param([string]$SessionId = 'default')
+    $hints = @(Get-RalphHints -SessionId $SessionId)
+    if ($hints.Count -eq 0) { return '' }
+    $lines = @()
+    foreach ($hint in $hints) {
+        $text = ''
+        $type = 'guidance'
+        if ($hint -is [System.Collections.IDictionary]) {
+            $text = Coalesce $hint['text'] ''
+            $type = Coalesce $hint['type'] 'guidance'
+        }
+        else {
+            $text = Coalesce $hint.text ''
+            $type = Coalesce $hint.type 'guidance'
+        }
+        if ($text) { $lines += "- [$type] $text" }
+    }
+    if ($lines.Count -eq 0) { return '' }
+    return ($lines -join "`n")
+}
+
+# --- MONITOR CHECKPOINT ------------------------------------------------------
+
+function Save-MonitorCheckpoint {
+    param([string]$SessionId = 'default', [string]$Stage = 'work', [int]$Iteration = 1, [string]$Reason = '', [string]$Status = 'interrupted', [string]$HintText = '')
+    Ensure-StateDir -SessionId $SessionId
+    $obj = [ordered]@{
+        stage     = $Stage
+        iteration = $Iteration
+        reason    = $Reason
+        status    = $Status
+        hintText  = $HintText
+        createdAt = (Get-Date).ToString('o')
+    }
+    $file = Get-StateFile -SessionId $SessionId -FileName 'monitor-checkpoint.json'
+    ($obj | ConvertTo-Json -Depth 10) | Set-Content -Path $file -Encoding UTF8
+    return $obj
+}
+
+function Get-MonitorCheckpoint {
+    param([string]$SessionId = 'default')
+    $file = Get-StateFile -SessionId $SessionId -FileName 'monitor-checkpoint.json'
+    if (-not (Test-Path $file)) { return $null }
+    try { return JsonToDict (Get-Content $file -Raw) } catch { return $null }
+}
+
+function Clear-MonitorCheckpoint {
+    param([string]$SessionId = 'default')
+    $file = Get-StateFile -SessionId $SessionId -FileName 'monitor-checkpoint.json'
+    if (Test-Path $file) { Remove-Item $file -Force }
+}
+
+# --- DECISION SERVICE METADATA ----------------------------------------------
+
+function Save-DecisionServiceMetadata {
+    param([string]$SessionId = 'default', $ProviderResult = $null, [string]$Mode = 'off', [bool]$Agreement = $false, [string]$Outcome = '', [int]$LatencyMs = 0)
+    if ($null -eq $ProviderResult) { return }
+    Ensure-StateDir -SessionId $SessionId
+    $obj = [ordered]@{
+        schemaVersion = 1
+        mode          = $Mode
+        outcome       = $Outcome
+        agreement     = $Agreement
+        latencyMs     = $LatencyMs
+        result        = $ProviderResult
+        recordedAt    = (Get-Date).ToString('o')
+    }
+    $file = Get-StateFile -SessionId $SessionId -FileName 'decision-service.json'
+    ($obj | ConvertTo-Json -Depth 12) | Set-Content -Path $file -Encoding UTF8
+    $historyFile = Get-StateFile -SessionId $SessionId -FileName 'decision-service-history.jsonl'
+    Add-Content -Path $historyFile -Value ($obj | ConvertTo-Json -Depth 12 -Compress) -Encoding UTF8
+}
+
+function Get-DecisionServiceMetadata {
+    param([string]$SessionId = 'default')
+    $file = Get-StateFile -SessionId $SessionId -FileName 'decision-service.json'
+    if (-not (Test-Path $file)) { return $null }
+    try { return JsonToDict (Get-Content $file -Raw) } catch { return $null }
+}
+
+# --- MONITOR STAGE (wraps Work and Review; interrupt + hints) ----------------
+
+function Invoke-RalphMonitorStage {
+    param(
+        [string]$SessionId = 'default',
+        [string]$Stage = 'work',
+        [int]$Iteration = 1,
+        [string]$Task = '',
+        [string]$Work = '',
+        [string]$Summary = '',
+        [string]$Feedback = '',
+        [string]$Guidelines = '',
+        [string[]]$PendingHints = @()
+    )
+
+    $result = [ordered]@{
+        action      = 'continue'
+        interrupted = $false
+        reason      = ''
+        hints       = @($PendingHints)
+        hintText    = ''
+        decision    = $null
+    }
+
+    $settings = Get-RalphDecisionSettings -SessionId $SessionId
+
+    # Hints are always injected when present, regardless of the decision mode.
+    $sessionHintText = Get-RalphHintText -SessionId $SessionId
+    if ($sessionHintText) { $result.hintText = $sessionHintText }
+
+    # off / shadow: the monitor stage never changes loop behaviour.
+    if ($settings.mode -ne 'hybrid') { return $result }
+
+    if (-not $settings.supported -or -not $settings.provider -or -not $settings.model) {
+        $result.reason = 'decision provider not configured'
+        return $result
+    }
+
+    $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $Guidelines -Stage 'monitor' -Iteration $Iteration -Hints $PendingHints
+    $normalized = Invoke-RalphDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'ralph_monitor' -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
+    $result.decision = $normalized
+
+    $providerHints = @()
+    if ($normalized['hints']) { $providerHints = @($normalized['hints']) }
+    foreach ($hint in $providerHints) {
+        Add-RalphHint -SessionId $SessionId -Text $hint -Type 'guidance' -Source 'decision-provider' | Out-Null
+    }
+    if ($providerHints.Count -gt 0) { $result.hintText = Get-RalphHintText -SessionId $SessionId }
+
+    $verdict = Test-DecisionThresholds -Normalized $normalized -Settings $settings
+    if ($verdict.accepted -and $verdict.decision -eq 'INTERRUPT') {
+        $result.action = 'interrupt'
+        $result.interrupted = $true
+        if ($normalized['reason']) { $result.reason = $normalized['reason'] }
+        else { $result.reason = 'decision provider requested an interrupt' }
+        Save-MonitorCheckpoint -SessionId $SessionId -Stage $Stage -Iteration $Iteration -Reason $result.reason -Status 'interrupted' -HintText $result.hintText | Out-Null
+    }
+    else {
+        $result.reason = $verdict.reason
+        if ($result.hintText) {
+            Save-MonitorCheckpoint -SessionId $SessionId -Stage $Stage -Iteration $Iteration -Reason $result.reason -Status 'active' -HintText $result.hintText | Out-Null
+        }
+    }
+    return $result
+}
+
+# --- GENERATIVE REVIEW (unchanged reviewer behaviour, reused by all modes) ---
+
+function Invoke-GenerativeRalphReview {
+    param(
+        [string]$Task, [string]$Work, [string]$Summary, [int]$Iteration, [string]$SessionId,
+        [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent,
+        [string]$ReviewGuidelines, [string]$MonitorModel = '', [string]$MonitorProvider = '', [string]$MonitorAgent = '',
+        [bool]$IsExisting = $false, [string]$Hints = '', [string]$ForcedDecision = ''
+    )
+
+    $reviewerOutput = Call-ReviewerLlm -Task $Task -Work $Work -Summary $Summary -Iteration $Iteration -SessionId $SessionId -ReviewerModel $ReviewerModel -ReviewerProvider $ReviewerProvider -ReviewerAgent $ReviewerAgent -ReviewGuidelines $ReviewGuidelines -IsExisting $IsExisting -Hints $Hints -ForcedDecision $ForcedDecision
+
+    $failed = ($reviewerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $reviewerOutput))
+    $reviewOutFile = Get-StateFile -SessionId $SessionId -FileName 'review.out'
+    if (-not $failed) { $reviewerOutput | Out-File -FilePath $reviewOutFile -Encoding UTF8 }
+
+    $decision = ''
+    $feedback = ''
+    if (-not $failed) {
+        $parsed = Parse-ReviewerOutput -Output $reviewerOutput -OutputFile $reviewOutFile -MonitorModel $MonitorModel -MonitorProvider $MonitorProvider -MonitorAgent $MonitorAgent -SessionId $SessionId
+        $decision = $parsed.decision
+        $feedback = $parsed.feedback
+    }
+
+    return [ordered]@{
+        decision = $decision
+        feedback = $feedback
+        raw      = $reviewerOutput
+        failed   = $failed
+    }
+}
+
+# --- REVIEW ORCHESTRATION (decision provider AROUND the reviewer) ------------
+
+function Invoke-RalphReview {
+    param(
+        [string]$Task, [string]$Work, [string]$Summary, [string]$Feedback,
+        [int]$Iteration, [string]$SessionId,
+        [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent,
+        [string]$ReviewGuidelines, [string]$MonitorModel = '', [string]$MonitorProvider = '', [string]$MonitorAgent = '',
+        [bool]$IsExisting = $false, [string]$Hints = '', [string]$ReportedTests = ''
+    )
+
+    $settings = Get-RalphDecisionSettings -SessionId $SessionId
+    $reviewParams = @{
+        Task            = $Task
+        Work            = $Work
+        Summary         = $Summary
+        Iteration       = $Iteration
+        SessionId       = $SessionId
+        ReviewerModel   = $ReviewerModel
+        ReviewerProvider = $ReviewerProvider
+        ReviewerAgent   = $ReviewerAgent
+        ReviewGuidelines = $ReviewGuidelines
+        MonitorModel    = $MonitorModel
+        MonitorProvider = $MonitorProvider
+        MonitorAgent    = $MonitorAgent
+        IsExisting      = $IsExisting
+        Hints           = $Hints
+    }
+
+    # OFF: exactly the current behaviour, no decision service request.
+    if ($settings.mode -eq 'off') {
+        $gen = Invoke-GenerativeRalphReview @reviewParams
+        return [ordered]@{
+            decision       = $gen.decision
+            feedback       = $gen.feedback
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $null
+            agreement      = $null
+            blocked        = $false
+            fallbackReason = $null
+        }
+    }
+
+    if (-not $settings.supported -or -not $settings.provider -or -not $settings.model) {
+        $gen = Invoke-GenerativeRalphReview @reviewParams
+        return [ordered]@{
+            decision       = $gen.decision
+            feedback       = $gen.feedback
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $null
+            agreement      = $null
+            blocked        = $false
+            fallbackReason = 'decision provider not configured'
+        }
+    }
+
+    $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $ReviewGuidelines -Stage 'review' -Iteration $Iteration -ReportedTests $ReportedTests
+    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $normalized = Invoke-RalphDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'ralph_review' -Options @('ship', 'revise', 'insufficient_evidence') -Evidence $evidence -Settings $settings
+    $stopwatch.Stop()
+    $latency = [int]$stopwatch.ElapsedMilliseconds
+    $verdict = Test-DecisionThresholds -Normalized $normalized -Settings $settings
+
+    # SHADOW: the existing reviewer decides; record agreement and telemetry.
+    if ($settings.mode -eq 'shadow') {
+        $gen = Invoke-GenerativeRalphReview @reviewParams
+        $agreement = $null
+        if ($verdict.decision) { $agreement = ($gen.decision -eq $verdict.decision) }
+        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'shadow' -Agreement ([bool]$agreement) -Outcome 'shadow' -LatencyMs $latency
+        return [ordered]@{
+            decision       = $gen.decision
+            feedback       = $gen.feedback
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $normalized
+            agreement      = $agreement
+            blocked        = $false
+            fallbackReason = $normalized['fallbackReason']
+        }
+    }
+
+    # HYBRID: low confidence / insufficient evidence / refusal / error abstain
+    # and fall back to the full generative reviewer path.
+    if (-not $verdict.accepted) {
+        $gen = Invoke-GenerativeRalphReview @reviewParams
+        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'fallback' -LatencyMs $latency
+        return [ordered]@{
+            decision       = $gen.decision
+            feedback       = $gen.feedback
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $normalized
+            agreement      = $null
+            blocked        = $false
+            fallbackReason = $verdict.reason
+        }
+    }
+
+    if ($verdict.decision -eq 'REVISE') {
+        # Typed REVISE: the generative reviewer must produce actionable feedback.
+        $reviseParams = $reviewParams.Clone()
+        $reviseParams['ForcedDecision'] = 'REVISE'
+        $gen = Invoke-GenerativeRalphReview @reviseParams
+        if ($gen.decision -eq 'REVISE' -and $gen.feedback) {
+            Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $true -Outcome 'revise' -LatencyMs $latency
+            return [ordered]@{
+                decision       = 'REVISE'
+                feedback       = $gen.feedback
+                raw            = $gen.raw
+                failed         = $gen.failed
+                providerResult = $normalized
+                agreement      = $true
+                blocked        = $false
+                fallbackReason = $null
+            }
+        }
+        # Unresolvable disagreement or missing actionable feedback: block and
+        # escalate for manual review rather than inventing feedback.
+        $reason = 'decision provider requested REVISE but the generative reviewer did not produce actionable feedback'
+        if ($gen.decision -eq 'SHIP') {
+            $reason = 'unresolvable disagreement: decision provider requested REVISE but the generative reviewer returned SHIP'
+        }
+        Block-Iteration -SessionId $SessionId -Reason $reason
+        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'blocked' -LatencyMs $latency
+        return [ordered]@{
+            decision       = 'REVISE'
+            feedback       = $gen.feedback
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $normalized
+            agreement      = $false
+            blocked        = $true
+            fallbackReason = $reason
+        }
+    }
+
+    # Typed SHIP: initially require generative confirmation.
+    $shipParams = $reviewParams.Clone()
+    $shipParams['ForcedDecision'] = 'SHIP'
+    $gen = Invoke-GenerativeRalphReview @shipParams
+    if ($gen.decision -eq 'SHIP') {
+        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $true -Outcome 'ship' -LatencyMs $latency
+        return [ordered]@{
+            decision       = 'SHIP'
+            feedback       = ''
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $normalized
+            agreement      = $true
+            blocked        = $false
+            fallbackReason = $null
+        }
+    }
+    if ($gen.decision -eq 'REVISE' -and $gen.feedback) {
+        # Conservative downgrade.
+        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'downgraded' -LatencyMs $latency
+        return [ordered]@{
+            decision       = 'REVISE'
+            feedback       = $gen.feedback
+            raw            = $gen.raw
+            failed         = $gen.failed
+            providerResult = $normalized
+            agreement      = $false
+            blocked        = $false
+            fallbackReason = 'typed SHIP was not confirmed by the generative reviewer'
+        }
+    }
+
+    Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'fallback' -LatencyMs $latency
+    return [ordered]@{
+        decision       = $gen.decision
+        feedback       = $gen.feedback
+        raw            = $gen.raw
+        failed         = $gen.failed
+        providerResult = $normalized
+        agreement      = $false
+        blocked        = $false
+        fallbackReason = 'generative reviewer did not confirm the typed SHIP decision'
+    }
+}
+
 # ADAPTIVE PROFILE SWITCHING
 # =============================================================================
 # Adaptive switching now operates on the dynamic harness catalog.
@@ -1091,6 +1905,12 @@ function Run-Cli {
         Write-Host "  --monitor-model MODEL        Monitor model (default: `$env:RALPH_MONITOR_MODEL)"
         Write-Host "  --monitor-provider PROVIDER  Monitor provider (default: `$env:RALPH_MONITOR_PROVIDER)"
         Write-Host "  --monitor-agent AGENT        Monitor agent (default: `$env:RALPH_MONITOR_AGENT)"
+        Write-Host "  --decision-mode MODE         Decision provider layer: off, shadow or hybrid (default: `$env:RALPH_DECISION_MODE)"
+        Write-Host "  --decision-provider NAME     Decision provider: openai, azure-openai, gemini or microsoft-foundry"
+        Write-Host "  --decision-model MODEL       Decision model or deployment name"
+        Write-Host "  --decision-ship-min-probability N     SHIP probability threshold (default: 0.95)"
+        Write-Host "  --decision-revise-min-probability N   REVISE probability threshold (default: 0.80)"
+        Write-Host "  --decision-timeout SECONDS   Decision provider timeout (default: 30)"
         Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:RALPH_MAX_ITERATIONS)"
         Write-Host "  --work-guidelines FILE       Work guidelines/recipe file"
         Write-Host "  --review-guidelines FILE     Review guidelines/recipe file"
@@ -1117,6 +1937,12 @@ function Run-Cli {
     $monitorModel = $script:MonitorModel
     $monitorProvider = $script:MonitorProvider
     $monitorAgent = $script:MonitorAgent
+    $decisionMode = $script:DecisionServiceMode
+    $decisionServiceProvider = $script:DecisionServiceProvider
+    $decisionServiceModel = $script:DecisionServiceModel
+    $decisionShipMinProbability = $script:DecisionShipMinProbability
+    $decisionReviseMinProbability = $script:DecisionReviseMinProbability
+    $decisionTimeoutSeconds = $script:DecisionTimeoutSeconds
     $maxRetries = $script:MaxRetries
     $initialBackoff = $script:InitialBackoff
     $throttleDelay = $script:ThrottleDelay
@@ -1137,6 +1963,12 @@ function Run-Cli {
             '--reviewer-model'    { $reviewerModel = $cliArgs[$i+1]; $i++ }
             '--reviewer-provider' { $reviewerProvider = $cliArgs[$i+1]; $i++ }
             '--reviewer-agent'    { $reviewerAgent = $cliArgs[$i+1]; $cliAgentSet = $true; $i++ }
+            '--decision-mode'     { $decisionMode = $cliArgs[$i+1]; $i++ }
+            '--decision-provider' { $decisionServiceProvider = $cliArgs[$i+1]; $i++ }
+            '--decision-model'    { $decisionServiceModel = $cliArgs[$i+1]; $i++ }
+            '--decision-ship-min-probability' { $decisionShipMinProbability = $cliArgs[$i+1]; $i++ }
+            '--decision-revise-min-probability' { $decisionReviseMinProbability = $cliArgs[$i+1]; $i++ }
+            '--decision-timeout'  { $decisionTimeoutSeconds = $cliArgs[$i+1]; $i++ }
             '--max-iterations'    { $maxIterations = [int]$cliArgs[$i+1]; $cliMaxIterationsSet = $true; $i++ }
             '--work-guidelines'   { $workGuidelines = $cliArgs[$i+1]; $i++ }
             '--review-guidelines' { $reviewGuidelines = $cliArgs[$i+1]; $i++ }
@@ -1299,7 +2131,7 @@ function Run-Cli {
     Write-Host ""
 
     Set-Task -SessionId $sessionId -Task $task
-    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $true -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries
+    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $true -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionMode $decisionMode -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
 
     $feedback = ''
     $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
@@ -1313,7 +2145,18 @@ function Run-Cli {
         Write-Host ">> WORK PHASE"
         Write-Host "Worker: $workerModel ($workerProvider) via $workerAgent"
 
-        $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $iteration -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
+        # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
+        $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
+        if ($monitorWork.interrupted) {
+            Write-Host ""
+            Write-Host ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." -ForegroundColor Yellow
+            Write-Host "Reason: $($monitorWork.reason)"
+            if ($monitorWork.hintText) { Write-Host "Hints:"; Write-Host $monitorWork.hintText }
+            Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
+            exit 2
+        }
+
+        $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $iteration -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorWork.hintText
 
         if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
             if ($enableAdaptive) {
@@ -1350,9 +2193,20 @@ function Run-Cli {
         Write-Host ">> REVIEW PHASE"
         Write-Host "Reviewer: $reviewerModel ($reviewerProvider) via $reviewerAgent"
 
-        $reviewerOutput = Call-ReviewerLlm -Task $task -Work $work -Summary $summary -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
+        # --- MONITOR STAGE (wraps the Review stage) ---
+        $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+        if ($monitorReview.interrupted) {
+            Write-Host ""
+            Write-Host ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." -ForegroundColor Yellow
+            Write-Host "Reason: $($monitorReview.reason)"
+            if ($monitorReview.hintText) { Write-Host "Hints:"; Write-Host $monitorReview.hintText }
+            Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
+            exit 2
+        }
 
-        if ($reviewerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $reviewerOutput)) {
+        $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
+
+        if ($reviewResult.failed) {
             if ($enableAdaptive) {
                 $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
                 if ($newProfile -and $newProfile -ne $currentProfile) {
@@ -1363,38 +2217,55 @@ function Run-Cli {
                     $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
                     $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
                     $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
-                    $reviewerOutput = Call-ReviewerLlm -Task $task -Work $work -Summary $summary -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
+                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
                 }
             }
-            if ($reviewerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $reviewerOutput)) {
+            if ($reviewResult.failed) {
                 Write-Host "[ERROR] REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer" -ForegroundColor Red
                 Block-Iteration -SessionId $sessionId -Reason 'REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM'
                 exit 1
             }
         }
 
-        $reviewOutFile = Get-StateFile -SessionId $sessionId -FileName 'review.out'
-        $reviewerOutput | Out-File -FilePath $reviewOutFile -Encoding UTF8
-
-        $parsed = Parse-ReviewerOutput -Output $reviewerOutput -OutputFile $reviewOutFile -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -SessionId $sessionId
-        $decision = $parsed.decision; $feedback = $parsed.feedback
+        $reviewerOutput = $reviewResult.raw
+        $decision = $reviewResult.decision; $feedback = $reviewResult.feedback
         if ($decision -ne 'SHIP' -and $decision -ne 'REVISE') { Write-Host "[ERROR] REVIEW PHASE FAILED - Invalid decision: $decision" -ForegroundColor Red; exit 1 }
+        if ($reviewResult.blocked) {
+            Write-Host "[ERROR] REVIEW PHASE FAILED - $decision" -ForegroundColor Red
+            Write-Host "Reason: $($reviewResult.fallbackReason)" -ForegroundColor Red
+            exit 1
+        }
 
         Set-Review -SessionId $sessionId -Decision $decision -Feedback $feedback -Iteration $iteration
 
-        if ($decision -eq 'SHIP') {
+        # --- Decision Model Phase (goal tree node evaluation) ---
+        $decisionParsed = Call-DecisionModel -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
+        $decisionModelResult = $decisionParsed.decision
+        $decisionReasoning = $decisionParsed.reasoning
+        $decisionChildNodes = $decisionParsed.childNodes
+        Set-Decision -SessionId $sessionId -Decision $decisionModelResult -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $iteration
+        Write-Host "Decision Model: $decisionModelResult" -ForegroundColor Cyan
+        if ($decisionReasoning) { Write-Host "Reasoning: $decisionReasoning" }
+        if ($decisionChildNodes) { Write-Host "Child Nodes: $decisionChildNodes" }
+
+        if ($decisionModelResult -eq 'COMPLETE') {
             Write-Host ""
             Write-Host "======================================================================"
-            Write-Host "  ** SHIPPED after $iteration iteration(s)" -ForegroundColor Green
+            Write-Host "  ** COMPLETE after $iteration iteration(s)" -ForegroundColor Green
             Write-Host "======================================================================"
             Write-Host "Session: $sessionId"
             Write-Host "Complete: $(Get-Date)"
             exit 0
         }
-        else {
+        elseif ($decisionModelResult -eq 'REVISIT') {
+            # Update task with decision info, continue running
+            $updatedTask = Update-TaskForRevisit -SessionId $sessionId -Task $task -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $iteration
+            $task = $updatedTask
+            Set-Task -SessionId $sessionId -Task $task
+            $feedback = $decisionReasoning
             Write-Host ""
-            Write-Host ">> REVISE - Feedback for next iteration:" -ForegroundColor Yellow
-            Write-Host $feedback
+            Write-Host ">> REVISIT - Task updated. Continue running task updated with information from session/history." -ForegroundColor Yellow
+            if ($decisionReasoning) { Write-Host $decisionReasoning }
             Write-Host ""
 
             if ($enableAdaptive) {
@@ -1413,6 +2284,34 @@ function Run-Cli {
                 }
             }
         }
+        elseif ($decisionModelResult -eq 'INDETERMINATE') {
+            # Insufficient information - add child nodes to gather more information
+            $updatedTask = Update-TaskForRevisit -SessionId $sessionId -Task $task -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $iteration
+            $task = $updatedTask
+            Set-Task -SessionId $sessionId -Task $task
+            $feedback = $decisionReasoning
+            Write-Host ""
+            Write-Host ">> INDETERMINATE - Insufficient information to decide. Child nodes added to gather more information." -ForegroundColor Yellow
+            if ($decisionChildNodes) { Write-Host $decisionChildNodes }
+            Write-Host ""
+
+            if ($enableAdaptive) {
+                $trigger = ''
+                if (Test-QualityTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'quality' }
+                elseif (Test-ResourceTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'resource' }
+                $newProfile = if ($trigger) { Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger $trigger -CurrentProfile $currentProfile } else { $null }
+                if ($newProfile -and $newProfile -ne $currentProfile) {
+                    $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                    $currentProfile = $newProfile
+                    $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                    $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                    $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                    $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                    $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
+                }
+            }
+        }
+
     }
 
     Write-Host "[ERROR] Max iterations ($maxIterations) reached" -ForegroundColor Red
@@ -1440,6 +2339,17 @@ function Handle-Initialize {
     $monitorModel = Coalesce (Coalesce $paramsObj['monitorModel'] $paramsObj['monitor_model']) $script:MonitorModel
     $monitorProvider = Coalesce (Coalesce $paramsObj['monitorProvider'] $paramsObj['monitor_provider']) $script:MonitorProvider
     $monitorAgent = Coalesce (Coalesce $paramsObj['monitorAgent'] $paramsObj['monitor_agent']) $script:MonitorAgent
+    $decisionModel = Coalesce (Coalesce $paramsObj['decisionModel'] $paramsObj['decision_model']) $script:DecisionModel
+    $decisionProvider = Coalesce (Coalesce $paramsObj['decisionProvider'] $paramsObj['decision_provider']) $script:DecisionProvider
+    $decisionAgent = Coalesce (Coalesce $paramsObj['decisionAgent'] $paramsObj['decision_agent']) $script:DecisionAgent
+    $decisionStrategy = Coalesce (Coalesce $paramsObj['decisionStrategy'] $paramsObj['decision_strategy']) $script:DecisionStrategy
+    $decisionMode = Coalesce (Coalesce $paramsObj['decisionMode'] $paramsObj['decision_mode']) $script:DecisionServiceMode
+    $decisionServiceProvider = Coalesce (Coalesce $paramsObj['decisionServiceProvider'] (Coalesce $paramsObj['decisionApiProvider'] $paramsObj['decision_api_provider'])) $script:DecisionServiceProvider
+    $decisionServiceModel = Coalesce (Coalesce $paramsObj['decisionServiceModel'] (Coalesce $paramsObj['decisionApiModel'] $paramsObj['decision_api_model'])) $script:DecisionServiceModel
+    $decisionShipMinProbability = Coalesce (Coalesce $paramsObj['decisionShipMinProbability'] $paramsObj['decision_ship_min_probability']) $script:DecisionShipMinProbability
+    $decisionReviseMinProbability = Coalesce (Coalesce $paramsObj['decisionReviseMinProbability'] $paramsObj['decision_revise_min_probability']) $script:DecisionReviseMinProbability
+    $decisionTimeoutSeconds = Coalesce (Coalesce $paramsObj['decisionTimeoutSeconds'] $paramsObj['decision_timeout_seconds']) $script:DecisionTimeoutSeconds
+
     $crossModelRaw = Coalesce $paramsObj['crossModelReviewEnforced'] $paramsObj['cross_model_review_enforced']
     $crossModelEnforced = if ($null -ne $crossModelRaw -and $crossModelRaw -ne '') { [bool]$crossModelRaw } else { $true }
     $workGuidelines = Coalesce (Coalesce $paramsObj['workGuidelines'] $paramsObj['work_guidelines']) ''
@@ -1450,7 +2360,7 @@ function Handle-Initialize {
     }
 
     Set-Task -SessionId $sessionId -Task $task
-    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries
+    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -DecisionMode $decisionMode -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
     $validation = JsonToDict (Test-CrossModel -SessionId $sessionId)
     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
     $result = [ordered]@{
@@ -1576,6 +2486,45 @@ function Handle-GetFeedback {
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
 
+
+function Handle-Decide {
+    param($Id, $Params)
+    $paramsObj = JsonToDict $Params
+    $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) 'default'
+    $task = Coalesce $paramsObj['task'] ''
+    $work = Coalesce $paramsObj['work'] ''
+    $summary = Coalesce $paramsObj['summary'] ''
+    $feedback = Coalesce $paramsObj['feedback'] ''
+    $iteration = $paramsObj['iteration']
+    if (-not $iteration) {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'iteration is required')
+    }
+
+    # Read config for decision model settings
+    $config = JsonToDict (Get-Config -SessionId $sessionId)
+    $decisionModel = if ($config -and $config['decisionModel']) { $config['decisionModel'] } else { $script:DecisionModel }
+    $decisionProvider = if ($config -and $config['decisionProvider']) { $config['decisionProvider'] } else { $script:DecisionProvider }
+    $decisionAgent = if ($config -and $config['decisionAgent']) { $config['decisionAgent'] } else { $script:DecisionAgent }
+    $decisionStrategy = if ($config -and $config['decisionStrategy']) { $config['decisionStrategy'] } else { $script:DecisionStrategy }
+
+    $decisionParsed = Call-DecisionModel -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration ([int]$iteration) -SessionId $sessionId -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -IsExisting $true
+    $decisionResult = $decisionParsed.decision
+    $decisionReasoning = $decisionParsed.reasoning
+    $decisionChildNodes = $decisionParsed.childNodes
+    Set-Decision -SessionId $sessionId -Decision $decisionResult -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration ([int]$iteration)
+
+    $status = Get-Status -SessionId $sessionId
+    $result = [ordered]@{
+        success      = $true
+        decision     = $decisionResult
+        reasoning    = $decisionReasoning
+        childNodes   = $decisionChildNodes
+        iteration    = [int]$iteration
+        status       = $status
+    }
+    return json-response -Id $Id -Result ([PSCustomObject]$result)
+}
+
 function Handle-GetStatus {
     param($Id, $Params)
     $paramsObj = JsonToDict $Params
@@ -1589,6 +2538,27 @@ function Handle-GetStatus {
     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
     $result = [ordered]@{ success = $true }
     foreach ($k in $status.Keys) { $result[$k] = $status[$k] }
+    return json-response -Id $Id -Result ([PSCustomObject]$result)
+}
+
+function Handle-AddHint {
+    param($Id, $Params)
+    $paramsObj = JsonToDict $Params
+    $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) 'default'
+    $text = Coalesce (Coalesce $paramsObj['text'] $paramsObj['hint']) ''
+    $type = Coalesce (Coalesce $paramsObj['type'] $paramsObj['hintType']) 'guidance'
+    $source = Coalesce (Coalesce $paramsObj['source'] $paramsObj['hintSource']) 'manual'
+    if (-not $text) {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'text is required')
+    }
+    $hint = Add-RalphHint -SessionId $sessionId -Text $text -Type $type -Source $source
+    $status = Get-Status -SessionId $sessionId
+    $result = [ordered]@{
+        success    = $true
+        message    = 'Hint added. It will be injected into the next Work and Review stages.'
+        hint       = $hint
+        pendingHints = @($status['pendingHints'])
+    }
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
 
@@ -1615,6 +2585,16 @@ function Handle-GetConfig {
             monitorModel             = Coalesce $configObj['monitorModel'] ''
             monitorProvider          = Coalesce $configObj['monitorProvider'] ''
             monitorAgent             = Coalesce $configObj['monitorAgent'] ''
+            decisionModel            = Coalesce $configObj['decisionModel'] ''
+            decisionProvider         = Coalesce $configObj['decisionProvider'] ''
+            decisionAgent            = Coalesce $configObj['decisionAgent'] ''
+            decisionStrategy         = Coalesce $configObj['decisionStrategy'] ''
+            decisionMode             = Coalesce $configObj['decisionMode'] ''
+            decisionServiceProvider  = Coalesce $configObj['decisionServiceProvider'] ''
+            decisionServiceModel     = Coalesce $configObj['decisionServiceModel'] ''
+            decisionShipMinProbability = Coalesce $configObj['decisionShipMinProbability'] ''
+            decisionReviseMinProbability = Coalesce $configObj['decisionReviseMinProbability'] ''
+            decisionTimeoutSeconds   = Coalesce $configObj['decisionTimeoutSeconds'] ''
             maxIterations            = [int](Coalesce $configObj['maxIterations'] 10)
             crossModelReviewEnforced = $enforced
             workGuidelines           = Coalesce $configObj['workGuidelines'] ''
@@ -1681,6 +2661,17 @@ function Handle-Run {
     $monitorModel = Coalesce (Coalesce $paramsObj['monitorModel'] $paramsObj['monitor_model']) $script:MonitorModel
     $monitorProvider = Coalesce (Coalesce $paramsObj['monitorProvider'] $paramsObj['monitor_provider']) $script:MonitorProvider
     $monitorAgent = Coalesce (Coalesce $paramsObj['monitorAgent'] $paramsObj['monitor_agent']) $script:MonitorAgent
+    $decisionModel = Coalesce (Coalesce $paramsObj['decisionModel'] $paramsObj['decision_model']) $script:DecisionModel
+    $decisionProvider = Coalesce (Coalesce $paramsObj['decisionProvider'] $paramsObj['decision_provider']) $script:DecisionProvider
+    $decisionAgent = Coalesce (Coalesce $paramsObj['decisionAgent'] $paramsObj['decision_agent']) $script:DecisionAgent
+    $decisionStrategy = Coalesce (Coalesce $paramsObj['decisionStrategy'] $paramsObj['decision_strategy']) $script:DecisionStrategy
+    $decisionMode = Coalesce (Coalesce $paramsObj['decisionMode'] $paramsObj['decision_mode']) $script:DecisionServiceMode
+    $decisionServiceProvider = Coalesce (Coalesce $paramsObj['decisionServiceProvider'] (Coalesce $paramsObj['decisionApiProvider'] $paramsObj['decision_api_provider'])) $script:DecisionServiceProvider
+    $decisionServiceModel = Coalesce (Coalesce $paramsObj['decisionServiceModel'] (Coalesce $paramsObj['decisionApiModel'] $paramsObj['decision_api_model'])) $script:DecisionServiceModel
+    $decisionShipMinProbability = Coalesce (Coalesce $paramsObj['decisionShipMinProbability'] $paramsObj['decision_ship_min_probability']) $script:DecisionShipMinProbability
+    $decisionReviseMinProbability = Coalesce (Coalesce $paramsObj['decisionReviseMinProbability'] $paramsObj['decision_revise_min_probability']) $script:DecisionReviseMinProbability
+    $decisionTimeoutSeconds = Coalesce (Coalesce $paramsObj['decisionTimeoutSeconds'] $paramsObj['decision_timeout_seconds']) $script:DecisionTimeoutSeconds
+
     $adaptiveRaw = Coalesce $paramsObj['enableAdaptive'] $paramsObj['enable_adaptive']
     $enableAdaptive = if ($null -ne $adaptiveRaw -and $adaptiveRaw -ne '') { [bool]$adaptiveRaw } else { $false }
     $adaptiveStrategy = Coalesce (Coalesce $paramsObj['adaptiveStrategy'] $paramsObj['adaptive_strategy']) 'balanced'
@@ -1692,7 +2683,7 @@ function Handle-Run {
     }
 
     Set-Task -SessionId $sessionId -Task $task
-    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries
+    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -DecisionMode $decisionMode -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
 
     if ($enableAdaptive) {
         if (-not $script:AdaptiveOrders.ContainsKey($adaptiveStrategy)) {
@@ -1707,7 +2698,24 @@ function Handle-Run {
     $feedback = ''
 
     for ($i = 1; $i -le $maxIterations; $i++) {
-        $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $i -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting ($i -gt 1)
+        # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
+        $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
+        if ($monitorWork.interrupted) {
+            $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+            $result = [ordered]@{
+                success    = $false
+                interrupted = $true
+                message    = "INTERRUPTED at the WORK stage: $($monitorWork.reason)"
+                stage      = 'work'
+                reason     = $monitorWork.reason
+                hints      = $monitorWork.hintText
+                status     = $status
+                iterations = $i
+            }
+            return json-response -Id $Id -Result ([PSCustomObject]$result)
+        }
+
+        $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $i -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting ($i -gt 1) -Hints $monitorWork.hintText
 
         if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
             if ($enableAdaptive) {
@@ -1739,9 +2747,26 @@ function Handle-Run {
 
         Set-Work -SessionId $sessionId -Work $work -Summary $summary -Iteration $i
 
-        $reviewerOutput = Call-ReviewerLlm -Task $task -Work $work -Summary $summary -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -IsExisting ($i -gt 1)
+        # --- MONITOR STAGE (wraps the Review stage) ---
+        $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+        if ($monitorReview.interrupted) {
+            $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+            $result = [ordered]@{
+                success    = $false
+                interrupted = $true
+                message    = "INTERRUPTED at the REVIEW stage: $($monitorReview.reason)"
+                stage      = 'review'
+                reason     = $monitorReview.reason
+                hints      = $monitorReview.hintText
+                status     = $status
+                iterations = $i
+            }
+            return json-response -Id $Id -Result ([PSCustomObject]$result)
+        }
 
-        if ($reviewerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $reviewerOutput)) {
+        $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
+
+        if ($reviewResult.failed) {
             if ($enableAdaptive) {
                 $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
                 if ($newProfile -and $newProfile -ne $currentProfile) {
@@ -1751,52 +2776,89 @@ function Handle-Run {
                     $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
                     $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
                     $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
-                    $reviewerOutput = Call-ReviewerLlm -Task $task -Work $work -Summary $summary -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -IsExisting ($i -gt 1)
+                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
                 }
             }
-            if ($reviewerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $reviewerOutput)) {
+            if ($reviewResult.failed) {
                 Block-Iteration -SessionId $sessionId -Reason 'REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM'
                 return json-response -Id $Id -Error (mcp-error -Code -32603 -Message 'REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer')
             }
         }
 
-        $reviewOutFile = Get-StateFile -SessionId $sessionId -FileName 'review.out'
-        $reviewerOutput | Out-File -FilePath $reviewOutFile -Encoding UTF8
-
-        $parsed = Parse-ReviewerOutput -Output $reviewerOutput -OutputFile $reviewOutFile -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -SessionId $sessionId
-        $decision = $parsed.decision; $feedback = $parsed.feedback
+        $reviewerOutput = $reviewResult.raw
+        $decision = $reviewResult.decision; $feedback = $reviewResult.feedback
         if ($decision -ne 'SHIP' -and $decision -ne 'REVISE') {
             return json-response -Id $Id -Error (mcp-error -Code -32603 -Message ('REVIEW PHASE FAILED - Invalid decision: ' + $decision))
+        }
+        if ($reviewResult.blocked) {
+            return json-response -Id $Id -Error (mcp-error -Code -32603 -Message ('REVIEW PHASE FAILED - ' + $reviewResult.fallbackReason))
         }
 
         Set-Review -SessionId $sessionId -Decision $decision -Feedback $feedback -Iteration $i
 
-        if ($decision -eq 'SHIP') {
+        # --- Decision Model Phase (goal tree node evaluation) ---
+        $decisionParsed = Call-DecisionModel -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -IsExisting $true
+        $decisionModelResult = $decisionParsed.decision
+        $decisionReasoning = $decisionParsed.reasoning
+        $decisionChildNodes = $decisionParsed.childNodes
+        Set-Decision -SessionId $sessionId -Decision $decisionModelResult -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
+
+        if ($decisionModelResult -eq 'COMPLETE') {
             $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
             $result = [ordered]@{
                 success    = $true
-                message    = "SHIPPED after $i iteration(s)"
+                message    = "COMPLETE after $i iteration(s)"
                 status     = $status
-                shipped    = $true
+                completed  = $true
                 iterations = $i
             }
             return json-response -Id $Id -Result ([PSCustomObject]$result)
         }
+        elseif ($decisionModelResult -eq 'REVISIT') {
+            # Update task with decision info, continue
+            $updatedTask = Update-TaskForRevisit -SessionId $sessionId -Task $task -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
+            $task = $updatedTask
+            Set-Task -SessionId $sessionId -Task $task
+            $feedback = $decisionReasoning
 
-        if ($enableAdaptive) {
-            $trigger = ''
-            if (Test-QualityTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'quality' }
-            elseif (Test-ResourceTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'resource' }
-            $newProfile = if ($trigger) { Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger $trigger -CurrentProfile $currentProfile } else { $null }
-            if ($newProfile -and $newProfile -ne $currentProfile) {
-                $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
-                $currentProfile = $newProfile
-                $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
-                $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
-                $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
-                $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+            if ($enableAdaptive) {
+                $trigger = ''
+                if (Test-QualityTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'quality' }
+                elseif (Test-ResourceTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'resource' }
+                $newProfile = if ($trigger) { Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger $trigger -CurrentProfile $currentProfile } else { $null }
+                if ($newProfile -and $newProfile -ne $currentProfile) {
+                    $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                    $currentProfile = $newProfile
+                    $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                    $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                    $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                    $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                }
             }
         }
+        elseif ($decisionModelResult -eq 'INDETERMINATE') {
+            # Insufficient information - add child nodes to gather more information
+            $updatedTask = Update-TaskForRevisit -SessionId $sessionId -Task $task -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
+            $task = $updatedTask
+            Set-Task -SessionId $sessionId -Task $task
+            $feedback = $decisionReasoning
+
+            if ($enableAdaptive) {
+                $trigger = ''
+                if (Test-QualityTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'quality' }
+                elseif (Test-ResourceTrigger -WorkerOutput $workerOutput -ReviewerOutput $reviewerOutput -Feedback $feedback) { $trigger = 'resource' }
+                $newProfile = if ($trigger) { Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger $trigger -CurrentProfile $currentProfile } else { $null }
+                if ($newProfile -and $newProfile -ne $currentProfile) {
+                    $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                    $currentProfile = $newProfile
+                    $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                    $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                    $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                    $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                }
+            }
+        }
+
     }
 
     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
@@ -1895,6 +2957,37 @@ function global:Handle-ListTools {
                 }
             }
         },
+        @{
+            name        = 'ralph_loop_decide'
+            description = 'Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    sessionId = @{ type = 'string'; description = "Session ID (default: 'default')" }
+                    task      = @{ type = 'string'; description = 'Current task description (goal-tree node)' }
+                    work      = @{ type = 'string'; description = "Worker's submitted work (optional)" }
+                    summary   = @{ type = 'string'; description = 'Worker''s summary (optional)' }
+                    feedback  = @{ type = 'string'; description = 'Reviewer feedback (optional)' }
+                    iteration = @{ type = 'integer'; description = 'Current iteration number' }
+                }
+                required   = @('iteration')
+            }
+        },
+        @{
+            name        = 'ralph_loop_add_hint'
+            description = 'Add a hint to the session. Hints are injected into the next Work and Review stages (agentic workflows with interrupts and hints)'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    sessionId = @{ type = 'string'; description = "Session ID (default: 'default')" }
+                    text      = @{ type = 'string'; description = 'The hint text to inject as contextual guidance' }
+                    type      = @{ type = 'string'; enum = @('constraint', 'preference', 'guidance'); description = 'Hint kind (default: guidance)' }
+                    source    = @{ type = 'string'; description = "Where the hint came from (default: 'manual')" }
+                }
+                required   = @('text')
+            }
+        },
+
         @{
             name        = 'ralph_loop_get_status'
             description = 'Get current session status, phase, iteration, and configuration'
@@ -2032,6 +3125,9 @@ function Invoke-RalphToolDispatch {
         '^ral(ph|f)_loop_get_work$'      { return Handle-GetWork      -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_submit_review$' { return Handle-SubmitReview -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_get_feedback$'  { return Handle-GetFeedback  -Id $Id -Params $ToolArgs }
+        '^ral(ph|f)_loop_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
+        '^ral(ph|f)_loop_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
+
         '^ral(ph|f)_loop_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_reset$'         { return Handle-Reset        -Id $Id -Params $ToolArgs }

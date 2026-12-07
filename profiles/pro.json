@@ -13,5 +13,11 @@
     "monitorProvider":  "nvidia",
     "workerModel":  "z-ai/glm-5.3-flash",
     "workerAgent":  "goose",
-    "reviewerProvider":  "nvidia"
+    "reviewerProvider":  "nvidia",
+    "decisionMode":  "off",
+    "decisionServiceProvider":  "",
+    "decisionServiceModel":  "",
+    "decisionShipMinProbability":  "0.95",
+    "decisionReviseMinProbability":  "0.80",
+    "decisionTimeoutSeconds":  "30"
 }

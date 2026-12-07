@@ -1,0 +1,19 @@
+{
+  "model": "gemini-decision-1",
+  "answers": {
+    "ralph_monitor": {
+      "type": "choice",
+      "selected": "interrupt",
+      "probability": 0.93,
+      "confidence": 0.9,
+      "probabilities": {
+        "proceed": 0.04,
+        "interrupt": 0.93
+      },
+      "reason": "the worker is editing files outside the task scope"
+    }
+  },
+  "hints": [
+    "Only modify files listed in the acceptance criteria."
+  ]
+}

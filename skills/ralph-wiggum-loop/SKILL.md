@@ -257,6 +257,21 @@ To manually verify a running `streamable-http` server:
 2. **Backpressure via Tests & Cross-Model Review:** Automated tests, linters, and cross-model reviewer checks act as strict guardrails.
 3. **Verifiable Completion Signal:** The loop terminates early only when the Reviewer submits `SHIP` (`ralph_loop_submit_review`) or the in-session agent outputs `<promise>DONE</promise>` after verifying all acceptance criteria.
 
+4. **Decision Model (goal-tree node evaluation):** After each review phase, an optional Decision Model evaluates
+   the current goal-tree node and returns one of three decisions:
+   - `COMPLETE` - the task has completed; the loop terminates successfully.
+   - `REVISIT` - update the task; continue running the task updated with information from session/history.
+   - `INDETERMINATE` - insufficient information to decide; child nodes are added to gather more information.
+
+   Configure via environment variables: `RALPH_GOAL_DECISION_MODEL`, `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`,
+   `RALPH_GOAL_DECISION_STRATEGY` (the original `RALPH_DECISION_MODEL` / `RALPH_DECISION_PROVIDER` names are still honoured
+   while the typed Decisions API layer below is disabled, i.e. `RALPH_DECISION_MODE=off`). Exposed through the
+   `ralph_loop_decide` MCP tool and reflected in `ralph_loop_get_status` as `lastDecision`, `lastDecisionReasoning`,
+   `lastDecisionChildNodes`, and `lastDecisionIteration`.
+
+5. **Decision Provider Layer (typed Decisions APIs, optional):** A separate, optional provider layer wraps the existing
+   review flow and can interrupt the Work and Review stages and inject hints. See section 5 below.
+
 ### MCP Tools Reference
 - `ralph_loop_initialize` - Initialize a new Ralph Loop session
 - `ralph_loop_get_task` - Retrieve the task for the worker phase
@@ -268,7 +283,166 @@ To manually verify a running `streamable-http` server:
 - `ralph_loop_get_config` - Inspect worker, reviewer, and monitor model configuration
 - `ralph_loop_reset` - Reset and clean up session state
 - `ralph_loop_block` - Mark the current iteration as blocked with a reason
+- `ralph_loop_decide` - Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE
+- `ralph_loop_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
 - `ralph_loop_run` - Run the full automated multi-model loop
+
+---
+
+## 5. Decision Provider Layer (Typed Decisions APIs, Optional)
+
+A **separate, optional** provider layer wraps Ralph's existing review flow and the monitor stage. It never replaces the
+generative reviewer: the Decisions APIs return typed judgments and probabilities, but not the actionable written feedback
+that Ralph requires when the result is `REVISE`.
+
+Implementation files:
+
+| File | Purpose |
+|---|---|
+| `bin/decision-provider.psm1` | PowerShell provider adapters, normalized result schema, threshold gate |
+| `bin/decision-provider.sh` | Bash mirror of the same behaviour (parity-tested) |
+| `bin/ralph-wiggum-loop.ps1` / `bin/ralph-wiggum-loop.sh` | Review orchestration + monitor stage that call the layer |
+
+### 5.1 Providers and roles
+
+| Provider | Endpoint | Model | Ralph role |
+|---|---|---|---|
+| `openai` | `POST /v1/decisions` | e.g. `gpt-6-luna` | Typed `SHIP`/`REVISE` judgment |
+| `azure-openai` | `POST /openai/v1/decisions` | Azure deployment name | Typed judgment, separate credentials |
+| `gemini` | `POST /v1beta/decisions` | `gemini-decision-1` | Typed judgment |
+| `microsoft-foundry` | `POST /providers/microsoft/v1/systemone` | Foundry deployment | Typed judgment |
+
+`codex`, `claude`, `agy`, `copilot`, and `goose` remain **agent/generative** harnesses. `openai` is the official OpenAI
+REST CLI (separate from Codex) and supports Decisions. `ant`/`anthropic-cli` is **not** registered as a typed provider
+because no Anthropic Decisions contract has been verified.
+
+### 5.2 The common question
+
+One common semantic question is used for the review flow:
+
+| Option | Meaning |
+|---|---|
+| `ship` | All acceptance criteria are supported by the supplied evidence |
+| `revise` | Specific requirements remain incomplete or incorrect |
+| `insufficient_evidence` | Evidence is incomplete, truncated, contradictory, or unsuitable |
+
+A second question, `ralph_monitor` (`proceed` / `interrupt`), drives the monitor stage.
+
+### 5.3 Modes
+
+| Mode | Behaviour |
+|---|---|
+| `off` (default) | Exactly the current behaviour; no decision-service request is made |
+| `shadow` | Both the decision service and the existing reviewer run; the reviewer decides while agreement, probabilities, latency, and failures are recorded |
+| `hybrid` | The typed judgment routes the review: accepted `REVISE` forces a feedback-specific reviewer prompt (non-empty `FEEDBACK` required), accepted `SHIP` requires generative confirmation, and low confidence / `insufficient_evidence` / refusal / error abstain and fall back to the full reviewer |
+
+Enable `hybrid` only after evaluating `shadow` results with real credentials and representative Ralph tasks.
+
+### 5.4 Thresholds (bootstrap values, not calibrated defaults)
+
+| Gate | Selected probability | Confidence (when returned) | Margin over next option |
+|---|---:|---:|---:|
+| `SHIP` | `>= 0.95` | `>= 0.90` | `>= 0.30` |
+| `REVISE` | `>= 0.80` | `>= 0.70` | `>= 0.20` |
+
+`insufficient_evidence` always abstains. A refusal is abstention, never negative review evidence. Requests are retried
+once for network errors, HTTP `408`, `429`, and retryable `5xx` (honouring `Retry-After`); authentication, authorization,
+validation, and schema errors are not retried. After failures the generative reviewer takes over - credentials and
+providers are never switched silently.
+
+### 5.5 Configuration (non-secret)
+
+```text
+RALPH_DECISION_MODE=off|shadow|hybrid
+RALPH_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry
+RALPH_DECISION_MODEL=<model-or-deployment>
+RALPH_DECISION_SHIP_MIN_PROBABILITY=0.95
+RALPH_DECISION_REVISE_MIN_PROBABILITY=0.80
+RALPH_DECISION_TIMEOUT_SECONDS=30
+```
+
+Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-model`,
+`--decision-ship-min-probability`, `--decision-revise-min-probability`, `--decision-timeout`.
+Credentials stay in the environment (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`/`AZURE_OPENAI_TOKEN`, `GEMINI_API_KEY`,
+`MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`) and are never written to session state.
+
+The same non-secret values can be pinned in a legacy JSON profile (`profiles/lite.json`, `plus.json`, `pro.json`,
+`super.json`, `ultra.json`):
+
+```json
+{
+  "decisionMode": "off",
+  "decisionServiceProvider": "",
+  "decisionServiceModel": "",
+  "decisionShipMinProbability": "0.95",
+  "decisionReviseMinProbability": "0.80",
+  "decisionTimeoutSeconds": "30"
+}
+```
+
+Profile values take precedence over the environment defaults for that session; leave `decisionMode` as `off` until the
+shadow mode has been evaluated with real credentials and representative tasks.
+
+`OPENAI_BASE_URL` is honoured **only** by the native OpenAI adapter (default `https://api.openai.com/v1`). HTTPS is
+required except for localhost/loopback addresses, authorization is never forwarded across cross-origin redirects, and the
+value is never applied to Codex, Gemini, Azure, or Foundry endpoints. The native OpenAI CLI transport is:
+
+```bash
+OPENAI_UNTRUSTED_STDIN=true openai --format json decisions create < request.json
+```
+
+`OPENAI_UNTRUSTED_STDIN=true` keeps submitted text that begins with `@` literal.
+
+### 5.6 Monitor stage: interrupts and hints
+
+The monitor stage wraps both the **Work** and **Review** stages:
+
+- In `hybrid` mode the monitor question can return `interrupt`. The loop then writes a `monitor-checkpoint.json`, exits
+  with status `interrupted` (CLI exit code `2`, MCP result `interrupted: true`), and can be resumed by re-running the
+  same session.
+- Hints are contextual constraints, preferences, or guidance injected into the reasoning of the next Work and Review
+  stages. Hints can be added manually with `ralph_loop_add_hint` or returned by the decision provider itself.
+- Hints persist in `hints.json`; the monitor checkpoint persists in `monitor-checkpoint.json`; decision-service telemetry
+  is written to `decision-service.json` and `decision-service-history.jsonl`.
+
+```json
+{
+  "name": "ralph_loop_add_hint",
+  "arguments": {
+    "sessionId": "default",
+    "text": "Only modify files listed in the acceptance criteria.",
+    "type": "guidance"
+  }
+}
+```
+
+### 5.7 MCP compatibility
+
+`ralph_loop_submit_review` is unchanged: `decision` is `SHIP` or `REVISE`, and `feedback` is mandatory and non-empty for
+`REVISE`. Manual reviewers never have to provide probabilities or provider metadata. The normalized provider result is
+exposed as optional metadata through `ralph_loop_get_status` (`lastDecisionService`, `pendingHints`,
+`monitorCheckpoint`) and `ralph_loop_get_config` (`decisionMode`, `decisionServiceProvider`, `decisionServiceModel`,
+`decisionShipMinProbability`, `decisionReviseMinProbability`, `decisionTimeoutSeconds`).
+
+### 5.8 Tests
+
+```bash
+bash tests/decision-provider/test-decision-provider.sh
+bash tests/decision-provider/test-ralph-layer.sh
+bash tests/decision-provider/test-mcp-tools.sh
+```
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-decision-provider.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-ralph-layer.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
+```
+
+The suites cover malformed answers, refusals, low confidence, the retry-once policy (network/`408`/`429`/`5xx`, honoring
+`Retry-After`), missing feedback, unresolvable disagreement, typed `SHIP` confirmation/downgrade, profile settings and
+MCP manual-review compatibility. The Bash and PowerShell suites are twins and must report the same results.
+
+---
 
 ## Bundled Resources
 - [references/spec-template.md](references/spec-template.md) - Specification template with acceptance criteria and testing backpressure checklist

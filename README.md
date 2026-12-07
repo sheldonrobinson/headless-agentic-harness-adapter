@@ -170,6 +170,23 @@ curl -X POST http://127.0.0.1:8080/mcp \
 - [Full Documentation](./docs/README.md) — API reference, tools, state management
 - [Deployment Guide](https://sheldonrobinson.github.io/ralph-wiggum-loop/deploy) — Install and configure
 
+## Decision Model and Decision Provider Layer
+
+The loop includes two optional, independent decision layers:
+
+- **Goal-tree decision model** - `ralph_loop_decide` evaluates the current goal-tree node and returns exactly one of
+  `COMPLETE` (task completed), `REVISIT` (update the task and continue with information from the session/history), or
+  `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with `RALPH_GOAL_DECISION_MODEL`,
+  `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`, and `RALPH_GOAL_DECISION_STRATEGY`.
+- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that wraps
+  the existing review flow with `off` / `shadow` / `hybrid` modes and can interrupt the Work and Review stages or inject
+  hints (`ralph_loop_add_hint`). Configure with `RALPH_DECISION_MODE`, `RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`,
+  `RALPH_DECISION_SHIP_MIN_PROBABILITY`, `RALPH_DECISION_REVISE_MIN_PROBABILITY`, and `RALPH_DECISION_TIMEOUT_SECONDS`.
+  The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
+  for every fallback.
+
+See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 5 for the full contract.
+
 ## Repository
 
 - **Source:** <https://github.com/sheldonrobinson/ralph-wiggum-loop>

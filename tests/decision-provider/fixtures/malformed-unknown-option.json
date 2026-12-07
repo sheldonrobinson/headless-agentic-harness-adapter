@@ -1,0 +1,10 @@
+{
+  "answers": [
+    {
+      "type": "choice",
+      "question": "ralph_review",
+      "selected": "maybe",
+      "probability": 0.5
+    }
+  ]
+}

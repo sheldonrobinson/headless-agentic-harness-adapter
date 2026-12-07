@@ -84,9 +84,89 @@ ralph-wiggum-loop/
 | `ralph_loop_get_config` | *(optional `sessionId`)* | Inspect configured Worker, Reviewer, and Monitor models/providers |
 | `ralph_loop_reset` | *(optional `sessionId`)* | Clean up and delete session state |
 | `ralph_loop_block` | `reason` | Mark the current iteration as blocked (`RALPH-BLOCKED.md`) |
+| `ralph_loop_decide` | `iteration` *(+ `task`, `work`, `summary`, `feedback`)* | Evaluate the goal-tree node: `COMPLETE`, `REVISIT`, or `INDETERMINATE` |
+| `ralph_loop_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
 | `ralph_loop_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
 
 ---
+
+## Decision Model and Decision Provider Layer
+
+Two optional, independent decision layers sit on top of the Worker -> Reviewer loop:
+
+### Goal-tree decision model
+
+`ralph_loop_decide` evaluates the current goal-tree node and returns exactly one of:
+
+| Decision | Meaning |
+|---|---|
+| `COMPLETE` | The task has completed; the loop terminates successfully |
+| `REVISIT` | Update the task and continue running with information from the session/history |
+| `INDETERMINATE` | Insufficient information to decide; child nodes are added to gather more information |
+
+Configure with `RALPH_GOAL_DECISION_MODEL`, `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`, and
+`RALPH_GOAL_DECISION_STRATEGY`. The state is stored in `decision.json` (with `reasoning` and `childNodes`) and copied
+into `history/iteration_N/`.
+
+### Typed Decisions API provider layer (optional)
+
+A separate provider layer wraps the existing review flow with typed judgments from the native Decisions APIs:
+
+| Provider | Endpoint | Model example |
+|---|---|---|
+| `openai` | `/v1/decisions` | `gpt-6-luna` |
+| `azure-openai` | `/openai/v1/decisions` | Azure deployment name |
+| `gemini` | `/v1beta/decisions` | `gemini-decision-1` |
+| `microsoft-foundry` | `/providers/microsoft/v1/systemone` | Foundry deployment name |
+
+| Mode | Behaviour |
+|---|---|
+| `off` (default) | Current behaviour; no decision-service request |
+| `shadow` | Decision service and reviewer both run; the reviewer decides while agreement/telemetry is recorded |
+| `hybrid` | Accepted typed `REVISE` forces a feedback-specific reviewer prompt; accepted typed `SHIP` requires generative confirmation; abstentions fall back to the full reviewer |
+
+Configuration: `RALPH_DECISION_MODE`, `RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`,
+`RALPH_DECISION_SHIP_MIN_PROBABILITY`, `RALPH_DECISION_REVISE_MIN_PROBABILITY`, `RALPH_DECISION_TIMEOUT_SECONDS`
+(plus CLI equivalents `--decision-mode`, `--decision-provider`, `--decision-model`,
+`--decision-ship-min-probability`, `--decision-revise-min-probability`, `--decision-timeout`).
+
+The same non-secret values can be pinned in a legacy JSON profile (`profiles/lite.json`, `plus.json`, `pro.json`,
+`super.json`, `ultra.json`):
+
+```json
+{
+  "decisionMode": "off",
+  "decisionServiceProvider": "",
+  "decisionServiceModel": "",
+  "decisionShipMinProbability": "0.95",
+  "decisionReviseMinProbability": "0.80",
+  "decisionTimeoutSeconds": "30"
+}
+```
+
+The monitor stage wraps both the Work and Review stages: in `hybrid` mode it can `interrupt` processing (checkpointing to
+`monitor-checkpoint.json` and reporting `interrupted`) and inject `hints` (persisted in `hints.json`, added manually via
+`ralph_loop_add_hint`). `ralph_loop_submit_review` is unchanged - `REVISE` still requires non-empty `feedback`.
+
+Failure handling: a provider request is retried **once** for network errors, HTTP `408`, `429` and retryable `5xx`,
+honoring `Retry-After`. Authentication, authorization, validation and schema errors are never retried, credentials and
+providers are never switched silently, and every failure abstains and falls back to the generative reviewer. Bootstrap
+thresholds are asymmetric (`SHIP` >= 0.95 probability / >= 0.90 confidence / >= 0.30 margin, `REVISE` >= 0.80 / >= 0.70 /
+>= 0.20) and should be calibrated per provider from shadow-mode results.
+
+Parity test suites (Bash and PowerShell twins, same expectations):
+
+```bash
+bash tests/decision-provider/test-decision-provider.sh
+bash tests/decision-provider/test-ralph-layer.sh
+bash tests/decision-provider/test-mcp-tools.sh
+```
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-decision-provider.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-ralph-layer.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
+```
 
 ## Polyglot Script Runner (`bin/script-runner`)
 
