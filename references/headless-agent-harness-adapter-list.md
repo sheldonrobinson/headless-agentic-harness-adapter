@@ -26,7 +26,7 @@ URL: https://api.typesafe.ai/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://docs.typesafe.ai/api/system-one
 Models:
- - jev-latestt, non-free
+ - jev-latest, non-free
 
 ## Codex CLI / ChatGPT Work (OpenAI)
 Name: codex
@@ -160,8 +160,8 @@ Documentation:
   - https://openrouter.ai/docs/
 Models:
  - particle-ai/particle-1:free, capable, free
- - baidu/ernie-5.5-flash-preview:free, efficient, free
- - recursive/flint-v1.1:free, fast, non-free
+ - recursive/flint-v1.1:free, efficient, free
+ - liquid/lfm-3-1.7b:free, fast, free
 ### Agent Harness
 CLI: pi
 Source: https://github.com/earendil-works/pi
@@ -179,7 +179,9 @@ CLI: pi
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
 Source:  https://github.com/earendil-works/pi
-Documentation: https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free   
+Documentation:
+  - https://openrouter.ai/docs/guides/features/decisions
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free   
 Models:
  - perplexity/pplx-decider-v1.3:free, free
 
@@ -258,8 +260,8 @@ Documentation:
   - https://goose-docs.ai/docs
   - https://build.nvidia.com/
 Models:
- - nvidia/nemotron-3-ultra-550b-a55b, capable, free,  mistralai/mistral-large-4-1t-a52b
- - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free thinkingmachines/inkling-2-small
+ - nvidia/nemotron-3-ultra-550b-a55b, capable, free
+ - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient
  - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
 ### Agent Harness
 CLI: codewhale
@@ -320,9 +322,9 @@ Models:
 
 
 # Other Providers
-## Groq
-provider: groq
-api-key: GROQ_API_KEY
+## Groq Hosted Open Weight Models
+provider: bifrost OR groq
+api-key: BIFROST_TOKEN OR GROQ_API_KEY
 Documentation: 
   - https://console.groq.com/docs/
 Models:
@@ -335,41 +337,156 @@ api-family: Responses
 Documentation: https://console.groq.com/docs/api-reference
 
 
-## OpenRouter via Bifrost
-provider: bifrost
-api-key: BIFROST_TOKEN
+## OpenRouter Models
+provider: bifrost OR openrouter
+api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
+Documentation: 
+  - https://docs.getbifrost.ai/
+Models:
+ - particle-ai/particle-1:free, capable, free
+ - recursive/flint-v1.1:free, efficient, free
+ - liquid/lfm-3-1.7b:free, fast, free
+### REST API
+URL: https://openrouter.ai/api/
+api-family: Response
+Documentation: https://openrouter.ai/docs/
+### Decisions API
+Provider: Openrouter
+CLI: jev-cli
+api-key: OPENROUTER_API_KEY
+URL: https://openrouter.ai/api/alpha/decisions
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation:
+  - https://openrouter.ai/docs/guides/features/decisions
+  - https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free   
+Models:
+ - antdigital/lingdt-decision-fast-1.0:free, free
+
+## OpenRouter Hosted NVIDIA Models
+provider: bifrost OR openrouter
+api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
 Documentation: 
   - https://docs.getbifrost.ai/
 Models:
  - nvidia/nemotron-3-ultra-550b-a55b:free, capable, free
- - baidu/ernie-5.5-flash-preview:free, efficient, free
- - google/gemma-4-26b-a4b-it:free, fast, non-free
+ - nvidia/nemotron-3.5-super-vl:free, efficient, free
+ - nvidia/nemotron-3.5-lightning:free, fast, non-free
 ### REST API
-URL: https://api.groq.com/openai/
+URL: https://openrouter.ai/api/
 api-family: Responses
-Documentation: https://docs.getbifrost.ai/api
+Documentation: https://openrouter.ai/docs/
 ### Decisions API
+Provider: Openrouter
+CLI: jev-cli
+api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
-Documentation: https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free   
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation:
+  - https://openrouter.ai/docs/guides/features/decisions
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free   
 Models:
- - antdigital/lingdt-decision-fast-1.0:free, free
+ - perplexity/pplx-decider-v1.3:free, free
 
-## OpenRouter via Bifrost
-provider: bifrost
-api-key: BIFROST_TOKEN
+## NVIDIA Models
+provider: bifrost OR nvidia
+api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
 Documentation: 
   - https://docs.getbifrost.ai/
+  - https://build.nvidia.com/
 Models:
- - baidu/ernie-5.5-flash-preview:free, capable, free
- - google/gemma-4-31b-it:free, efficient, free
- - liquid/lfm-3-1.7b:free, fast, non-free
+ - nvidia/nemotron-3-ultra-550b-a55b, capable, free
+ - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient
+ - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
 ### REST API
-URL: https://api.groq.com/openai/
-api-family: Responses
-Documentation: https://console.groq.com/docs/api-reference
+URL: https://integrate.api.nvidia.com/v1
+api-family: Completions
+Documentation: 
+  - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
-URL: https://openrouter.ai/api/alpha/decisions
-Documentation: https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free   
+Provider: aisense
+CLI: jev-cli
+api-key: 
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 Models:
- - antdigital/lingdt-decision-fast-1.0:free, free
 
+## Enterprise Grade Closed Weight Models
+provider: bifrost OR nvidia
+api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
+Documentation: 
+  - https://docs.getbifrost.ai/
+  - https://build.nvidia.com/
+Models:
+ - mistralai/mistral-large-4-1t-a52b, capable, free
+ - thinkingmachines/inkling-2-small, efficient, free
+ - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+api-family: Completions
+Documentation: 
+  - https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference
+  - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+### Decisions API
+Provider: aisense
+CLI: jev-cli
+api-key: 
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models:
+
+## Enterprise Grade Open Weight Models
+provider: bifrost OR nvidia
+api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
+Documentation: 
+  - https://docs.getbifrost.ai/
+  - https://build.nvidia.com/
+Models:
+ - moonshotai/kimi-k3.1-pro, capable, free
+ - z-ai/glm-5.3-flash, efficient, free
+ - poolside/laguna-xs-2.1, fast,free
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+api-family: Completions
+Documentation:
+  - https://build.nvidia.com/moonshotai/kimi-k3_1-pro/apireference
+  - https://build.nvidia.com/z-ai/glm-5-3-flash/apireference
+  - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
+### Decisions API
+Provider: aisense
+CLI: jev-cli
+api-key: 
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models:
+
+## Professional Grade Open Weight Models
+provider: bifrost OR nvidia
+api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
+Documentation: 
+  - https://docs.getbifrost.ai/
+  - https://build.nvidia.com/
+Models:
+ - stepfun-ai/step-5-preview, capable, free
+ - minimaxai/minimax-m3.1-flash, efficient, free
+ - poolside/laguna-xs-2.1, fast,free
+### REST API
+URL: https://integrate.api.nvidia.com/v1
+api-family: Completions
+Documentation:
+  - https://build.nvidia.com/stepfun-ai/step-5-preview/apireference
+  - https://build.nvidia.com/minimaxai/minimax-m3.1-flash/apireference
+  - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
+### Decisions API
+Provider: aisense
+CLI: jev-cli
+api-key: 
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models:

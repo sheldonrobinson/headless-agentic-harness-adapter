@@ -27,8 +27,8 @@ Explain the **Ralph Wiggum Loop** plugin capabilities and OS-specific execution 
 4. **Running the Loop**:
    - **MCP Tools:** `ralph_loop_initialize`, `ralph_loop_get_task`, `ralph_loop_submit_work`, `ralph_loop_get_work`, `ralph_loop_submit_review`, `ralph_loop_get_feedback`, and `ralph_loop_run`.
    - **CLI Mode:**
-     - Linux/macOS: `./bin/script-runner.sh ralph-wiggum-loop "<task>" --profile nvidia/goose|pro`
-     - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "<task>" --profile nvidia/goose|pro`
+     - Linux/macOS: `./bin/script-runner.sh ralph-wiggum-loop "<task>" --profile nvidia/goose/nvidia|pro`
+     - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "<task>" --profile nvidia/goose/nvidia|pro`
    - **In-Session Stop Hook Mode (`.agents/ralph-loop.local.md`):**
      - Linux/macOS: `./bin/script-runner.sh setup-ralph-loop "<task>" --max-iterations 20 --completion-promise "DONE"`
      - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-ralph-loop "<task>" --max-iterations 20 --completion-promise "DONE"`

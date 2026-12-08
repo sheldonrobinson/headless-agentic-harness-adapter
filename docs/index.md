@@ -5,7 +5,7 @@ title: ralph-wiggum-loop
 
 # ralph-wiggum-loop
 
-> Multi-model iterative development agent plugin — Ralph Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
+> Multi-model iterative development agent plugin â€” Ralph Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
 
 [Read the Full Documentation ->](./README.md) | [Deployment Guide ->](./deploy/)
 
@@ -48,7 +48,7 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 - **Optional Typed Decisions API Layer**: `off` / `shadow` / `hybrid` provider layer (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that strengthens the review judgment while the generative reviewer keeps ownership of `REVISE` feedback, `SHIP` confirmation, and fallback. See [Decision Model and Decision Provider Layer](./README.md#decision-model-and-decision-provider-layer).
 - **In-Session Stop Hooks (`io.github.sheldonrobinson.ralph-wiggum-loop/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
 - **Tiered Harness Profiles**: select any catalog harness with `--profile <harness>` or `--profile <harness>|<tier>` (`ultra`, `pro`, `plus`, `lite`) with adaptive tier switching and rate-limit backoff.
-- **Refreshed Harness / Provider Catalog**: 10 canonical `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`, `openrouter/pi`, `nvidia/codewhale`, `bifrost/codewhale`, `nvidia/goose`, `bifrost/goose`) plus a legacy alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
+- **Refreshed Harness / Provider Catalog**: 5 single-family `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`) plus 42 generated `provider/agent/family` keys - the `goose`, `codewhale` and `pi` agents can each serve all 7 model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`, `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`) - for 47 harnesses in total, along with a chainable alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
 
 ## Quick Start
 
@@ -67,7 +67,7 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 ### 2. Run via Polyglot Script Runner
 ```bash
 # Linux / macOS (Bash)
-./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
+./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
 # Or start MCP Server (stdio)
 ./bin/script-runner.sh ralph-wiggum-loop --stdio
@@ -78,7 +78,7 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 
 ```powershell
 # Windows (PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
 # Or start MCP Server (stdio)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop --stdio
@@ -89,8 +89,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http
 
 ## Documentation
 
-- [Full Reference (`docs/README.md`)](./README.md) — Architecture, MCP tools, polyglot runner, and state management
-- [Deployment Guide (`/deploy/`)](./deploy/) — Installation, `mcp.json` configuration, and Streamable HTTP setup
+- [Full Reference (`docs/README.md`)](./README.md) â€” Architecture, MCP tools, polyglot runner, and state management
+- [Deployment Guide (`/deploy/`)](./deploy/) â€” Installation, `mcp.json` configuration, and Streamable HTTP setup
 
 ## Repository & Specifications
 

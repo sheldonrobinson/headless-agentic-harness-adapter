@@ -100,24 +100,37 @@ $catalogResponses = Invoke-Mcp -Requests @(
     '{"jsonrpc":"2.0","method":"notifications/initialized"}',
     '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_list_harnesses","arguments":{}}}',
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"anthropic/claude"}}}',
-    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}'
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}',
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nvidia/goose"}}}',
+    '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"bifrost/codewhale/enterprise-open"}}}'
 )
 $harnesses = $catalogResponses | Where-Object { $_.id -eq 2 } | Select-Object -First 1
 $aliasModels = $catalogResponses | Where-Object { $_.id -eq 3 } | Select-Object -First 1
 $unknownHarness = $catalogResponses | Where-Object { $_.id -eq 4 } | Select-Object -First 1
+$familyAliasModels = $catalogResponses | Where-Object { $_.id -eq 5 } | Select-Object -First 1
+$familyModels = $catalogResponses | Where-Object { $_.id -eq 6 } | Select-Object -First 1
 
 Assert-Eq 'list_harnesses succeeded' 'true' $harnesses.result.success
-Assert-Eq 'list_harnesses count' '10' $harnesses.result.count
+Assert-Eq 'list_harnesses count' '47' $harnesses.result.count
 Assert-True 'list_harnesses has google/antigravity' ($harnesses.result.harnesses -contains 'google/antigravity')
-Assert-True 'list_harnesses has openrouter/pi' ($harnesses.result.harnesses -contains 'openrouter/pi')
+Assert-True 'list_harnesses has openrouter/pi/openrouter' ($harnesses.result.harnesses -contains 'openrouter/pi/openrouter')
+Assert-True 'list_harnesses has nvidia/goose/nvidia' ($harnesses.result.harnesses -contains 'nvidia/goose/nvidia')
+Assert-True 'list_harnesses has bifrost/pi/professional-open' ($harnesses.result.harnesses -contains 'bifrost/pi/professional-open')
 Assert-True 'list_harnesses exposes aliases' (@($harnesses.result.aliases).Count -gt 0)
 $aliasEntry = @($harnesses.result.aliases | Where-Object { $_.alias -eq 'anthropic/claude' }) | Select-Object -First 1
 Assert-Eq 'list_harnesses alias maps to canonical' 'anthropic/claude-code' $aliasEntry.harness
+$gooseAliasEntry = @($harnesses.result.aliases | Where-Object { $_.alias -eq 'goose/goose' }) | Select-Object -First 1
+Assert-Eq 'list_harnesses alias maps goose/goose' 'nvidia/goose' $gooseAliasEntry.harness
 Assert-True 'list_harnesses exposes providers' (@($harnesses.result.providers).Count -gt 0)
 $openaiProvider = @($harnesses.result.providers | Where-Object { $_.provider -eq 'openai' }) | Select-Object -First 1
 Assert-Eq 'list_harnesses provider openai decisions url' 'https://api.openai.com/v1/decisions' $openaiProvider.decisionsUrl
 Assert-Eq 'get_models resolves legacy alias' 'anthropic/claude-code' $aliasModels.result.harness
 Assert-True 'get_models returns models for alias' (@($aliasModels.result.models).Count -gt 0)
+Assert-Eq 'get_models resolves bare provider/agent alias' 'nvidia/goose/nvidia' $familyAliasModels.result.harness
+Assert-Eq 'get_models returns family models' 3 @($familyAliasModels.result.models).Count
+Assert-Eq 'get_models family harness' 'bifrost/codewhale/enterprise-open' $familyModels.result.harness
+$familyPro = @($familyModels.result.models | Where-Object { $_.tier -eq 'pro' }) | Select-Object -First 1
+Assert-Eq 'get_models family pro model' 'z-ai/glm-5.3-flash' $familyPro.model
 Assert-Eq 'get_models rejects unknown harness' $true ($null -ne $unknownHarness.error)
 
 if (Test-Path $stateBase) { Remove-Item $stateBase -Recurse -Force }

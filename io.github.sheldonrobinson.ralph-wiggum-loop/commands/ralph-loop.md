@@ -56,7 +56,10 @@ CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured,
   inject hints. Add hints with `ralph_loop_add_hint`; an interrupt is reported as `interrupted` with a monitor checkpoint
   so the same session can be resumed.
 - **Harness / provider selection:** `--profile <harness>` or `--profile <harness>|<tier>` selects from the refreshed
-  catalog: `anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`,
-  `openrouter/pi`, `nvidia/codewhale`, `bifrost/codewhale`, `nvidia/goose`, `bifrost/goose` (tiers `ultra`, `pro`,
-  `plus`, `lite`). Legacy names such as `goose/goose` still resolve. Use `ralph_loop_list_harnesses` and
-  `ralph_loop_get_models` to inspect the catalog and the provider metadata at runtime.
+  catalog (tiers `ultra`, `pro`, `plus`, `lite`). Single-family harnesses are `anthropic/claude-code`, `openai/codex`,
+  `google/antigravity`, `microsoft/copilot` and `opencode/opencode`. The `goose`, `codewhale` and `pi` agents can each
+  serve all seven model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`,
+  `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`),
+  addressed as `provider/agent/family` (e.g. `bifrost/goose/enterprise-open`, `nvidia/codewhale/professional-open`).
+  Legacy names such as `goose/goose` and the bare `provider/agent` keys still resolve through the alias map. Use
+  `ralph_loop_list_harnesses` and `ralph_loop_get_models` to inspect the catalog and the provider metadata at runtime.

@@ -1,6 +1,6 @@
 # ralph-wiggum-loop
 
-> **Multi-model iterative development agent plugin** — Ralph Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
+> **Multi-model iterative development agent plugin** â€” Ralph Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
@@ -116,11 +116,11 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 ### 1. CLI Mode
 - **Linux / macOS (Bash):**
   ```bash
-  ./bin/ralph-wiggum-loop.sh "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
+  ./bin/ralph-wiggum-loop.sh "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
   ```
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\ralph-wiggum-loop.ps1 "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\ralph-wiggum-loop.ps1 "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
   ```
 
 ### 2. MCP Server (`stdio` Mode)
@@ -166,9 +166,9 @@ curl -X POST http://127.0.0.1:8080/mcp \
 
 ## Documentation
 
-- [Skill & Agent Instructions](./skills/ralph-wiggum-loop/SKILL.md) — OS selection rules, loop execution modes, and Streamable HTTP setup
-- [Full Documentation](./docs/README.md) — API reference, tools, state management
-- [Deployment Guide](https://sheldonrobinson.github.io/ralph-wiggum-loop/deploy) — Install and configure
+- [Skill & Agent Instructions](./skills/ralph-wiggum-loop/SKILL.md) â€” OS selection rules, loop execution modes, and Streamable HTTP setup
+- [Full Documentation](./docs/README.md) â€” API reference, tools, state management
+- [Deployment Guide](https://sheldonrobinson.github.io/ralph-wiggum-loop/deploy) â€” Install and configure
 
 ## Decision Model and Decision Provider Layer
 
@@ -190,9 +190,17 @@ See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) sec
 ## Available Harnesses and Providers
 
 The agent/provider catalog is sourced from
-[`references/headless-agent-harness-adapter-list.md`](./references/headless-agent-harness-adapter-list.md). A harness is a
-`provider/agent` pair; the agent half is the CLI that drives the model. Select one with `--profile <harness>` or
-`--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`).
+[`references/headless-agent-harness-adapter-list.md`](./references/headless-agent-harness-adapter-list.md).
+
+Harness keys come in two shapes:
+
+- `provider/agent` - a single-family harness (one provider, one agent CLI).
+- `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
+  `pi` agents can each serve every model family listed below.
+
+Select a harness with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`).
+
+### Single-family harnesses
 
 | Harness | Provider | Agent CLI |
 |---|---|---|
@@ -201,15 +209,43 @@ The agent/provider catalog is sourced from
 | `google/antigravity` | `google` | `agy` |
 | `microsoft/copilot` | `microsoft` | `copilot` |
 | `opencode/opencode` | `opencode` | `opencode` |
-| `openrouter/pi` | `openrouter` | `pi` |
-| `nvidia/codewhale` | `nvidia` | `codewhale` |
-| `bifrost/codewhale` | `bifrost` | `codewhale` |
-| `nvidia/goose` | `nvidia` | `goose` |
-| `bifrost/goose` | `bifrost` | `goose` |
 
-Legacy names (`anthropic/claude`, `gemini/antigravity`, `copilot/copilot`, `goose/goose`) still resolve to their
-canonical harness. The `ralph_loop_list_harnesses` MCP tool returns the canonical harnesses, the alias map and the
-provider catalog (API key env, base URL, CLI, API family, Decisions endpoint and model).
+### Model families (goose / codewhale / pi)
+
+Each family is reachable through every listed provider, so `bifrost/goose/<family>` and `nvidia/goose/<family>` serve
+the same three models. The generated catalog holds 42 `provider/agent/family` keys (5 single-family harnesses + 42
+family keys = 47 harnesses in total).
+
+| Family | Providers | `ultra` | `pro` | `lite` |
+|---|---|---|---|---|
+| `groq-hosted` | `bifrost`, `groq` | `openai/gpt-oss-120b` | `qwen/qwen3.8-27b` | `openai/gpt-oss-20b` |
+| `openrouter` | `bifrost`, `openrouter` | `particle-ai/particle-1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
+| `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
+| `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-open` | `bifrost`, `nvidia` | `moonshotai/kimi-k3.1-pro` | `z-ai/glm-5.3-flash` | `poolside/laguna-xs-2.1` |
+| `professional-open` | `bifrost`, `nvidia` | `stepfun-ai/step-5-preview` | `minimaxai/minimax-m3.1-flash` | `poolside/laguna-xs-2.1` |
+
+### Aliases
+
+Legacy names and the bare `provider/agent` keys still resolve (aliases may chain):
+
+| Alias | Resolves to |
+|---|---|
+| `anthropic/claude` | `anthropic/claude-code` |
+| `gemini/antigravity` | `google/antigravity` |
+| `copilot/copilot` | `microsoft/copilot` |
+| `goose/goose` | `nvidia/goose` -> `nvidia/goose/nvidia` |
+| `nvidia/goose` | `nvidia/goose/nvidia` |
+| `bifrost/goose` | `bifrost/goose/enterprise-closed` |
+| `openrouter/pi` | `openrouter/pi/openrouter` |
+| `nvidia/codewhale` | `nvidia/codewhale/professional-open` |
+| `bifrost/codewhale` | `bifrost/codewhale/enterprise-open` |
+
+Adaptive tier switching is tier-aware: the strategy ladder is filtered down to the tiers the active harness actually
+exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or up instead of stalling on a tier they
+do not have. The `ralph_loop_list_harnesses` MCP tool returns the canonical harnesses, the alias map and the provider
+catalog (API key env, base URL, CLI, API family, Decisions endpoint and model).
 
 See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 4.1 for the full model tables.
 

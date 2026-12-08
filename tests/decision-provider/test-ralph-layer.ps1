@@ -230,33 +230,97 @@ Assert-Eq 'submit_review decision enum' 'SHIP,REVISE' (($submitTool[0].inputSche
 # ---------------------------------------------------------------------------
 # Harness / provider catalog refreshed from the adapter list (bash parity).
 # ---------------------------------------------------------------------------
-foreach ($h in @('anthropic/claude-code','openai/codex','google/antigravity','microsoft/copilot','opencode/opencode','openrouter/pi','nvidia/codewhale','bifrost/codewhale','nvidia/goose','bifrost/goose')) {
+foreach ($h in @('anthropic/claude-code','openai/codex','google/antigravity','microsoft/copilot','opencode/opencode')) {
     Assert-True "catalog has $h" $script:HarnessModelCatalog.ContainsKey($h)
 }
 Assert-True 'catalog dropped legacy anthropic/claude key' (-not $script:HarnessModelCatalog.ContainsKey('anthropic/claude'))
+Assert-True 'catalog dropped bare provider/agent key' (-not $script:HarnessModelCatalog.ContainsKey('nvidia/goose'))
 
+# Model families shared by goose / codewhale / pi.
+Assert-Eq 'model family count' 7 $script:ModelFamilyCatalog.Count
+Assert-Eq 'catalog entry count' 47 $script:HarnessModelCatalog.Count
+
+$familyProviders = @{
+    'groq-hosted'       = @('bifrost','groq')
+    'openrouter'        = @('bifrost','openrouter')
+    'openrouter-nvidia' = @('bifrost','openrouter')
+    'nvidia'            = @('bifrost','nvidia')
+    'enterprise-closed' = @('bifrost','nvidia')
+    'enterprise-open'   = @('bifrost','nvidia')
+    'professional-open' = @('bifrost','nvidia')
+}
+$familyKeyCount = 0
+foreach ($fam in $familyProviders.Keys) {
+    foreach ($prov in $familyProviders[$fam]) {
+        foreach ($agent in @('goose','codewhale','pi')) {
+            $key = "$prov/$agent/$fam"
+            Assert-True "catalog has $key" $script:HarnessModelCatalog.ContainsKey($key)
+            $familyKeyCount++
+        }
+    }
+}
+Assert-Eq 'family harness key count' 42 $familyKeyCount
+
+Assert-Eq 'nvidia family ultra model' 'nvidia/nemotron-3-ultra-550b-a55b' (Get-HarnessModelByTier -Harness 'nvidia/goose/nvidia' -Tier 'ultra').model
+Assert-Eq 'nvidia family pro model' 'nvidia/nemotron-3.5-super-vl-120b-a12b' (Get-HarnessModelByTier -Harness 'nvidia/goose/nvidia' -Tier 'pro').model
+Assert-Eq 'nvidia family lite model' 'nvidia/nemotron-3.5-lightning-30b-a3b' (Get-HarnessModelByTier -Harness 'nvidia/goose/nvidia' -Tier 'lite').model
+Assert-Eq 'openrouter pi pro model corrected' 'recursive/flint-v1.1:free' (Get-HarnessModelByTier -Harness 'openrouter/pi/openrouter' -Tier 'pro').model
+Assert-Eq 'openrouter pi lite model corrected' 'liquid/lfm-3-1.7b:free' (Get-HarnessModelByTier -Harness 'openrouter/pi/openrouter' -Tier 'lite').model
+Assert-Eq 'groq hosted ultra model' 'openai/gpt-oss-120b' (Get-HarnessModelByTier -Harness 'groq/goose/groq-hosted' -Tier 'ultra').model
+Assert-Eq 'enterprise closed ultra model' 'mistralai/mistral-large-4-1t-a52b' (Get-HarnessModelByTier -Harness 'nvidia/codewhale/enterprise-closed' -Tier 'ultra').model
+Assert-Eq 'enterprise open pro model' 'z-ai/glm-5.3-flash' (Get-HarnessModelByTier -Harness 'bifrost/goose/enterprise-open' -Tier 'pro').model
+Assert-Eq 'professional open ultra model' 'stepfun-ai/step-5-preview' (Get-HarnessModelByTier -Harness 'bifrost/pi/professional-open' -Tier 'ultra').model
+Assert-Eq 'family entry provider is bifrost' 'bifrost' (Get-HarnessModelByTier -Harness 'bifrost/codewhale/professional-open' -Tier 'ultra').provider
+Assert-Eq 'family entry provider is groq' 'groq' (Get-HarnessModelByTier -Harness 'groq/goose/groq-hosted' -Tier 'lite').provider
+
+# Aliases resolve (and may chain) to a canonical catalog key.
 Assert-Eq 'alias anthropic/claude resolves' 'anthropic/claude-code' (Resolve-HarnessName -Harness 'anthropic/claude')
 Assert-Eq 'alias gemini/antigravity resolves' 'google/antigravity' (Resolve-HarnessName -Harness 'gemini/antigravity')
 Assert-Eq 'alias copilot/copilot resolves' 'microsoft/copilot' (Resolve-HarnessName -Harness 'copilot/copilot')
-Assert-Eq 'alias goose/goose resolves' 'nvidia/goose' (Resolve-HarnessName -Harness 'goose/goose')
+Assert-Eq 'alias goose/goose resolves' 'nvidia/goose/nvidia' (Resolve-HarnessName -Harness 'goose/goose')
+Assert-Eq 'alias nvidia/goose resolves' 'nvidia/goose/nvidia' (Resolve-HarnessName -Harness 'nvidia/goose')
+Assert-Eq 'alias bifrost/goose resolves' 'bifrost/goose/enterprise-closed' (Resolve-HarnessName -Harness 'bifrost/goose')
+Assert-Eq 'alias openrouter/pi resolves' 'openrouter/pi/openrouter' (Resolve-HarnessName -Harness 'openrouter/pi')
+Assert-Eq 'alias nvidia/codewhale resolves' 'nvidia/codewhale/professional-open' (Resolve-HarnessName -Harness 'nvidia/codewhale')
+Assert-Eq 'alias bifrost/codewhale resolves' 'bifrost/codewhale/enterprise-open' (Resolve-HarnessName -Harness 'bifrost/codewhale')
 Assert-Eq 'canonical harness resolves to itself' 'openai/codex' (Resolve-HarnessName -Harness 'openai/codex')
 Assert-Eq 'unknown harness resolves empty' '' (Resolve-HarnessName -Harness 'nope/nope')
 Assert-Eq 'alias harness agent' 'claude' (Get-HarnessAgent -Harness 'anthropic/claude')
 Assert-Eq 'antigravity harness agent' 'agy' (Get-HarnessAgent -Harness 'google/antigravity')
+Assert-Eq 'family harness agent goose' 'goose' (Get-HarnessAgent -Harness 'nvidia/goose/nvidia')
+Assert-Eq 'family harness agent codewhale' 'codewhale' (Get-HarnessAgent -Harness 'bifrost/codewhale/enterprise-open')
+Assert-Eq 'family harness agent pi' 'pi' (Get-HarnessAgent -Harness 'openrouter/pi/openrouter')
 Assert-Eq 'agent agy maps to harness' 'google/antigravity' (Get-HarnessForAgent -Agent 'agy')
-Assert-Eq 'agent codewhale maps to harness' 'nvidia/codewhale' (Get-HarnessForAgent -Agent 'codewhale')
+Assert-Eq 'agent codewhale maps to harness' 'nvidia/codewhale/professional-open' (Get-HarnessForAgent -Agent 'codewhale')
+Assert-Eq 'agent goose maps to harness' 'nvidia/goose/nvidia' (Get-HarnessForAgent -Agent 'goose')
+Assert-Eq 'agent pi maps to harness' 'openrouter/pi/openrouter' (Get-HarnessForAgent -Agent 'pi')
 
 $aliasSpec = Resolve-ProfileSpec -ProfileValue 'goose/goose'
-Assert-Eq 'profile spec resolves legacy alias' 'nvidia/goose' $aliasSpec.Harness
+Assert-Eq 'profile spec resolves legacy alias' 'nvidia/goose/nvidia' $aliasSpec.Harness
+$bareSpec = Resolve-ProfileSpec -ProfileValue 'nvidia/goose'
+Assert-Eq 'profile spec resolves bare provider/agent alias' 'nvidia/goose/nvidia' $bareSpec.Harness
 $canonicalSpec = Resolve-ProfileSpec -ProfileValue 'openrouter/pi|lite'
-Assert-Eq 'profile spec resolves canonical harness' 'openrouter/pi' $canonicalSpec.Harness
+Assert-Eq 'profile spec resolves canonical harness' 'openrouter/pi/openrouter' $canonicalSpec.Harness
+$familySpec = Resolve-ProfileSpec -ProfileValue 'bifrost/goose|ultra'
+Assert-Eq 'profile spec resolves family harness' 'bifrost/goose/enterprise-closed' $familySpec.Harness
 Assert-Eq 'profile spec rejects unknown harness' '' (Resolve-ProfileSpec -ProfileValue 'nope/nope' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
 Assert-Eq 'profile spec rejects legacy profile name' '' (Resolve-ProfileSpec -ProfileValue 'pro' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
+
+# The families expose ultra/pro/lite, so the tier ladder is filtered down to
+# the tiers the active harness actually has.
+$familyTiers = @(Get-HarnessTiers -Harness 'nvidia/goose/nvidia')
+Assert-True 'family harness exposes ultra tier' ($familyTiers -contains 'ultra')
+Assert-True 'family harness exposes pro tier' ($familyTiers -contains 'pro')
+Assert-True 'family harness exposes lite tier' ($familyTiers -contains 'lite')
+Assert-True 'family harness has no plus tier' (-not ($familyTiers -contains 'plus'))
 
 # Adaptive switching only understands harness|tier specs; the legacy static
 # profile names are gone.
 Assert-Eq 'adaptive switch ignores legacy profile name' '' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'pro' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
-Assert-Eq 'adaptive switch resolves harness spec' 'nvidia/goose|pro' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nvidia/goose|ultra')
+Assert-Eq 'adaptive switch resolves harness spec' 'nvidia/goose/nvidia|pro' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nvidia/goose|ultra')
+Assert-Eq 'adaptive switch steps down within family' 'nvidia/goose/nvidia|pro' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nvidia/goose/nvidia|ultra')
+Assert-Eq 'adaptive switch steps up within family' 'nvidia/goose/nvidia|pro' (Get-AdaptiveProfileSwitch -Strategy 'price' -Trigger 'quality' -CurrentProfile 'nvidia/goose/nvidia|lite')
+Assert-Eq 'adaptive switch stops at family floor' '' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nvidia/goose/nvidia|lite' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
 Assert-Eq 'adaptive switch rejects unknown harness' '' (Get-AdaptiveProfileSwitch -Strategy 'quality' -Trigger 'resource' -CurrentProfile 'nope/nope|ultra' | ForEach-Object { if ($_) { 'unexpected' } else { '' } })
 
 # Harness profiles drive the session configuration; the legacy JSON profile
@@ -286,6 +350,7 @@ Assert-Eq 'provider catalog microsoft decisions model' 'microsoft-decision-1.1' 
 Assert-True 'provider catalog has typesafe' $script:ProviderCatalog.ContainsKey('typesafe')
 Assert-True 'provider catalog has aisense' $script:ProviderCatalog.ContainsKey('aisense')
 Assert-True 'provider catalog has groq' $script:ProviderCatalog.ContainsKey('groq')
+Assert-Eq 'provider catalog typesafe decisions model' 'jev-latest' $script:ProviderCatalog['typesafe'].decisionsModel
 
 Remove-Item -Recurse -Force $env:RALPH_STATE_BASE -ErrorAction SilentlyContinue
 

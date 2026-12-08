@@ -128,14 +128,14 @@ To run the full multi-model loop directly from the shell:
 - **Linux / macOS (Bash):**
   ```bash
   ./bin/script-runner.sh ralph-wiggum-loop "Implement spec from specs/auth/spec.md" \
-    --profile nvidia/goose|pro \
+    --profile nvidia/goose/nvidia|pro \
     --max-iterations 10
   ```
 - **Windows (PowerShell):**
   ```powershell
   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop `
     "Implement spec from specs/auth/spec.md" `
-    --profile nvidia/goose|pro `
+    --profile nvidia/goose/nvidia|pro `
     --max-iterations 10
   ```
   *(If `pwsh` is not installed on Windows, replace `pwsh` with `powershell.exe`.)*
@@ -229,11 +229,11 @@ On Linux and macOS, `bin/mcp-sdk.sh` serves the MCP Streamable HTTP transport ov
 
 ### 3.3 Streamable HTTP Environment Variables & Verification
 Both the Bash and PowerShell Streamable HTTP servers recognize these environment variables:
-- `MCP_TRANSPORT=streamable-http` — Selects Streamable HTTP transport mode
-- `MCP_HTTP_HOST=127.0.0.1` — Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
-- `MCP_HTTP_PORT=8080` — TCP port (default: `8080`)
-- `MCP_HTTP_ENDPOINT=/mcp` — HTTP path (default: `/mcp`)
-- `RALPH_STATE_BASE` — Directory for persisting Ralph Loop session state (defaults to `${PLUGIN_DATA}/state` or `.ralph`)
+- `MCP_TRANSPORT=streamable-http` â€” Selects Streamable HTTP transport mode
+- `MCP_HTTP_HOST=127.0.0.1` â€” Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
+- `MCP_HTTP_PORT=8080` â€” TCP port (default: `8080`)
+- `MCP_HTTP_ENDPOINT=/mcp` â€” HTTP path (default: `/mcp`)
+- `RALPH_STATE_BASE` â€” Directory for persisting Ralph Loop session state (defaults to `${PLUGIN_DATA}/state` or `.ralph`)
 
 To manually verify a running `streamable-http` server:
 - **Bash (`curl`):**
@@ -290,32 +290,57 @@ To manually verify a running `streamable-http` server:
 
 ## 4.1 Available Harnesses and Providers
 
-The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. A **harness** is a
-`provider/agent` pair; the agent half is the CLI that drives the model. Use `--profile <harness>` or
-`--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`) or the `ralph_loop_list_harnesses` /
-`ralph_loop_get_models` MCP tools to inspect them at runtime.
+The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Use
+`--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`) or the
+`ralph_loop_list_harnesses` / `ralph_loop_get_models` MCP tools to inspect the catalog at runtime.
+
+A **harness** comes in two shapes:
+
+- `provider/agent` - a single-family harness (one provider, one agent CLI).
+- `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
+  `pi` agents can each serve every model family listed below.
+
+**Single-family harnesses:**
 
 | Harness | Provider | Agent CLI | Models (ultra / pro / plus / lite) |
 |---|---|---|---|
 | `anthropic/claude-code` | `anthropic` | `claude` | `fable-5-2` / `sonnet-5-5` / - / `haiku-5-5` |
 | `openai/codex` | `openai` | `codex` | `gpt-6.2-astra` / `gpt-6.2-sol` / - / `gpt-6-luna` |
-| `google/antigravity` | `google` | `agy` | `gemini-4-carbon` / `gemini-4-neon` / `gemini-4-hydrogen` / - |
+| `google/antigravity` | `google` | `agy` | `gemini-4-carbon` / `gemini-4-neon` / - / `gemini-4-hydrogen` |
 | `microsoft/copilot` | `microsoft` | `copilot` | `mai-code-2` / `mai-code-2-flash` / - / `mai-code-1.1-flash` |
 | `opencode/opencode` | `opencode` | `opencode` | `qwen4-max-free` / `mimo-v2.6-flash-free` / - / `hy4-flash-free` |
-| `openrouter/pi` | `openrouter` | `pi` | `particle-ai/particle-1:free` / `baidu/ernie-5.5-flash-preview:free` / - / `recursive/flint-v1.1:free` |
-| `nvidia/codewhale` | `nvidia` | `codewhale` | `stepfun-ai/step-5-preview` / `minimaxai/minimax-m3.1-flash` / - / `poolside/laguna-xs-2.1` |
-| `bifrost/codewhale` | `bifrost` | `codewhale` | `moonshotai/kimi-k3.1-pro` / `z-ai/glm-5.3-flash` / - / `poolside/laguna-xs-2.1` |
-| `nvidia/goose` | `nvidia` | `goose` | `nvidia/nemotron-3-ultra-550b-a55b` / `nvidia/nemotron-3.5-super-vl-120b-a12b` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
-| `bifrost/goose` | `bifrost` | `goose` | `mistralai/mistral-large-4-1t-a52b` / `thinkingmachines/inkling-2-small` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
 
-**Legacy aliases** (still accepted in profiles and configuration, resolved to the canonical harness automatically):
+**Model families** (each reachable through every listed provider, for each of the `goose`, `codewhale` and `pi` agents -
+42 generated `provider/agent/family` keys, 47 harnesses in total):
+
+| Family | Providers | `ultra` | `pro` | `lite` |
+|---|---|---|---|---|
+| `groq-hosted` | `bifrost`, `groq` | `openai/gpt-oss-120b` | `qwen/qwen3.8-27b` | `openai/gpt-oss-20b` |
+| `openrouter` | `bifrost`, `openrouter` | `particle-ai/particle-1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
+| `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
+| `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-open` | `bifrost`, `nvidia` | `moonshotai/kimi-k3.1-pro` | `z-ai/glm-5.3-flash` | `poolside/laguna-xs-2.1` |
+| `professional-open` | `bifrost`, `nvidia` | `stepfun-ai/step-5-preview` | `minimaxai/minimax-m3.1-flash` | `poolside/laguna-xs-2.1` |
+
+**Aliases** (still accepted in profiles and configuration, resolved to the canonical harness automatically; aliases may
+chain):
 
 | Alias | Canonical harness |
 |---|---|
 | `anthropic/claude` | `anthropic/claude-code` |
 | `gemini/antigravity` | `google/antigravity` |
 | `copilot/copilot` | `microsoft/copilot` |
-| `goose/goose` | `nvidia/goose` |
+| `goose/goose` | `nvidia/goose` -> `nvidia/goose/nvidia` |
+| `nvidia/goose` | `nvidia/goose/nvidia` |
+| `bifrost/goose` | `bifrost/goose/enterprise-closed` |
+| `openrouter/pi` | `openrouter/pi/openrouter` |
+| `nvidia/codewhale` | `nvidia/codewhale/professional-open` |
+| `bifrost/codewhale` | `bifrost/codewhale/enterprise-open` |
+
+Adaptive tier switching is tier-aware: the strategy ladder is filtered down to the tiers the active harness actually
+exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or up instead of stalling on a tier they
+do not have.
 
 **Provider catalog** (REST/CLI metadata, exposed as `providers` by `ralph_loop_list_harnesses`):
 
@@ -330,7 +355,7 @@ The harness and provider catalog is sourced from `references/headless-agent-harn
 | `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | `https://aisenseapi.com/services/v1/decide` | - |
 | `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions` | `antdigital/lingdt-decision-fast-1.0:free` |
 | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/` | - | Responses | - | - |
-| `typesafe` | `TYPESAFE_API_KEY` | `https://api.typesafe.ai/v1` | `jev-cli` | SystemOne | `https://api.typesafe.ai/v1/systemone` | `jev-latestt` |
+| `typesafe` | `TYPESAFE_API_KEY` | `https://api.typesafe.ai/v1` | `jev-cli` | SystemOne | `https://api.typesafe.ai/v1/systemone` | `jev-latest` |
 | `aisense` | - | `https://aisenseapi.com/services` | `jev-cli` | Decide | `https://aisenseapi.com/services/v1/decide` | - |
 
 Only the four providers wired into the typed Decisions layer in section 5 (`openai`, `azure-openai`, `gemini`,

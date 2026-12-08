@@ -189,41 +189,119 @@ assert_eq "profile decision revise threshold" "0.80" "$(printf '%s' "${PROFILE_C
 assert_eq "profile decision timeout" "30" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionTimeoutSeconds')"
 
 # 10. Harness / provider catalog refreshed from the adapter list
+# 10a. Static single-family harnesses
 assert_eq "catalog has anthropic/claude-code" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[anthropic/claude-code]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has openai/codex" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[openai/codex]:-}" ] && echo yes || echo no)"
 assert_eq "catalog has google/antigravity" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[google/antigravity]:-}" ] && echo yes || echo no)"
 assert_eq "catalog has microsoft/copilot" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[microsoft/copilot]:-}" ] && echo yes || echo no)"
 assert_eq "catalog has opencode/opencode" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[opencode/opencode]:-}" ] && echo yes || echo no)"
-assert_eq "catalog has openrouter/pi" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[openrouter/pi]:-}" ] && echo yes || echo no)"
-assert_eq "catalog has nvidia/codewhale" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/codewhale]:-}" ] && echo yes || echo no)"
-assert_eq "catalog has bifrost/codewhale" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[bifrost/codewhale]:-}" ] && echo yes || echo no)"
-assert_eq "catalog has nvidia/goose" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/goose]:-}" ] && echo yes || echo no)"
-assert_eq "catalog has bifrost/goose" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[bifrost/goose]:-}" ] && echo yes || echo no)"
 assert_eq "catalog dropped legacy anthropic/claude key" "no" "$([ -n "${HARNESS_MODEL_CATALOG[anthropic/claude]:-}" ] && echo yes || echo no)"
+assert_eq "catalog dropped bare provider/agent key" "no" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/goose]:-}" ] && echo yes || echo no)"
 
+# 10b. Model families shared by goose / codewhale / pi
+assert_eq "model family count" "7" "$(printf '%s\n' "${!MODEL_FAMILY_CATALOG[@]}" | wc -l | tr -d ' ')"
+assert_eq "catalog entry count" "47" "$(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | wc -l | tr -d ' ')"
+
+family_providers() {
+    case "$1" in
+        groq-hosted) echo "bifrost groq" ;;
+        openrouter|openrouter-nvidia) echo "bifrost openrouter" ;;
+        *) echo "bifrost nvidia" ;;
+    esac
+}
+
+FAMILY_KEYS=0
+for _fam in groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open; do
+    for _prov in $(family_providers "${_fam}"); do
+        for _agent in goose codewhale pi; do
+            _key="${_prov}/${_agent}/${_fam}"
+            assert_eq "catalog has ${_key}" "yes" \
+                "$([ -n "${HARNESS_MODEL_CATALOG[${_key}]:-}" ] && echo yes || echo no)"
+            FAMILY_KEYS=$((FAMILY_KEYS + 1))
+        done
+    done
+done
+assert_eq "family harness key count" "42" "${FAMILY_KEYS}"
+
+assert_eq "nvidia family ultra model" "nvidia/nemotron-3-ultra-550b-a55b" \
+    "$(harness_entry_by_tier 'nvidia/goose/nvidia' ultra | cut -d'|' -f1)"
+assert_eq "nvidia family pro model" "nvidia/nemotron-3.5-super-vl-120b-a12b" \
+    "$(harness_entry_by_tier 'nvidia/goose/nvidia' pro | cut -d'|' -f1)"
+assert_eq "nvidia family lite model" "nvidia/nemotron-3.5-lightning-30b-a3b" \
+    "$(harness_entry_by_tier 'nvidia/goose/nvidia' lite | cut -d'|' -f1)"
+assert_eq "openrouter pi pro model corrected" "recursive/flint-v1.1:free" \
+    "$(harness_entry_by_tier 'openrouter/pi/openrouter' pro | cut -d'|' -f1)"
+assert_eq "openrouter pi lite model corrected" "liquid/lfm-3-1.7b:free" \
+    "$(harness_entry_by_tier 'openrouter/pi/openrouter' lite | cut -d'|' -f1)"
+assert_eq "groq hosted ultra model" "openai/gpt-oss-120b" \
+    "$(harness_entry_by_tier 'groq/goose/groq-hosted' ultra | cut -d'|' -f1)"
+assert_eq "enterprise closed ultra model" "mistralai/mistral-large-4-1t-a52b" \
+    "$(harness_entry_by_tier 'nvidia/codewhale/enterprise-closed' ultra | cut -d'|' -f1)"
+assert_eq "enterprise open pro model" "z-ai/glm-5.3-flash" \
+    "$(harness_entry_by_tier 'bifrost/goose/enterprise-open' pro | cut -d'|' -f1)"
+assert_eq "professional open ultra model" "stepfun-ai/step-5-preview" \
+    "$(harness_entry_by_tier 'bifrost/pi/professional-open' ultra | cut -d'|' -f1)"
+assert_eq "family entry provider is bifrost" "bifrost" \
+    "$(harness_entry_by_tier 'bifrost/codewhale/professional-open' ultra | cut -d'|' -f2)"
+assert_eq "family entry provider is groq" "groq" \
+    "$(harness_entry_by_tier 'groq/goose/groq-hosted' lite | cut -d'|' -f2)"
+
+# 10c. Aliases resolve (and may chain) to a canonical catalog key
 assert_eq "alias anthropic/claude resolves" "anthropic/claude-code" "$(resolve_harness_name 'anthropic/claude' || true)"
 assert_eq "alias gemini/antigravity resolves" "google/antigravity" "$(resolve_harness_name 'gemini/antigravity' || true)"
 assert_eq "alias copilot/copilot resolves" "microsoft/copilot" "$(resolve_harness_name 'copilot/copilot' || true)"
-assert_eq "alias goose/goose resolves" "nvidia/goose" "$(resolve_harness_name 'goose/goose' || true)"
+assert_eq "alias goose/goose resolves" "nvidia/goose/nvidia" "$(resolve_harness_name 'goose/goose' || true)"
+assert_eq "alias nvidia/goose resolves" "nvidia/goose/nvidia" "$(resolve_harness_name 'nvidia/goose' || true)"
+assert_eq "alias bifrost/goose resolves" "bifrost/goose/enterprise-closed" "$(resolve_harness_name 'bifrost/goose' || true)"
+assert_eq "alias openrouter/pi resolves" "openrouter/pi/openrouter" "$(resolve_harness_name 'openrouter/pi' || true)"
+assert_eq "alias nvidia/codewhale resolves" "nvidia/codewhale/professional-open" "$(resolve_harness_name 'nvidia/codewhale' || true)"
+assert_eq "alias bifrost/codewhale resolves" "bifrost/codewhale/enterprise-open" "$(resolve_harness_name 'bifrost/codewhale' || true)"
 assert_eq "canonical harness resolves to itself" "openai/codex" "$(resolve_harness_name 'openai/codex' || true)"
 assert_eq "unknown harness resolves empty" "" "$(resolve_harness_name 'nope/nope' || true)"
 assert_eq "alias harness agent" "claude" "$(get_harness_agent 'anthropic/claude')"
 assert_eq "antigravity harness agent" "agy" "$(get_harness_agent 'google/antigravity')"
+assert_eq "family harness agent goose" "goose" "$(get_harness_agent 'nvidia/goose/nvidia')"
+assert_eq "family harness agent codewhale" "codewhale" "$(get_harness_agent 'bifrost/codewhale/enterprise-open')"
+assert_eq "family harness agent pi" "pi" "$(get_harness_agent 'openrouter/pi/openrouter')"
 assert_eq "agent agy maps to harness" "google/antigravity" "$(get_harness_for_agent 'agy')"
-assert_eq "agent codewhale maps to harness" "nvidia/codewhale" "$(get_harness_for_agent 'codewhale')"
+assert_eq "agent codewhale maps to harness" "nvidia/codewhale/professional-open" "$(get_harness_for_agent 'codewhale')"
+assert_eq "agent goose maps to harness" "nvidia/goose/nvidia" "$(get_harness_for_agent 'goose')"
+assert_eq "agent pi maps to harness" "openrouter/pi/openrouter" "$(get_harness_for_agent 'pi')"
 
-assert_eq "profile spec resolves legacy alias" "nvidia/goose" \
+assert_eq "profile spec resolves legacy alias" "nvidia/goose/nvidia" \
     "$(set_profile_spec 'goose/goose' ultra >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
-assert_eq "profile spec resolves canonical harness" "openrouter/pi" \
+assert_eq "profile spec resolves bare provider/agent alias" "nvidia/goose/nvidia" \
+    "$(set_profile_spec 'nvidia/goose' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
+assert_eq "profile spec resolves canonical harness" "openrouter/pi/openrouter" \
     "$(set_profile_spec 'openrouter/pi|lite' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
+assert_eq "profile spec resolves family harness" "bifrost/goose/enterprise-closed" \
+    "$(set_profile_spec 'bifrost/goose|ultra' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
 assert_eq "profile spec rejects unknown harness" "1" \
     "$(set_profile_spec 'nope/nope' ultra >/dev/null 2>&1; echo $?)"
+
+# The families expose ultra/pro/lite, so the tier ladder is filtered down to
+# the tiers the active harness actually has.
+assert_eq "family harness exposes ultra tier" "yes" \
+    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx ultra && echo yes || echo no)"
+assert_eq "family harness exposes pro tier" "yes" \
+    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx pro && echo yes || echo no)"
+assert_eq "family harness exposes lite tier" "yes" \
+    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx lite && echo yes || echo no)"
+assert_eq "family harness has no plus tier" "no" \
+    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx plus && echo yes || echo no)"
 
 # Adaptive switching only understands harness|tier specs; the legacy static
 # profile names are gone.
 assert_eq "adaptive switch ignores legacy profile name" "" \
     "$(get_adaptive_profile_switch 'quality' 'resource' 'pro')"
-assert_eq "adaptive switch resolves harness spec" "nvidia/goose|pro" \
+assert_eq "adaptive switch resolves harness spec" "nvidia/goose/nvidia|pro" \
     "$(get_adaptive_profile_switch 'quality' 'resource' 'nvidia/goose|ultra')"
+assert_eq "adaptive switch steps down within family" "nvidia/goose/nvidia|pro" \
+    "$(get_adaptive_profile_switch 'quality' 'resource' 'nvidia/goose/nvidia|ultra')"
+assert_eq "adaptive switch steps up within family" "nvidia/goose/nvidia|pro" \
+    "$(get_adaptive_profile_switch 'price' 'quality' 'nvidia/goose/nvidia|lite')"
+assert_eq "adaptive switch stops at family floor" "" \
+    "$(get_adaptive_profile_switch 'quality' 'resource' 'nvidia/goose/nvidia|lite')"
 assert_eq "adaptive switch rejects unknown harness" "" \
     "$(get_adaptive_profile_switch 'quality' 'resource' 'nope/nope|ultra')"
 
@@ -236,6 +314,8 @@ assert_eq "provider catalog microsoft decisions model" "microsoft-decision-1.1" 
 assert_eq "provider catalog has typesafe" "yes" "$([ -n "${PROVIDER_CATALOG[typesafe]:-}" ] && echo yes || echo no)"
 assert_eq "provider catalog has aisense" "yes" "$([ -n "${PROVIDER_CATALOG[aisense]:-}" ] && echo yes || echo no)"
 assert_eq "provider catalog has groq" "yes" "$([ -n "${PROVIDER_CATALOG[groq]:-}" ] && echo yes || echo no)"
+assert_eq "provider catalog typesafe decisions model" "jev-latest" \
+    "$(printf '%s' "${PROVIDER_CATALOG[typesafe]:-}" | cut -d'|' -f6)"
 
 rm -rf "${RALPH_STATE_BASE}" "${LIB_DIR}"
 

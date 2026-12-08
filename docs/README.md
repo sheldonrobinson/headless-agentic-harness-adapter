@@ -160,27 +160,53 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-t
 
 ## Available Harnesses and Providers
 
-The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. A harness is a
-`provider/agent` pair; the agent half is the CLI that drives the model. Select one with `--profile <harness>` or
-`--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or inspect it at runtime with the
-`ralph_loop_list_harnesses` and `ralph_loop_get_models` MCP tools.
+The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Select a harness
+with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or inspect it at
+runtime with the `ralph_loop_list_harnesses` and `ralph_loop_get_models` MCP tools.
+
+Harness keys come in two shapes:
+
+- `provider/agent` - a single-family harness (one provider, one agent CLI).
+- `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
+  `pi` agents can each serve every model family listed below.
+
+### Single-family harnesses
 
 | Harness | Provider | Agent CLI | Models (ultra / pro / plus / lite) |
 |---|---|---|---|
 | `anthropic/claude-code` | `anthropic` | `claude` | `fable-5-2` / `sonnet-5-5` / - / `haiku-5-5` |
 | `openai/codex` | `openai` | `codex` | `gpt-6.2-astra` / `gpt-6.2-sol` / - / `gpt-6-luna` |
-| `google/antigravity` | `google` | `agy` | `gemini-4-carbon` / `gemini-4-neon` / `gemini-4-hydrogen` / - |
+| `google/antigravity` | `google` | `agy` | `gemini-4-carbon` / `gemini-4-neon` / - / `gemini-4-hydrogen` |
 | `microsoft/copilot` | `microsoft` | `copilot` | `mai-code-2` / `mai-code-2-flash` / - / `mai-code-1.1-flash` |
 | `opencode/opencode` | `opencode` | `opencode` | `qwen4-max-free` / `mimo-v2.6-flash-free` / - / `hy4-flash-free` |
-| `openrouter/pi` | `openrouter` | `pi` | `particle-ai/particle-1:free` / `baidu/ernie-5.5-flash-preview:free` / - / `recursive/flint-v1.1:free` |
-| `nvidia/codewhale` | `nvidia` | `codewhale` | `stepfun-ai/step-5-preview` / `minimaxai/minimax-m3.1-flash` / - / `poolside/laguna-xs-2.1` |
-| `bifrost/codewhale` | `bifrost` | `codewhale` | `moonshotai/kimi-k3.1-pro` / `z-ai/glm-5.3-flash` / - / `poolside/laguna-xs-2.1` |
-| `nvidia/goose` | `nvidia` | `goose` | `nvidia/nemotron-3-ultra-550b-a55b` / `nvidia/nemotron-3.5-super-vl-120b-a12b` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
-| `bifrost/goose` | `bifrost` | `goose` | `mistralai/mistral-large-4-1t-a52b` / `thinkingmachines/inkling-2-small` / - / `nvidia/nemotron-3.5-lightning-30b-a3b` |
 
-Legacy harness names are still accepted and are resolved to their canonical harness: `anthropic/claude` ->
-`anthropic/claude-code`, `gemini/antigravity` -> `google/antigravity`, `copilot/copilot` -> `microsoft/copilot`,
-`goose/goose` -> `nvidia/goose`.
+### Model families (goose / codewhale / pi)
+
+Each family is reachable through every listed provider, so `bifrost/goose/<family>` and `nvidia/goose/<family>` serve
+the same three models. The generated catalog holds 42 `provider/agent/family` keys (5 single-family harnesses + 42
+family keys = 47 harnesses in total).
+
+| Family | Providers | `ultra` | `pro` | `lite` |
+|---|---|---|---|---|
+| `groq-hosted` | `bifrost`, `groq` | `openai/gpt-oss-120b` | `qwen/qwen3.8-27b` | `openai/gpt-oss-20b` |
+| `openrouter` | `bifrost`, `openrouter` | `particle-ai/particle-1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
+| `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
+| `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-open` | `bifrost`, `nvidia` | `moonshotai/kimi-k3.1-pro` | `z-ai/glm-5.3-flash` | `poolside/laguna-xs-2.1` |
+| `professional-open` | `bifrost`, `nvidia` | `stepfun-ai/step-5-preview` | `minimaxai/minimax-m3.1-flash` | `poolside/laguna-xs-2.1` |
+
+### Aliases
+
+Legacy names and the bare `provider/agent` keys are still accepted and resolve to a canonical harness (aliases may
+chain): `anthropic/claude` -> `anthropic/claude-code`, `gemini/antigravity` -> `google/antigravity`,
+`copilot/copilot` -> `microsoft/copilot`, `goose/goose` -> `nvidia/goose` -> `nvidia/goose/nvidia`,
+`bifrost/goose` -> `bifrost/goose/enterprise-closed`, `openrouter/pi` -> `openrouter/pi/openrouter`,
+`nvidia/codewhale` -> `nvidia/codewhale/professional-open`, `bifrost/codewhale` -> `bifrost/codewhale/enterprise-open`.
+
+Adaptive tier switching is tier-aware: the strategy ladder is filtered down to the tiers the active harness actually
+exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or up instead of stalling on a tier they
+do not have.
 
 `ralph_loop_list_harnesses` returns the canonical harness list, the legacy alias map and the provider catalog
 (api key env, base URL, CLI, API family, Decisions endpoint and Decisions model per provider).

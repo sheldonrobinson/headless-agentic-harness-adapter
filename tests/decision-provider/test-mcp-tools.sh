@@ -76,22 +76,32 @@ HARNESS_OUT=$(call_mcp \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_list_harnesses","arguments":{}}}' \
     '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"anthropic/claude"}}}' \
-    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}')
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}' \
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nvidia/goose"}}}' \
+    '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"bifrost/codewhale/enterprise-open"}}}')
 
 HARNESSES=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 2)' | head -n 1)
 ALIAS_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 3)' | head -n 1)
 UNKNOWN=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 4)' | head -n 1)
+FAMILY_ALIAS_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 5)' | head -n 1)
+FAMILY_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 6)' | head -n 1)
 
 assert_eq "list_harnesses succeeded" "true" "$(printf '%s' "${HARNESSES}" | jq -r '.result.success')"
-assert_eq "list_harnesses count" "10" "$(printf '%s' "${HARNESSES}" | jq -r '.result.count')"
+assert_eq "list_harnesses count" "47" "$(printf '%s' "${HARNESSES}" | jq -r '.result.count')"
 assert_eq "list_harnesses has google/antigravity" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("google/antigravity") != null')"
-assert_eq "list_harnesses has openrouter/pi" "true" \
-    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("openrouter/pi") != null')"
+assert_eq "list_harnesses has openrouter/pi/openrouter" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("openrouter/pi/openrouter") != null')"
+assert_eq "list_harnesses has nvidia/goose/nvidia" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("nvidia/goose/nvidia") != null')"
+assert_eq "list_harnesses has bifrost/pi/professional-open" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("bifrost/pi/professional-open") != null')"
 assert_eq "list_harnesses exposes aliases" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.aliases | length > 0')"
 assert_eq "list_harnesses alias maps to canonical" "anthropic/claude-code" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.aliases[] | select(.alias == "anthropic/claude") | .harness')"
+assert_eq "list_harnesses alias maps goose/goose" "nvidia/goose" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.aliases[] | select(.alias == "goose/goose") | .harness')"
 assert_eq "list_harnesses exposes providers" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.providers | length > 0')"
 assert_eq "list_harnesses provider openai decisions url" "https://api.openai.com/v1/decisions" \
@@ -100,6 +110,14 @@ assert_eq "get_models resolves legacy alias" "anthropic/claude-code" \
     "$(printf '%s' "${ALIAS_MODELS}" | jq -r '.result.harness')"
 assert_eq "get_models returns models for alias" "true" \
     "$(printf '%s' "${ALIAS_MODELS}" | jq -r '.result.models | length > 0')"
+assert_eq "get_models resolves bare provider/agent alias" "nvidia/goose/nvidia" \
+    "$(printf '%s' "${FAMILY_ALIAS_MODELS}" | jq -r '.result.harness')"
+assert_eq "get_models returns family models" "3" \
+    "$(printf '%s' "${FAMILY_ALIAS_MODELS}" | jq -r '.result.models | length')"
+assert_eq "get_models family harness" "bifrost/codewhale/enterprise-open" \
+    "$(printf '%s' "${FAMILY_MODELS}" | jq -r '.result.harness')"
+assert_eq "get_models family pro model" "z-ai/glm-5.3-flash" \
+    "$(printf '%s' "${FAMILY_MODELS}" | jq -r '.result.models[] | select(.tier == "pro") | .model')"
 assert_eq "get_models rejects unknown harness" "true" \
     "$(printf '%s' "${UNKNOWN}" | jq -r '(.error != null)')"
 

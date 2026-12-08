@@ -111,6 +111,12 @@ $script:MonitorAgent = Coalesce $env:RALPH_MONITOR_AGENT 'goose'
 
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
 # Sourced from references/headless-agent-harness-adapter-list.md
+#
+# Two kinds of harness keys:
+#   provider/agent         - a harness serving a single model family
+#   provider/agent/family  - a harness serving one model family out of the
+#                            shared families that goose / codewhale / pi can use
+#
 # Each entry: @{ model = 'model-name'; provider = 'provider-name'; tier = 'lite|plus|pro|ultra' }
 $script:HarnessModelCatalog = @{
     'anthropic/claude-code' = @(
@@ -126,7 +132,7 @@ $script:HarnessModelCatalog = @{
     'google/antigravity'    = @(
         @{ model='gemini-4-carbon'; provider='google'; tier='ultra' },
         @{ model='gemini-4-neon'; provider='google'; tier='pro' },
-        @{ model='gemini-4-hydrogen'; provider='google'; tier='plus' }
+        @{ model='gemini-4-hydrogen'; provider='google'; tier='lite' }
     )
     'microsoft/copilot'     = @(
         @{ model='mai-code-2'; provider='microsoft'; tier='ultra' },
@@ -138,40 +144,23 @@ $script:HarnessModelCatalog = @{
         @{ model='mimo-v2.6-flash-free'; provider='opencode'; tier='pro' },
         @{ model='hy4-flash-free'; provider='opencode'; tier='lite' }
     )
-    'openrouter/pi'         = @(
-        @{ model='particle-ai/particle-1:free'; provider='openrouter'; tier='ultra' },
-        @{ model='baidu/ernie-5.5-flash-preview:free'; provider='openrouter'; tier='pro' },
-        @{ model='recursive/flint-v1.1:free'; provider='openrouter'; tier='lite' }
-    )
-    'nvidia/codewhale'      = @(
-        @{ model='stepfun-ai/step-5-preview'; provider='nvidia'; tier='ultra' },
-        @{ model='minimaxai/minimax-m3.1-flash'; provider='nvidia'; tier='pro' },
-        @{ model='poolside/laguna-xs-2.1'; provider='nvidia'; tier='lite' }
-    )
-    'bifrost/codewhale'     = @(
-        @{ model='moonshotai/kimi-k3.1-pro'; provider='bifrost'; tier='ultra' },
-        @{ model='z-ai/glm-5.3-flash'; provider='bifrost'; tier='pro' },
-        @{ model='poolside/laguna-xs-2.1'; provider='bifrost'; tier='lite' }
-    )
-    'nvidia/goose'          = @(
-        @{ model='nvidia/nemotron-3-ultra-550b-a55b'; provider='nvidia'; tier='ultra' },
-        @{ model='nvidia/nemotron-3.5-super-vl-120b-a12b'; provider='nvidia'; tier='pro' },
-        @{ model='nvidia/nemotron-3.5-lightning-30b-a3b'; provider='nvidia'; tier='plus' }
-    )
-    'bifrost/goose'         = @(
-        @{ model='mistralai/mistral-large-4-1t-a52b'; provider='bifrost'; tier='ultra' },
-        @{ model='thinkingmachines/inkling-2-small'; provider='bifrost'; tier='pro' },
-        @{ model='nvidia/nemotron-3.5-lightning-30b-a3b'; provider='bifrost'; tier='plus' }
-    )
 }
 
-# Legacy harness aliases kept so existing profiles and configs keep working
-$script:HarnessAliases = @{
-    'anthropic/claude'   = 'anthropic/claude-code'
-    'gemini/antigravity' = 'google/antigravity'
-    'copilot/copilot'    = 'microsoft/copilot'
-    'goose/goose'        = 'nvidia/goose'
+# Model families that the goose / codewhale / pi agents can serve.
+# Each family lists the providers that can serve it; the same models are then
+# offered under every provider/agent/family key.
+$script:ModelFamilyCatalog = @{
+    'groq-hosted'       = @{ providers=@('bifrost','groq'); ultra='openai/gpt-oss-120b'; pro='qwen/qwen3.8-27b'; lite='openai/gpt-oss-20b' }
+    'openrouter'        = @{ providers=@('bifrost','openrouter'); ultra='particle-ai/particle-1:free'; pro='recursive/flint-v1.1:free'; lite='liquid/lfm-3-1.7b:free' }
+    'openrouter-nvidia' = @{ providers=@('bifrost','openrouter'); ultra='nvidia/nemotron-3-ultra-550b-a55b:free'; pro='nvidia/nemotron-3.5-super-vl:free'; lite='nvidia/nemotron-3.5-lightning:free' }
+    'nvidia'            = @{ providers=@('bifrost','nvidia'); ultra='nvidia/nemotron-3-ultra-550b-a55b'; pro='nvidia/nemotron-3.5-super-vl-120b-a12b'; lite='nvidia/nemotron-3.5-lightning-30b-a3b' }
+    'enterprise-closed' = @{ providers=@('bifrost','nvidia'); ultra='mistralai/mistral-large-4-1t-a52b'; pro='thinkingmachines/inkling-2-small'; lite='nvidia/nemotron-3.5-lightning-30b-a3b' }
+    'enterprise-open'   = @{ providers=@('bifrost','nvidia'); ultra='moonshotai/kimi-k3.1-pro'; pro='z-ai/glm-5.3-flash'; lite='poolside/laguna-xs-2.1' }
+    'professional-open' = @{ providers=@('bifrost','nvidia'); ultra='stepfun-ai/step-5-preview'; pro='minimaxai/minimax-m3.1-flash'; lite='poolside/laguna-xs-2.1' }
 }
+
+# Agents that can serve every model family.
+$script:MultiFamilyAgents = @('goose','codewhale','pi')
 
 # Harness -> agent CLI mapping (which CLI binary drives the harness)
 $script:HarnessAgents = @{
@@ -180,11 +169,37 @@ $script:HarnessAgents = @{
     'google/antigravity'    = 'agy'
     'microsoft/copilot'     = 'copilot'
     'opencode/opencode'     = 'opencode'
-    'openrouter/pi'         = 'pi'
-    'nvidia/codewhale'      = 'codewhale'
-    'bifrost/codewhale'     = 'codewhale'
-    'nvidia/goose'          = 'goose'
-    'bifrost/goose'         = 'goose'
+}
+
+# Expand each model family into provider/agent/family harness keys.
+foreach ($family in $script:ModelFamilyCatalog.Keys) {
+    $familySpec = $script:ModelFamilyCatalog[$family]
+    foreach ($provider in $familySpec.providers) {
+        foreach ($agent in $script:MultiFamilyAgents) {
+            $key = "$provider/$agent/$family"
+            $script:HarnessModelCatalog[$key] = @(
+                @{ model=$familySpec.ultra; provider=$provider; tier='ultra' },
+                @{ model=$familySpec.pro;   provider=$provider; tier='pro' },
+                @{ model=$familySpec.lite;  provider=$provider; tier='lite' }
+            )
+            $script:HarnessAgents[$key] = $agent
+        }
+    }
+}
+
+# Harness aliases kept so existing profiles and configs keep working. The bare
+# provider/agent keys for the multi-family agents resolve to their primary
+# model family; legacy names may chain through more than one alias.
+$script:HarnessAliases = @{
+    'anthropic/claude'   = 'anthropic/claude-code'
+    'gemini/antigravity' = 'google/antigravity'
+    'copilot/copilot'    = 'microsoft/copilot'
+    'goose/goose'        = 'nvidia/goose'
+    'openrouter/pi'      = 'openrouter/pi/openrouter'
+    'nvidia/codewhale'   = 'nvidia/codewhale/professional-open'
+    'bifrost/codewhale'  = 'bifrost/codewhale/enterprise-open'
+    'nvidia/goose'       = 'nvidia/goose/nvidia'
+    'bifrost/goose'      = 'bifrost/goose/enterprise-closed'
 }
 
 # Agent -> harness mapping (used to pick a harness for adaptive switching)
@@ -201,12 +216,12 @@ $script:AgentHarnesses = @{
     'copilot'     = 'microsoft/copilot'
     'microsoft'   = 'microsoft/copilot'
     'opencode'    = 'opencode/opencode'
-    'pi'          = 'openrouter/pi'
-    'openrouter'  = 'openrouter/pi'
-    'codewhale'   = 'nvidia/codewhale'
-    'nvidia'      = 'nvidia/codewhale'
-    'bifrost'     = 'bifrost/codewhale'
-    'goose'       = 'nvidia/goose'
+    'pi'          = 'openrouter/pi/openrouter'
+    'openrouter'  = 'openrouter/pi/openrouter'
+    'codewhale'   = 'nvidia/codewhale/professional-open'
+    'nvidia'      = 'nvidia/codewhale/professional-open'
+    'bifrost'     = 'bifrost/codewhale/enterprise-open'
+    'goose'       = 'nvidia/goose/nvidia'
 }
 
 # Provider catalog: REST/CLI metadata per provider
@@ -221,7 +236,7 @@ $script:ProviderCatalog = @{
     'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://build.nvidia.com/' }
     'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions'; decisionsModel='antdigital/lingdt-decision-fast-1.0:free'; docs='https://docs.getbifrost.ai/' }
     'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://console.groq.com/docs/' }
-    'typesafe'   = @{ apiKeyEnv='TYPESAFE_API_KEY'; baseUrl='https://api.typesafe.ai/v1'; cli='jev-cli'; apiFamily='SystemOne'; decisionsUrl='https://api.typesafe.ai/v1/systemone'; decisionsModel='jev-latestt'; docs='https://docs.typesafe.ai/api/system-one' }
+    'typesafe'   = @{ apiKeyEnv='TYPESAFE_API_KEY'; baseUrl='https://api.typesafe.ai/v1'; cli='jev-cli'; apiFamily='SystemOne'; decisionsUrl='https://api.typesafe.ai/v1/systemone'; decisionsModel='jev-latest'; docs='https://docs.typesafe.ai/api/system-one' }
     'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
 }
 
@@ -245,12 +260,31 @@ function Resolve-HarnessName {
     <#
     .SYNOPSIS
         Resolve a harness name (including legacy aliases) to its canonical key.
+    .DESCRIPTION
+        Aliases may chain (e.g. goose/goose -> nvidia/goose -> nvidia/goose/nvidia),
+        so they are followed until a catalog key is reached.
     #>
     param([string]$Harness)
     if (-not $Harness) { return '' }
-    if ($script:HarnessModelCatalog.ContainsKey($Harness)) { return $Harness }
-    if ($script:HarnessAliases.ContainsKey($Harness)) { return $script:HarnessAliases[$Harness] }
+    $current = $Harness
+    for ($depth = 0; $depth -lt 8; $depth++) {
+        if ($script:HarnessModelCatalog.ContainsKey($current)) { return $current }
+        if (-not $script:HarnessAliases.ContainsKey($current)) { return '' }
+        $current = $script:HarnessAliases[$current]
+        if (-not $current) { return '' }
+    }
     return ''
+}
+
+function Get-HarnessTiers {
+    <#
+    .SYNOPSIS
+        Returns the tiers a harness exposes, in catalog order.
+    #>
+    param([string]$Harness)
+    $resolved = Resolve-HarnessName -Harness $Harness
+    if (-not $resolved) { return @() }
+    return @(Get-HarnessModels -Harness $resolved | ForEach-Object { $_.tier })
 }
 
 function Get-HarnessModels {
@@ -1758,13 +1792,29 @@ function Get-AdaptiveProfileSwitch {
     $parts = $CurrentProfile -split '\|'
     $harness = $parts[0].Trim()
     $tier = if ($parts.Count -gt 1 -and $parts[1].Trim()) { $parts[1].Trim().ToLower() } else { 'ultra' }
-    if (-not (Get-HarnessModels -Harness $harness)) { return $null }
-    $idx = [Array]::IndexOf($order, $tier)
+    $resolvedHarness = Resolve-HarnessName -Harness $harness
+    if (-not $resolvedHarness) { return $null }
+    $harness = $resolvedHarness
+
+    # Restrict the strategy ladder to the tiers this harness actually exposes
+    # so a 3-tier family can still step down (or up) instead of stalling on a
+    # tier it does not have.
+    $available = @(Get-HarnessTiers -Harness $harness)
+    $effective = @($order | Where-Object { $available -contains $_ })
+    if ($effective.Count -eq 0) { return $null }
+
+    $idx = [Array]::IndexOf($effective, $tier)
     if ($idx -eq -1) {
-        $nextTier = $order[0]
+        # The current tier is not part of this family: start at the top of the
+        # ladder the family does expose.
+        $nextTier = $effective[0]
+    }
+    elseif ($idx -eq ($effective.Count - 1)) {
+        # Already at the end of the ladder: stay where we are.
+        return $null
     }
     else {
-        $nextTier = $order[($idx + 1) % $order.Count]
+        $nextTier = $effective[$idx + 1]
     }
     if (-not (Get-HarnessModelByTier -Harness $harness -Tier $nextTier)) { return $null }
     return "$harness|$nextTier"
@@ -1848,7 +1898,7 @@ function Run-Cli {
         Write-Host "  CLI Mode    : .\ralph-wiggum-loop.ps1 [options] `"task description`" [--profile nvidia/goose|pro]"
         Write-Host ""
         Write-Host "Options:"
-        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose) or harness|tier (ultra, pro, plus, lite)"
+        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, plus, lite)"
         Write-Host "  --worker-model MODEL         Worker model (default: `$env:RALPH_WORKER_MODEL)"
         Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:RALPH_WORKER_PROVIDER)"
         Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:RALPH_WORKER_AGENT)"

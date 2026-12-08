@@ -79,6 +79,13 @@ DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
 
 
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
+# Sourced from references/headless-agent-harness-adapter-list.md
+#
+# Two kinds of harness keys:
+#   provider/agent         - a harness serving a single model family
+#   provider/agent/family  - a harness serving one model family out of the
+#                            shared families that goose / codewhale / pi can use
+#
 # Each entry: "model|provider|tier" where tier is lite|plus|pro|ultra
 declare -A HARNESS_MODEL_CATALOG=(
     [anthropic/claude-code]="fable-5-2|anthropic|ultra sonnet-5-5|anthropic|pro haiku-5-5|anthropic|lite"
@@ -86,20 +93,24 @@ declare -A HARNESS_MODEL_CATALOG=(
     [google/antigravity]="gemini-4-carbon|google|ultra gemini-4-neon|google|pro gemini-4-hydrogen|google|lite"
     [microsoft/copilot]="mai-code-2|microsoft|ultra mai-code-2-flash|microsoft|pro mai-code-1.1-flash|microsoft|lite"
     [opencode/opencode]="qwen4-max-free|opencode|ultra mimo-v2.6-flash-free|opencode|pro hy4-flash-free|opencode|lite"
-    [openrouter/pi]="particle-ai/particle-1:free|openrouter|ultra baidu/ernie-5.5-flash-preview:free|openrouter|pro recursive/flint-v1.1:free|openrouter|lite"
-    [nvidia/codewhale]="stepfun-ai/step-5-preview|nvidia|ultra minimaxai/minimax-m3.1-flash|nvidia|pro poolside/laguna-xs-2.1|nvidia|lite"
-    [bifrost/codewhale]="moonshotai/kimi-k3.1-pro|bifrost|ultra z-ai/glm-5.3-flash|bifrost|pro poolside/laguna-xs-2.1|bifrost|lite"
-    [nvidia/goose]="nvidia/nemotron-3-ultra-550b-a55b|nvidia|ultra nvidia/nemotron-3.5-super-vl-120b-a12b|nvidia|pro nvidia/nemotron-3.5-lightning-30b-a3b|nvidia|lite"
-    [bifrost/goose]="mistralai/mistral-large-4-1t-a52b|bifrost|ultra thinkingmachines/inkling-2-small|bifrost|pro nvidia/nemotron-3.5-lightning-30b-a3b|bifrost|lite"
 )
 
-# Legacy harness aliases kept so existing profiles and configs keep working
-declare -A HARNESS_ALIASES=(
-    [anthropic/claude]="anthropic/claude-code"
-    [gemini/antigravity]="google/antigravity"
-    [copilot/copilot]="microsoft/copilot"
-    [goose/goose]="nvidia/goose"
+# Model families that the goose / codewhale / pi agents can serve.
+# Each entry: "provider1,provider2|ultraModel|proModel|liteModel"
+# A family is reachable through every listed provider, so the same models are
+# offered under each provider key.
+declare -A MODEL_FAMILY_CATALOG=(
+    [groq-hosted]="bifrost,groq|openai/gpt-oss-120b|qwen/qwen3.8-27b|openai/gpt-oss-20b"
+    [openrouter]="bifrost,openrouter|particle-ai/particle-1:free|recursive/flint-v1.1:free|liquid/lfm-3-1.7b:free"
+    [openrouter-nvidia]="bifrost,openrouter|nvidia/nemotron-3-ultra-550b-a55b:free|nvidia/nemotron-3.5-super-vl:free|nvidia/nemotron-3.5-lightning:free"
+    [nvidia]="bifrost,nvidia|nvidia/nemotron-3-ultra-550b-a55b|nvidia/nemotron-3.5-super-vl-120b-a12b|nvidia/nemotron-3.5-lightning-30b-a3b"
+    [enterprise-closed]="bifrost,nvidia|mistralai/mistral-large-4-1t-a52b|thinkingmachines/inkling-2-small|nvidia/nemotron-3.5-lightning-30b-a3b"
+    [enterprise-open]="bifrost,nvidia|moonshotai/kimi-k3.1-pro|z-ai/glm-5.3-flash|poolside/laguna-xs-2.1"
+    [professional-open]="bifrost,nvidia|stepfun-ai/step-5-preview|minimaxai/minimax-m3.1-flash|poolside/laguna-xs-2.1"
 )
+
+# Agents that can serve every model family.
+MULTI_FAMILY_AGENTS="goose codewhale pi"
 
 # Harness -> agent CLI mapping (which CLI binary drives the harness)
 declare -A HARNESS_AGENTS=(
@@ -108,11 +119,36 @@ declare -A HARNESS_AGENTS=(
     [google/antigravity]="agy"
     [microsoft/copilot]="copilot"
     [opencode/opencode]="opencode"
-    [openrouter/pi]="pi"
-    [nvidia/codewhale]="codewhale"
-    [bifrost/codewhale]="codewhale"
-    [nvidia/goose]="goose"
-    [bifrost/goose]="goose"
+)
+
+# Expand each model family into provider/agent/family harness keys.
+for _mf_family in "${!MODEL_FAMILY_CATALOG[@]}"; do
+    _mf_spec="${MODEL_FAMILY_CATALOG[${_mf_family}]}"
+    _mf_providers=$(printf '%s' "${_mf_spec}" | cut -d'|' -f1)
+    _mf_ultra=$(printf '%s' "${_mf_spec}" | cut -d'|' -f2)
+    _mf_pro=$(printf '%s' "${_mf_spec}" | cut -d'|' -f3)
+    _mf_lite=$(printf '%s' "${_mf_spec}" | cut -d'|' -f4)
+    for _mf_provider in $(printf '%s' "${_mf_providers}" | tr ',' ' '); do
+        for _mf_agent in ${MULTI_FAMILY_AGENTS}; do
+            HARNESS_MODEL_CATALOG["${_mf_provider}/${_mf_agent}/${_mf_family}"]="${_mf_ultra}|${_mf_provider}|ultra ${_mf_pro}|${_mf_provider}|pro ${_mf_lite}|${_mf_provider}|lite"
+            HARNESS_AGENTS["${_mf_provider}/${_mf_agent}/${_mf_family}"]="${_mf_agent}"
+        done
+    done
+done
+
+# Harness aliases kept so existing profiles and configs keep working. The bare
+# provider/agent keys for the multi-family agents resolve to their primary
+# model family; legacy names may chain through more than one alias.
+declare -A HARNESS_ALIASES=(
+    [anthropic/claude]="anthropic/claude-code"
+    [gemini/antigravity]="google/antigravity"
+    [copilot/copilot]="microsoft/copilot"
+    [goose/goose]="nvidia/goose"
+    [openrouter/pi]="openrouter/pi/openrouter"
+    [nvidia/codewhale]="nvidia/codewhale/professional-open"
+    [bifrost/codewhale]="bifrost/codewhale/enterprise-open"
+    [nvidia/goose]="nvidia/goose/nvidia"
+    [bifrost/goose]="bifrost/goose/enterprise-closed"
 )
 
 # Agent -> harness mapping (used to pick a harness for adaptive switching)
@@ -129,12 +165,12 @@ declare -A AGENT_HARNESSES=(
     [copilot]="microsoft/copilot"
     [microsoft]="microsoft/copilot"
     [opencode]="opencode/opencode"
-    [pi]="openrouter/pi"
-    [openrouter]="openrouter/pi"
-    [codewhale]="nvidia/codewhale"
-    [nvidia]="nvidia/codewhale"
-    [bifrost]="bifrost/codewhale"
-    [goose]="nvidia/goose"
+    [pi]="openrouter/pi/openrouter"
+    [openrouter]="openrouter/pi/openrouter"
+    [codewhale]="nvidia/codewhale/professional-open"
+    [nvidia]="nvidia/codewhale/professional-open"
+    [bifrost]="bifrost/codewhale/enterprise-open"
+    [goose]="nvidia/goose/nvidia"
 )
 
 # Provider catalog: REST/CLI metadata per provider
@@ -150,7 +186,7 @@ declare -A PROVIDER_CATALOG=(
     [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|https://aisenseapi.com/services/v1/decide||https://build.nvidia.com/"
     [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/v1/decisions|antdigital/lingdt-decision-fast-1.0:free|https://docs.getbifrost.ai/"
     [groq]="GROQ_API_KEY|https://api.groq.com/openai/||Responses||https://console.groq.com/docs/"
-    [typesafe]="TYPESAFE_API_KEY|https://api.typesafe.ai/v1|jev-cli|SystemOne|https://api.typesafe.ai/v1/systemone|jev-latestt|https://docs.typesafe.ai/api/system-one"
+    [typesafe]="TYPESAFE_API_KEY|https://api.typesafe.ai/v1|jev-cli|SystemOne|https://api.typesafe.ai/v1/systemone|jev-latest|https://docs.typesafe.ai/api/system-one"
     [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide||https://aisense.no/free-public-api-decide-api-endpoint"
 )
 
@@ -397,16 +433,37 @@ resolve_harness_name() {
     if [ -z "${_rhn_harness}" ]; then
         return 1
     fi
-    if [ -n "${HARNESS_MODEL_CATALOG[${_rhn_harness}]:-}" ]; then
-        printf '%s' "${_rhn_harness}"
-        return 0
-    fi
-    _rhn_alias="${HARNESS_ALIASES[${_rhn_harness}]:-}"
-    if [ -n "${_rhn_alias}" ] && [ -n "${HARNESS_MODEL_CATALOG[${_rhn_alias}]:-}" ]; then
-        printf '%s' "${_rhn_alias}"
-        return 0
-    fi
+    # Aliases may chain (e.g. goose/goose -> nvidia/goose -> nvidia/goose/nvidia),
+    # so follow them until a catalog key is reached.
+    _rhn_depth=0
+    while [ "${_rhn_depth}" -lt 8 ]; do
+        if [ -n "${HARNESS_MODEL_CATALOG[${_rhn_harness}]:-}" ]; then
+            printf '%s' "${_rhn_harness}"
+            return 0
+        fi
+        _rhn_alias="${HARNESS_ALIASES[${_rhn_harness}]:-}"
+        if [ -z "${_rhn_alias}" ]; then
+            return 1
+        fi
+        _rhn_harness="${_rhn_alias}"
+        _rhn_depth=$((_rhn_depth + 1))
+    done
     return 1
+}
+
+# Returns the tiers a harness exposes, one per line, in catalog order.
+harness_tiers() {
+    _ht_harness=$(resolve_harness_name "${1:-}" || printf '')
+    if [ -z "${_ht_harness}" ]; then
+        return 1
+    fi
+    _ht_models="${HARNESS_MODEL_CATALOG[${_ht_harness}]:-}"
+    if [ -z "${_ht_models}" ]; then
+        return 1
+    fi
+    for _ht_entry in ${_ht_models}; do
+        printf '%s\n' "$(printf '%s' "${_ht_entry}" | cut -d'|' -f3)"
+    done
 }
 
 # Returns the "model|provider|tier" catalog entry for a harness/tier pair
@@ -617,9 +674,19 @@ get_adaptive_profile_switch() {
                 return
             fi
             _gaps_harness="${_gaps_resolved}"
+            # Restrict the strategy ladder to the tiers this harness actually
+            # exposes so a 3-tier family can still step down (or up) instead of
+            # stalling on a tier it does not have.
+            _gaps_available=" $(harness_tiers "${_gaps_harness}" | tr '\n' ' ')"
+            _gaps_effective=""
+            for _gaps_item in ${_gaps_order}; do
+                case "${_gaps_available}" in
+                    *" ${_gaps_item} "*) _gaps_effective="${_gaps_effective} ${_gaps_item}" ;;
+                esac
+            done
             _gaps_next=""
             _gaps_found="false"
-            for _gaps_item in ${_gaps_order}; do
+            for _gaps_item in ${_gaps_effective}; do
                 if [ "${_gaps_found}" = "true" ]; then
                     _gaps_next="${_gaps_item}"
                     break
@@ -628,8 +695,14 @@ get_adaptive_profile_switch() {
                     _gaps_found="true"
                 fi
             done
-            if [ -z "${_gaps_next}" ]; then
-                _gaps_next=$(printf '%s' "${_gaps_order}" | awk '{print $1}')
+            if [ "${_gaps_found}" != "true" ]; then
+                # The current tier is not part of this family: start at the top
+                # of the ladder the family does expose.
+                _gaps_next=$(printf '%s' "${_gaps_effective}" | awk '{print $1}')
+            elif [ -z "${_gaps_next}" ]; then
+                # Already at the end of the ladder: stay where we are.
+                echo ""
+                return
             fi
             _gaps_entry="$(harness_entry_by_tier "${_gaps_harness}" "${_gaps_next}" || true)"
             if [ -z "${_gaps_entry}" ]; then
@@ -2128,7 +2201,7 @@ run_cli() {
                 echo "  CLI Mode    : $0 [options] \"task description\" [--profile nvidia/goose|pro]"
                 echo ""
                 echo "Options:"
-                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose) or harness|tier (ultra, pro, plus, lite)"
+                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, plus, lite)"
                 echo "  --worker-model MODEL         Worker model (default: \$RALPH_WORKER_MODEL)"
                 echo "  --worker-provider PROVIDER   Worker provider (default: \$RALPH_WORKER_PROVIDER)"
                 echo "  --worker-agent AGENT         Worker agent (default: \$RALPH_WORKER_AGENT)"

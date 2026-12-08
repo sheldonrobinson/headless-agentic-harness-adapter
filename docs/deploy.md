@@ -97,7 +97,7 @@ The plugin includes `mcp.json` conforming to the Agent Plugins v1.0.0 specificat
 }
 ```
 
-### Windows — PowerShell (`stdio`)
+### Windows â€” PowerShell (`stdio`)
 ```json
 {
   "mcpServers": {
@@ -131,7 +131,7 @@ The plugin includes `mcp.json` conforming to the Agent Plugins v1.0.0 specificat
 
 To use the `ralph-wiggum-loop-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP service for your OS using `script-runner`:
 
-- **Linux / macOS (Bash — requires `jq` and `socat` or `nc`):**
+- **Linux / macOS (Bash â€” requires `jq` and `socat` or `nc`):**
   ```bash
   # Start background service
   ./bin/script-runner.sh start-http-server start --host 127.0.0.1 --port 8080
@@ -141,7 +141,7 @@ To use the `ralph-wiggum-loop-http` entry (`http://127.0.0.1:8080/mcp`), start t
   ./bin/script-runner.sh start-http-server stop
   ```
 
-- **Windows (PowerShell — uses built-in `.NET HttpListener`):**
+- **Windows (PowerShell â€” uses built-in `.NET HttpListener`):**
   ```powershell
   # Start background service
   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http-server start --host 127.0.0.1 --port 8080
@@ -188,18 +188,24 @@ Profiles are resolved from the dynamic harness catalog (see
 
 | Example | Meaning |
 |---------|---------|
-| `--profile nvidia/goose` | `nvidia/goose` harness at the default `ultra` tier |
-| `--profile nvidia/goose\|pro` | `nvidia/goose` harness at the `pro` tier |
+| `--profile nvidia/goose/nvidia` | `nvidia/goose/nvidia` harness at the default `ultra` tier |
+| `--profile nvidia/goose/nvidia\|pro` | `nvidia/goose/nvidia` harness at the `pro` tier |
+| `--profile bifrost/goose/enterprise-open\|pro` | `bifrost/goose/enterprise-open` harness at the `pro` tier |
 | `--profile openai/codex\|lite` | `openai/codex` harness at the `lite` tier |
 
+Harness keys are either `provider/agent` (single-family harnesses) or `provider/agent/family` (the `goose`, `codewhale`
+and `pi` agents with one of the seven model families). Legacy names such as `nvidia/goose` still resolve through the
+alias map.
+
 Adaptive switching moves a session between the tiers of the active harness (`ultra` -> `pro` -> `plus` -> `lite`)
-according to the selected strategy (`quality`, `price`, `balanced`).
+according to the selected strategy (`quality`, `price`, `balanced`). The ladder is filtered down to the tiers the active
+harness actually exposes, so the three-tier model families still step down or up instead of stalling.
 
 ---
 
 ## 6. Prerequisites
 
-- `jq` — JSON processor
+- `jq` â€” JSON processor
   - Linux: `apt-get install jq` / `yum install jq` / `apk add jq`
   - macOS: `brew install jq`
   - Windows: `choco install jq` / `winget install jqlang.jq` / `scoop install jq`
@@ -226,7 +232,7 @@ according to the selected strategy (`quality`, `price`, `balanced`).
 
 ```bash
 # Run automated Worker/Reviewer loop via CLI (Linux/macOS)
-./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
+./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
 # Start in-session Stop-hook loop (.agents/ralph-loop.local.md)
 ./bin/script-runner.sh setup-ralph-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
@@ -237,7 +243,7 @@ according to the selected strategy (`quality`, `price`, `balanced`).
 
 ```powershell
 # Run automated Worker/Reviewer loop via CLI (Windows PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose|pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
 # Start in-session Stop-hook loop (.agents/ralph-loop.local.md)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-ralph-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
