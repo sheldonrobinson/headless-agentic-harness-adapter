@@ -403,15 +403,14 @@ One common semantic question is used for the review flow:
 
 A second question, `ralph_monitor` (`proceed` / `interrupt`), drives the monitor stage.
 
-### 5.3 Modes
+The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
+It returns typed judgments and probabilities (not actionable written feedback). Configure with
+`RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`, `RALPH_DECISION_SHIP_MIN_PROBABILITY`,
+`RALPH_DECISION_REVISE_MIN_PROBABILITY`, and `RALPH_DECISION_TIMEOUT_SECONDS`.
 
-| Mode | Behaviour |
-|---|---|
-| `off` (default) | Exactly the current behaviour; no decision-service request is made |
-| `shadow` | Both the decision service and the existing reviewer run; the reviewer decides while agreement, probabilities, latency, and failures are recorded |
-| `hybrid` | The typed judgment routes the review: accepted `REVISE` forces a feedback-specific reviewer prompt (non-empty `FEEDBACK` required), accepted `SHIP` requires generative confirmation, and low confidence / `insufficient_evidence` / refusal / error abstain and fall back to the full reviewer |
-
-Enable `hybrid` only after evaluating `shadow` results with real credentials and representative Ralph tasks.
+The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
+for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
+as a callable tool.
 
 ### 5.4 Thresholds (bootstrap values, not calibrated defaults)
 
@@ -469,26 +468,26 @@ The monitor stage wraps both the **Work** and **Review** stages:
 
 The Ralph Loop supports two execution modes for handling interrupts and hint injections:
 
-**Interactive mode (default):** When the Monitor Stage requests an interrupt, the loop exits with CLI code `2` (or MCP
+**Interactive mode (`-i`):** When the Monitor Stage requests an interrupt, the loop exits with CLI code `2` (or MCP
 result `interrupted: true`). The session state is persisted to `monitor-checkpoint.json`, and the user resumes later by
 re-running with the same session ID.
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Resume from the interrupted checkpoint
-./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 --mode interactive
+./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 -i
 ```
 
-**Autonomous mode:** The loop attempts to resolve blockers automatically — adaptive tier switch, guidance hint injection,
-and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks.
+**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically — adaptive tier
+switch, guidance hint injection, and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop
+blocks.
 
 ```bash
-# Auto-resolve blockers up to 5 times
+# Auto-resolve blockers up to 5 times (default mode, no -i flag)
 ./bin/ralph-wiggum-loop.sh "Implement feature X" \
   --profile nvidia/goose/nvidia|pro \
-  --mode autonomous \
   --max-autonomous-retries 5
 ```
 

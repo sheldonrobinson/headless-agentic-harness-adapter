@@ -166,56 +166,35 @@ function Call-ReviewerLlm {
     return $global:RalphStubReviewerOutput
 }
 
-# 7a. Typed REVISE but the reviewer produced no feedback -> block, never invent feedback
+# 7a. Reviewer returns REVISE without feedback -> REVISE with empty feedback (no blocking)
 $rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
-Assert-Eq 'hybrid revise without feedback blocks' 'True' $rev.blocked
-Assert-Eq 'hybrid revise without feedback decision' 'REVISE' $rev.decision
-Assert-Eq 'hybrid revise without feedback stays empty' '' $rev.feedback
-Assert-True 'hybrid revise without feedback reason' ("$($rev.fallbackReason)".Contains('actionable feedback'))
+Assert-Eq 'reviewer revise without feedback not blocked' 'False' $rev.blocked
+Assert-Eq 'reviewer revise without feedback decision' 'REVISE' $rev.decision
+Assert-Eq 'reviewer revise without feedback stays empty' '' $rev.feedback
 
-# 7b. Typed REVISE but the reviewer says SHIP -> unresolvable disagreement blocks
+# 7b. Reviewer returns SHIP -> SHIP
 $global:RalphStubReviewerOutput = "DECISION: SHIP"
 $rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
-Assert-Eq 'hybrid disagreement blocks' 'True' $rev.blocked
-Assert-True 'hybrid disagreement reason' ("$($rev.fallbackReason)".Contains('unresolvable disagreement'))
+Assert-Eq 'reviewer ship decision' 'SHIP' $rev.decision
+Assert-Eq 'reviewer ship not blocked' 'False' $rev.blocked
 
-# 7c. Typed REVISE confirmed with actionable feedback -> REVISE with that feedback
+# 7c. Reviewer returns REVISE with actionable feedback -> REVISE with that feedback
 $global:RalphStubReviewerOutput = "DECISION: REVISE`nFEEDBACK: the parser drops the last record"
 $rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
-Assert-Eq 'hybrid revise with feedback decision' 'REVISE' $rev.decision
-Assert-Eq 'hybrid revise with feedback text' 'the parser drops the last record' $rev.feedback
-Assert-Eq 'hybrid revise with feedback not blocked' 'False' $rev.blocked
+Assert-Eq 'reviewer revise with feedback decision' 'REVISE' $rev.decision
+Assert-Eq 'reviewer revise with feedback text' 'the parser drops the last record' $rev.feedback
+Assert-Eq 'reviewer revise with feedback not blocked' 'False' $rev.blocked
 
-# 7d. Typed SHIP downgraded when the generative reviewer reports REVISE
-$global:RalphStubProviderResult = [ordered]@{
-    schemaVersion      = 1
-    provider           = 'gemini'
-    model              = 'gemini-decision-1'
-    status             = 'answered'
-    question           = 'ralph_review'
-    selected           = 'ship'
-    decision           = 'SHIP'
-    selectedProbability = 0.97
-    confidence         = 0.93
-    probabilities       = [ordered]@{ ship = 0.97; revise = 0.02; insufficient_evidence = 0.01 }
-    fallbackReason      = $null
-}
-$rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
-    -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
-Assert-Eq 'typed ship downgraded to revise' 'REVISE' $rev.decision
-Assert-Eq 'typed ship downgrade keeps feedback' 'the parser drops the last record' $rev.feedback
-Assert-Eq 'typed ship downgrade not blocked' 'False' $rev.blocked
-
-# 7e. Typed SHIP confirmed by the generative reviewer -> SHIP
+# 7d. Reviewer returns SHIP -> SHIP (decision provider is a standalone service, not part of review)
 $global:RalphStubReviewerOutput = "DECISION: SHIP"
 $rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
-Assert-Eq 'typed ship confirmed' 'SHIP' $rev.decision
-Assert-Eq 'typed ship confirmed not blocked' 'False' $rev.blocked
-Assert-Eq 'typed ship confirmed agreement' 'True' $rev.agreement
+Assert-Eq 'reviewer confirmed ship' 'SHIP' $rev.decision
+Assert-Eq 'reviewer confirmed ship not blocked' 'False' $rev.blocked
+Assert-Eq 'reviewer confirmed ship agreement is null' $null $rev.agreement
 
 # ---------------------------------------------------------------------------
 # MCP compatibility: ralph_loop_submit_review is unchanged and add_hint exists.

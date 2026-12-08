@@ -48,16 +48,18 @@ CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured,
   session/history), or `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with
   `RALPH_GOAL_DECISION_MODEL`, `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`, and
   `RALPH_GOAL_DECISION_STRATEGY`.
-- **Typed Decisions API layer (optional, disabled by default):** Set `RALPH_DECISION_MODE=shadow` to record agreement and
-  telemetry without changing behaviour, then `hybrid` once shadow results have been evaluated. Providers: `openai`,
+- **Typed Decisions API layer (optional):** A standalone callable service that can be invoked by the Monitor Stage,
+  Worker, or Reviewer. It returns typed judgments and probabilities (not actionable written feedback). Configure with
+  `RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`, `RALPH_DECISION_SHIP_MIN_PROBABILITY`,
+  `RALPH_DECISION_REVISE_MIN_PROBABILITY`, and `RALPH_DECISION_TIMEOUT_SECONDS`. Providers: `openai`,
   `azure-openai`, `gemini`, `microsoft-foundry`. The existing generative reviewer always remains responsible for actionable
   `REVISE` feedback, for confirming a typed `SHIP`, and for every fallback.
-- **Monitor stage:** In `hybrid` mode the monitor stage wraps the Work and Review stages and can interrupt the loop or
-  inject hints. Add hints with `ralph_loop_add_hint`; an interrupt is reported as `interrupted` with a monitor checkpoint
-  so the same session can be resumed.
-- **Execution modes:** `--mode interactive` (default) exits on interrupt and waits for the user to resume via
-  `ralph_loop_resume`; `--mode autonomous` auto-resolves blockers via adaptive tier switch, hint injection, and retry,
-  up to `--max-autonomous-retries` times.
+- **Monitor stage:** The monitor stage wraps the Work and Review stages and can interrupt the loop or inject hints. Add
+  hints with `ralph_loop_add_hint`; an interrupt is reported as `interrupted` with a monitor checkpoint so the same
+  session can be resumed.
+- **Execution modes:** `-i` (interactive) exits on interrupt and waits for the user to resume via `ralph_loop_resume`;
+  absent `-i` (autonomous, default) auto-resolves blockers via adaptive tier switch, hint injection, and retry, up to
+  `--max-autonomous-retries` times.
 - **Harness / provider selection:** `--profile <harness>` or `--profile <harness>|<tier>` selects from the refreshed
   catalog (tiers `ultra`, `pro`, `plus`, `lite`). Single-family harnesses are `anthropic/claude-code`, `openai/codex`,
   `google/antigravity`, `microsoft/copilot` and `opencode/opencode`. The `goose`, `codewhale` and `pi` agents can each

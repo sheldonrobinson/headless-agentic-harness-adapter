@@ -1907,20 +1907,14 @@ invoke_ralph_monitor_stage() {
     _irms_cfg=$(get_config "${_irms_session}")
     if [ -z "${_irms_cfg}" ]; then _irms_cfg="null"; fi
     _irms_settings=$(dp_get_settings "${_irms_cfg}")
-    _irms_mode=$(printf '%s' "${_irms_settings}" | jq -r '.mode // "off"')
     _irms_provider=$(printf '%s' "${_irms_settings}" | jq -r '.provider // ""')
     _irms_model=$(printf '%s' "${_irms_settings}" | jq -r '.model // ""')
     _irms_supported=$(printf '%s' "${_irms_settings}" | jq -r '.supported // false')
 
     _irms_hint_text=$(get_ralph_hint_text "${_irms_session}")
 
-    # off / shadow: the monitor stage never changes loop behaviour.
-    if [ "${_irms_mode}" != "hybrid" ]; then
-        jq -nc --argjson hints "${_irms_hints}" --arg hintText "${_irms_hint_text}" \
-            '{action:"continue",interrupted:false,reason:"",hints:$hints,hintText:$hintText,decision:null}'
-        return 0
-    fi
-
+    # The decision provider is a callable service - the monitor can invoke it
+    # directly to check whether it should interrupt the current stage.
     if [ "${_irms_supported}" != "true" ] || [ -z "${_irms_provider}" ] || [ -z "${_irms_model}" ]; then
         jq -nc --argjson hints "${_irms_hints}" --arg hintText "${_irms_hint_text}" \
             --arg reason "decision provider not configured" \
@@ -2044,123 +2038,11 @@ invoke_ralph_review() {
     _irr_hints="${15:-}"
     _irr_tests="${16:-}"
 
-    _irr_cfg=$(get_config "${_irr_session}")
-    if [ -z "${_irr_cfg}" ]; then _irr_cfg="null"; fi
-    _irr_settings=$(dp_get_settings "${_irr_cfg}")
-    _irr_mode=$(printf '%s' "${_irr_settings}" | jq -r '.mode // "off"')
-    _irr_provider=$(printf '%s' "${_irr_settings}" | jq -r '.provider // ""')
-    _irr_model=$(printf '%s' "${_irr_settings}" | jq -r '.model // ""')
-    _irr_supported=$(printf '%s' "${_irr_settings}" | jq -r '.supported // false')
-
-    _irr_gen_args="${_irr_task} ${_irr_work} ${_irr_summary} ${_irr_iteration} ${_irr_session} ${_irr_rm} ${_irr_rp} ${_irr_ra} ${_irr_rg} ${_irr_mm} ${_irr_mp} ${_irr_ma} ${_irr_existing} ${_irr_hints}"
-
-    # OFF: exactly the current behaviour, no decision service request.
-    if [ "${_irr_mode}" = "off" ]; then
-        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
-        jq -nc --argjson gen "${_irr_gen}" \
-            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:null}'
-        return 0
-    fi
-
-    if [ "${_irr_supported}" != "true" ] || [ -z "${_irr_provider}" ] || [ -z "${_irr_model}" ]; then
-        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
-        jq -nc --argjson gen "${_irr_gen}" \
-            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:"decision provider not configured"}'
-        return 0
-    fi
-
-    _irr_evidence=$(dp_new_evidence "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_feedback}" "${_irr_rg}" "${_irr_tests}" "review" "${_irr_iteration}" "[]")
-    _irr_start=$(date +%s 2>/dev/null || echo 0)
-    _irr_normalized=$(dp_invoke "${_irr_provider}" "${_irr_model}" "ralph_review" '["ship","revise","insufficient_evidence"]' "${_irr_evidence}" "${_irr_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
-    _irr_end=$(date +%s 2>/dev/null || echo 0)
-    _irr_latency=$(( (_irr_end - _irr_start) * 1000 ))
-    case "${_irr_latency}" in
-        ''|*[!0-9]*) _irr_latency="0" ;;
-    esac
-    _irr_verdict=$(dp_thresholds "${_irr_normalized}" "${_irr_settings}")
-    _irr_accepted=$(printf '%s' "${_irr_verdict}" | jq -r '.accepted // false')
-    _irr_verdict_decision=$(printf '%s' "${_irr_verdict}" | jq -r '.decision // ""')
-    _irr_verdict_reason=$(printf '%s' "${_irr_verdict}" | jq -r '.reason // ""')
-
-    # SHADOW: the existing reviewer decides; record agreement and telemetry.
-    if [ "${_irr_mode}" = "shadow" ]; then
-        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
-        _irr_agreement="null"
-        if [ -n "${_irr_verdict_decision}" ]; then
-            _irr_gen_decision=$(printf '%s' "${_irr_gen}" | jq -r '.decision // ""')
-            if [ "${_irr_gen_decision}" = "${_irr_verdict_decision}" ]; then
-                _irr_agreement="true"
-            else
-                _irr_agreement="false"
-            fi
-        fi
-        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "shadow" "${_irr_agreement}" "shadow" "${_irr_latency}" || true
-        _irr_fallback=$(printf '%s' "${_irr_normalized}" | jq -r '.fallbackReason // ""')
-        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-            --argjson agreement "${_irr_agreement}" --arg fallbackReason "${_irr_fallback}" \
-            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:$agreement,blocked:false,fallbackReason:(if $fallbackReason=="" then null else $fallbackReason end)}'
-        return 0
-    fi
-
-    # HYBRID: low confidence / insufficient evidence / refusal / error abstain
-    # and fall back to the full generative reviewer path.
-    if [ "${_irr_accepted}" != "true" ]; then
-        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
-        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "fallback" "${_irr_latency}" || true
-        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-            --arg fallbackReason "${_irr_verdict_reason}" \
-            '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:null,blocked:false,fallbackReason:(if $fallbackReason=="" then null else $fallbackReason end)}'
-        return 0
-    fi
-
-    if [ "${_irr_verdict_decision}" = "REVISE" ]; then
-        # Typed REVISE: the generative reviewer must produce actionable feedback.
-        _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "REVISE")
-        _irr_gen_decision=$(printf '%s' "${_irr_gen}" | jq -r '.decision // ""')
-        _irr_gen_feedback=$(printf '%s' "${_irr_gen}" | jq -r '.feedback // ""')
-        if [ "${_irr_gen_decision}" = "REVISE" ] && [ -n "${_irr_gen_feedback}" ]; then
-            save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "true" "revise" "${_irr_latency}" || true
-            jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-                '{decision:"REVISE",feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:true,blocked:false,fallbackReason:null}'
-            return 0
-        fi
-        # Unresolvable disagreement or missing actionable feedback: block and
-        # escalate for manual review rather than inventing feedback.
-        _irr_reason="decision provider requested REVISE but the generative reviewer did not produce actionable feedback"
-        if [ "${_irr_gen_decision}" = "SHIP" ]; then
-            _irr_reason="unresolvable disagreement: decision provider requested REVISE but the generative reviewer returned SHIP"
-        fi
-        block_iteration "${_irr_session}" "${_irr_reason}"
-        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "blocked" "${_irr_latency}" || true
-        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-            --arg fallbackReason "${_irr_reason}" \
-            '{decision:"REVISE",feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:false,blocked:true,fallbackReason:$fallbackReason}'
-        return 0
-    fi
-
-    # Typed SHIP: initially require generative confirmation.
-    _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "SHIP")
-    _irr_gen_decision=$(printf '%s' "${_irr_gen}" | jq -r '.decision // ""')
-    _irr_gen_feedback=$(printf '%s' "${_irr_gen}" | jq -r '.feedback // ""')
-    if [ "${_irr_gen_decision}" = "SHIP" ]; then
-        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "true" "ship" "${_irr_latency}" || true
-        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-            '{decision:"SHIP",feedback:"",raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:true,blocked:false,fallbackReason:null}'
-        return 0
-    fi
-    if [ "${_irr_gen_decision}" = "REVISE" ] && [ -n "${_irr_gen_feedback}" ]; then
-        # Conservative downgrade.
-        save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "downgraded" "${_irr_latency}" || true
-        jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-            --arg fallbackReason "typed SHIP was not confirmed by the generative reviewer" \
-            '{decision:"REVISE",feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:false,blocked:false,fallbackReason:$fallbackReason}'
-        return 0
-    fi
-
-    save_decision_service_metadata "${_irr_session}" "${_irr_normalized}" "hybrid" "false" "fallback" "${_irr_latency}" || true
-    jq -nc --argjson gen "${_irr_gen}" --argjson providerResult "${_irr_normalized}" \
-        --arg fallbackReason "generative reviewer did not confirm the typed SHIP decision" \
-        '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:$providerResult,agreement:false,blocked:false,fallbackReason:$fallbackReason}'
+    # The decision provider is now a standalone callable service - it is NOT
+    # invoked here. The generative reviewer handles the actual review.
+    _irr_gen=$(invoke_generative_ralph_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+    jq -nc --argjson gen "${_irr_gen}" \
+        '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:null}'
 }
 
 # =============================================================================
@@ -2169,7 +2051,8 @@ invoke_ralph_review() {
 run_cli() {
     _rc_adaptive="false"
     _rc_strategy="balanced"
-    _rc_mode="interactive"
+    _rc_mode="autonomous"
+    _rc_interactive="false"
     _rc_max_autonomous_retries=3
     _rc_max_iter_set="false"
     _rc_agent_set="false"
@@ -2214,7 +2097,7 @@ run_cli() {
                 echo "  --monitor-provider PROVIDER  Monitor provider (default: \$RALPH_MONITOR_PROVIDER)"
                 echo "  --monitor-agent AGENT        Monitor agent (default: \$RALPH_MONITOR_AGENT)"
                 echo "  --max-iterations N           Max iterations, -1 for infinite (default: \$RALPH_MAX_ITERATIONS)"
-                echo "  --mode MODE                  Execution mode: interactive (default) or autonomous"
+                echo "  -i                           Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers."
                 echo "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
                 echo "  --work-guidelines FILE       Work guidelines/recipe file (default: \$RALPH_WORK_GUIDELINES)"
                 echo "  --review-guidelines FILE     Review guidelines/recipe file (default: \$RALPH_REVIEW_GUIDELINES)"
@@ -2303,9 +2186,10 @@ run_cli() {
                 _rc_strategy="${2:-balanced}"
                 shift 2
                 ;;
-            --mode)
-                _rc_mode="${2:-interactive}"
-                shift 2
+            -i)
+                _rc_interactive="true"
+                _rc_mode="interactive"
+                shift
                 ;;
             --max-autonomous-retries)
                 _rc_max_autonomous_retries="${2:-3}"
@@ -2546,7 +2430,7 @@ run_cli() {
         _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
         _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
         if [ "${_rc_mw_interrupted}" = "true" ]; then
-            if [ "${_rc_mode}" = "autonomous" ]; then
+            if [ "${_rc_interactive}" != "true" ]; then
                 _rc_autonomous_resolved="false"
                 _rc_autonomous_attempt=1
                 while [ "${_rc_autonomous_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
@@ -2615,7 +2499,7 @@ run_cli() {
         case "${_rc_w_out}" in
             RATE_LIMIT_EXCEEDED*|'')
                 _rc_wrl_resolved="false"
-                if [ "${_rc_mode}" = "autonomous" ]; then
+                if [ "${_rc_interactive}" != "true" ]; then
                     _rc_wrl_attempt=1
                     while [ "${_rc_wrl_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
                         echo "[AUTONOMOUS] Attempt ${_rc_wrl_attempt}/${_rc_max_autonomous_retries} to resolve WORK rate limit" >&2
@@ -2693,7 +2577,7 @@ run_cli() {
         _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
         _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
         if [ "${_rc_mr_interrupted}" = "true" ]; then
-            if [ "${_rc_mode}" = "autonomous" ]; then
+            if [ "${_rc_interactive}" != "true" ]; then
                 _rc_autonomous_resolved="false"
                 _rc_autonomous_attempt=1
                 while [ "${_rc_autonomous_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
@@ -2762,7 +2646,7 @@ run_cli() {
         _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
         if [ "${_rc_failed}" = "true" ]; then
             _rc_rrl_resolved="false"
-            if [ "${_rc_mode}" = "autonomous" ]; then
+            if [ "${_rc_interactive}" != "true" ]; then
                 _rc_rrl_attempt=1
                 while [ "${_rc_rrl_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
                     echo "[AUTONOMOUS] Attempt ${_rc_rrl_attempt}/${_rc_max_autonomous_retries} to resolve REVIEW rate limit" >&2
@@ -3180,7 +3064,9 @@ handle_resume() {
     _hr_id="${1}"
     _hr_params="${2:-"{}"}"
     _hr_session=$(printf '%s\n' "${_hr_params}" | jq -r '.sessionId // .session_id // "default"')
-    _hr_mode=$(printf '%s\n' "${_hr_params}" | jq -r '.mode // "interactive"')
+    _hr_interactive=$(printf '%s\n' "${_hr_params}" | jq -r '.i // false')
+    _hr_mode="autonomous"
+    if [ "${_hr_interactive}" = "true" ]; then _hr_mode="interactive"; fi
     _hr_max_retries=$(printf '%s\n' "${_hr_params}" | jq -r '.maxAutonomousRetries // 3')
 
     _hr_checkpoint_file="${_PLUGIN_ROOT}/.ralph/${_hr_session}/monitor-checkpoint.json"
@@ -3300,7 +3186,9 @@ handle_run() {
     _hrun_ds_ship=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" '.decisionShipMinProbability // .decision_ship_min_probability // $d')
     _hrun_ds_revise=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" '.decisionReviseMinProbability // .decision_revise_min_probability // $d')
     _hrun_ds_timeout=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_TIMEOUT_SECONDS:-30}" '.decisionTimeoutSeconds // .decision_timeout_seconds // $d')
-    _hrun_mode=$(printf '%s\n' "${_hrun_params}" | jq -r '.mode // "interactive"')
+    _hrun_interactive=$(printf '%s\n' "${_hrun_params}" | jq -r '.i // false')
+    _hrun_mode="autonomous"
+    if [ "${_hrun_interactive}" = "true" ]; then _hrun_mode="interactive"; fi
     _hrun_max_autonomous_retries=$(printf '%s\n' "${_hrun_params}" | jq -r '.maxAutonomousRetries // 3')
 
 
@@ -3367,7 +3255,7 @@ handle_run() {
         _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
         _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
         if [ "${_hrun_mw_interrupted}" = "true" ]; then
-            if [ "${_hrun_mode}" = "autonomous" ]; then
+            if [ "${_hrun_interactive}" != "true" ]; then
                 _hrun_autonomous_resolved="false"
                 _hrun_autonomous_attempt=1
                 while [ "${_hrun_autonomous_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
@@ -3434,7 +3322,7 @@ handle_run() {
         case "${_hrun_w_out}" in
             RATE_LIMIT_EXCEEDED*|'')
                 _hrun_wrl_resolved="false"
-                if [ "${_hrun_mode}" = "autonomous" ]; then
+                if [ "${_hrun_interactive}" != "true" ]; then
                     _hrun_wrl_attempt=1
                     while [ "${_hrun_wrl_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
                         if [ "${_hrun_adaptive}" = "true" ]; then
@@ -3505,7 +3393,7 @@ handle_run() {
         _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
         _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
         if [ "${_hrun_mr_interrupted}" = "true" ]; then
-            if [ "${_hrun_mode}" = "autonomous" ]; then
+            if [ "${_hrun_interactive}" != "true" ]; then
                 _hrun_autonomous_resolved="false"
                 _hrun_autonomous_attempt=1
                 while [ "${_hrun_autonomous_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
@@ -3572,7 +3460,7 @@ handle_run() {
         _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
         _hrun_rrl_resolved="false"
         if [ "${_hrun_failed}" = "true" ]; then
-            if [ "${_hrun_mode}" = "autonomous" ]; then
+            if [ "${_hrun_interactive}" != "true" ]; then
                 _hrun_rrl_attempt=1
                 while [ "${_hrun_rrl_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
                     if [ "${_hrun_adaptive}" = "true" ]; then
@@ -3875,7 +3763,7 @@ handle_tools_list() {
       "type": "object",
       "properties": {
         "sessionId": { "type": "string", "description": "Session ID (default: 'default')" },
-        "mode": { "type": "string", "enum": ["interactive", "autonomous"], "description": "Execution mode for the resumed session (default: interactive)" },
+        "i": { "type": "boolean", "description": "Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers." },
         "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts in autonomous mode (default: 3)" }
       }
     }

@@ -87,8 +87,8 @@ ralph-wiggum-loop/
 | `ralph_loop_block` | `reason` | Mark the current iteration as blocked (`RALPH-BLOCKED.md`) |
 | `ralph_loop_decide` | `iteration` *(+ `task`, `work`, `summary`, `feedback`)* | Evaluate the goal-tree node: `COMPLETE`, `REVISIT`, or `INDETERMINATE` |
 | `ralph_loop_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
-| `ralph_loop_resume` | `sessionId`, `mode`, `maxAutonomousRetries` | Resume an interrupted Ralph Loop session from its monitor checkpoint |
-| `ralph_loop_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `mode`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
+| `ralph_loop_resume` | `sessionId`, `i`, `maxAutonomousRetries` | Resume an interrupted Ralph Loop session from its monitor checkpoint |
+| `ralph_loop_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `i`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
 
 ---
 
@@ -121,23 +121,14 @@ A separate provider layer wraps the existing review flow with typed judgments fr
 | `gemini` | `/v1beta/decisions` | `gemini-decision-1` |
 | `microsoft-foundry` | `/providers/microsoft/v1/systemone` | Foundry deployment name |
 
-| Mode | Behaviour |
-|---|---|
-| `off` (default) | Current behaviour; no decision-service request |
-| `shadow` | Decision service and reviewer both run; the reviewer decides while agreement/telemetry is recorded |
-| `hybrid` | Accepted typed `REVISE` forces a feedback-specific reviewer prompt; accepted typed `SHIP` requires generative confirmation; abstentions fall back to the full reviewer |
+The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
+It returns typed judgments and probabilities (not actionable written feedback). Configure with
+`RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`, `RALPH_DECISION_SHIP_MIN_PROBABILITY`,
+`RALPH_DECISION_REVISE_MIN_PROBABILITY`, and `RALPH_DECISION_TIMEOUT_SECONDS`.
 
-Configuration: `RALPH_DECISION_MODE`, `RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`,
-`RALPH_DECISION_SHIP_MIN_PROBABILITY`, `RALPH_DECISION_REVISE_MIN_PROBABILITY`, `RALPH_DECISION_TIMEOUT_SECONDS`
-(plus CLI equivalents `--decision-mode`, `--decision-provider`, `--decision-model`,
-`--decision-ship-min-probability`, `--decision-revise-min-probability`, `--decision-timeout`).
-
-The same non-secret values can be pinned per session through the MCP `ralph_loop_initialize` arguments and
-the `--decision-*` CLI options; they are written to the session `config.json` and never leave the machine.
-
-The monitor stage wraps both the Work and Review stages: in `hybrid` mode it can `interrupt` processing (checkpointing to
-`monitor-checkpoint.json` and reporting `interrupted`) and inject `hints` (persisted in `hints.json`, added manually via
-`ralph_loop_add_hint`). `ralph_loop_submit_review` is unchanged - `REVISE` still requires non-empty `feedback`.
+The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
+for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
+as a callable tool.
 
 Failure handling: a provider request is retried **once** for network errors, HTTP `408`, `429` and retryable `5xx`,
 honoring `Retry-After`. Authentication, authorization, validation and schema errors are never retried, credentials and
@@ -149,22 +140,23 @@ thresholds are asymmetric (`SHIP` >= 0.95 probability / >= 0.90 confidence / >= 
 
 The Ralph Loop supports two execution modes for handling interrupts and hint injections:
 
-- **Interactive mode (default):** When the Monitor Stage requests an interrupt, the loop exits (CLI code `2`, MCP result
+- **Interactive mode (`-i`):** When the Monitor Stage requests an interrupt, the loop exits (CLI code `2`, MCP result
   `interrupted: true`). The session state is checkpointed to `monitor-checkpoint.json`, and the user resumes later via
-  `ralph_loop_resume` or by re-running with the same session ID and `--mode interactive`.
-- **Autonomous mode:** The loop attempts to resolve blockers automatically — adaptive tier switch, guidance hint
-  injection, and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks.
+  `ralph_loop_resume` or by re-running with the same session ID and `-i`.
+- **Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically — adaptive tier
+  switch, guidance hint injection, and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop
+  blocks.
 
 ```bash
-# Interactive (default)
-./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --mode interactive
+# Interactive
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
-# Autonomous
-./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --mode autonomous --max-autonomous-retries 5
+# Autonomous (default, no -i flag)
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
 ```
 
-MCP equivalents set `mode` and `maxAutonomousRetries` on `ralph_loop_initialize` or `ralph_loop_run`, and `ralph_loop_resume`
-accepts `sessionId`, `mode`, and `maxAutonomousRetries`.
+MCP equivalents set `i` and `maxAutonomousRetries` on `ralph_loop_initialize` or `ralph_loop_run`, and `ralph_loop_resume`
+accepts `sessionId`, `i`, and `maxAutonomousRetries`.
 
 Parity test suites (Bash and PowerShell twins, same expectations):
 

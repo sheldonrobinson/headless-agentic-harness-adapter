@@ -178,12 +178,13 @@ The loop includes two optional, independent decision layers:
   `COMPLETE` (task completed), `REVISIT` (update the task and continue with information from the session/history), or
   `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with `RALPH_GOAL_DECISION_MODEL`,
   `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`, and `RALPH_GOAL_DECISION_STRATEGY`.
-- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that wraps
-  the existing review flow with `off` / `shadow` / `hybrid` modes and can interrupt the Work and Review stages or inject
-  hints (`ralph_loop_add_hint`). Configure with `RALPH_DECISION_MODE`, `RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`,
+- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that can be
+  called by the Monitor Stage, Worker, or Reviewer as a standalone service. It returns typed judgments and probabilities
+  (not actionable written feedback). Configure with `RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`,
   `RALPH_DECISION_SHIP_MIN_PROBABILITY`, `RALPH_DECISION_REVISE_MIN_PROBABILITY`, and `RALPH_DECISION_TIMEOUT_SECONDS`.
   The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
-  for every fallback.
+  for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
+  as a callable tool.
 
 See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 5 for the full contract.
 
@@ -191,38 +192,35 @@ See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) sec
 
 The Ralph Loop supports two execution modes for handling interrupts and hint injections:
 
-### Interactive mode (default)
+### Interactive vs Autonomous mode
 
-When the Monitor Stage requests an interrupt (e.g., via the typed Decisions API in `hybrid` mode), the loop exits with code 2 (CLI) or returns an `interrupted: true` result (MCP). The session state is persisted to `monitor-checkpoint.json`, and the user can resume later:
+**Interactive mode (`-i`):** When the Monitor Stage requests an interrupt (e.g., via the decision provider), the loop exits with code 2 (CLI) or returns an `interrupted: true` result (MCP). The session state is persisted to `monitor-checkpoint.json`, and the user can resume later:
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Resume from the interrupted checkpoint
-./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 --mode interactive
+./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 -i
 ```
 
 MCP equivalent:
 ```json
-{ "name": "ralph_loop_resume", "arguments": { "sessionId": "ralph-20261207120000", "mode": "interactive" } }
+{ "name": "ralph_loop_resume", "arguments": { "sessionId": "ralph-20261207120000", "i": true } }
 ```
 
-### Autonomous mode
-
-In autonomous mode, the loop attempts to resolve blockers automatically: it tries an adaptive tier switch, injects a guidance hint, and retries — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks and exits.
+**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically: it tries an adaptive tier switch, injects a guidance hint, and retries — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks and exits.
 
 ```bash
-# Auto-resolve blockers up to 5 times
+# Auto-resolve blockers up to 5 times (default mode, no -i flag)
 ./bin/ralph-wiggum-loop.sh "Implement feature X" \
   --profile nvidia/goose/nvidia|pro \
-  --mode autonomous \
   --max-autonomous-retries 5
 ```
 
 MCP equivalent:
 ```json
-{ "name": "ralph_loop_run", "arguments": { "task": "Implement feature X", "mode": "autonomous", "maxAutonomousRetries": 5 } }
+{ "name": "ralph_loop_run", "arguments": { "task": "Implement feature X", "i": false, "maxAutonomousRetries": 5 } }
 ```
 
 Both modes support `ralph_loop_add_hint` to inject contextual guidance before the next Work or Review stage.

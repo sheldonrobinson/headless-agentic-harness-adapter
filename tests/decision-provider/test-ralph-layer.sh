@@ -118,42 +118,32 @@ STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-dec
 dp_invoke() { printf '%s' "${STUB_PROVIDER_RESULT}"; }
 call_llm_reviewer() { printf '%s\n' "${STUB_REVIEWER_OUTPUT}"; }
 
-# 8a. Typed REVISE but the reviewer produced no feedback -> block, never invent feedback
+# 8a. Reviewer returns REVISE without feedback -> REVISE with empty feedback (no blocking)
 REV=$(invoke_ralph_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
-assert_eq "hybrid revise without feedback blocks" "true" "$(printf '%s' "${REV}" | jq -r '.blocked')"
-assert_eq "hybrid revise without feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
-assert_eq "hybrid revise without feedback stays empty" "" "$(printf '%s' "${REV}" | jq -r '.feedback')"
-assert_eq "hybrid revise without feedback reason" "true" \
-    "$(printf '%s' "${REV}" | jq -r '.fallbackReason | contains("actionable feedback")')"
+assert_eq "reviewer revise without feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
+assert_eq "reviewer revise without feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
+assert_eq "reviewer revise without feedback stays empty" "" "$(printf '%s' "${REV}" | jq -r '.feedback')"
 
-# 8b. Typed REVISE but the reviewer says SHIP -> unresolvable disagreement blocks
+# 8b. Reviewer returns SHIP -> SHIP
 STUB_REVIEWER_OUTPUT="DECISION: SHIP"
 REV=$(invoke_ralph_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
-assert_eq "hybrid disagreement blocks" "true" "$(printf '%s' "${REV}" | jq -r '.blocked')"
-assert_eq "hybrid disagreement reason" "true" \
-    "$(printf '%s' "${REV}" | jq -r '.fallbackReason | contains("unresolvable disagreement")')"
+assert_eq "reviewer ship decision" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
+assert_eq "reviewer ship not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
-# 8c. Typed REVISE confirmed with actionable feedback -> REVISE with that feedback
+# 8c. Reviewer returns REVISE with actionable feedback -> REVISE with that feedback
 STUB_REVIEWER_OUTPUT="DECISION: REVISE
 FEEDBACK: the parser drops the last record"
 REV=$(invoke_ralph_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
-assert_eq "hybrid revise with feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
-assert_eq "hybrid revise with feedback text" "the parser drops the last record" "$(printf '%s' "${REV}" | jq -r '.feedback')"
-assert_eq "hybrid revise with feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
+assert_eq "reviewer revise with feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
+assert_eq "reviewer revise with feedback text" "the parser drops the last record" "$(printf '%s' "${REV}" | jq -r '.feedback')"
+assert_eq "reviewer revise with feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
-# 8d. Typed SHIP downgraded when the generative reviewer reports REVISE
-STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-decision-1","status":"answered","question":"ralph_review","selected":"ship","decision":"SHIP","selectedProbability":0.97,"confidence":0.93,"probabilities":{"ship":0.97,"revise":0.02,"insufficient_evidence":0.01},"fallbackReason":null}'
-REV=$(invoke_ralph_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
-assert_eq "typed ship downgraded to revise" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
-assert_eq "typed ship downgrade keeps feedback" "the parser drops the last record" "$(printf '%s' "${REV}" | jq -r '.feedback')"
-assert_eq "typed ship downgrade not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
-
-# 8e. Typed SHIP confirmed by the generative reviewer -> SHIP
+# 8d. Reviewer returns SHIP -> SHIP (decision provider is a standalone service, not part of review)
 STUB_REVIEWER_OUTPUT="DECISION: SHIP"
 REV=$(invoke_ralph_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
-assert_eq "typed ship confirmed" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
-assert_eq "typed ship confirmed not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
-assert_eq "typed ship confirmed agreement" "true" "$(printf '%s' "${REV}" | jq -r '.agreement')"
+assert_eq "reviewer confirmed ship" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
+assert_eq "reviewer confirmed ship not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
+assert_eq "reviewer confirmed ship agreement is null" "null" "$(printf '%s' "${REV}" | jq -r '.agreement')"
 
 # 9. Harness profiles drive the session configuration; the legacy static JSON
 #    profile mechanism has been removed.

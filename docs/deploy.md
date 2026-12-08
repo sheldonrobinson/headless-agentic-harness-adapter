@@ -255,19 +255,19 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wigg
 ### Interactive vs Autonomous mode
 
 ```bash
-# Interactive mode (default): exits on interrupt, resume later with same session ID
-./bin/script-runner.sh ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode interactive
+# Interactive mode (-i): exits on interrupt, resume later with same session ID
+./bin/script-runner.sh ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
-# Autonomous mode: auto-resolve blockers via tier switch + hint + retry, up to N times
-./bin/script-runner.sh ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode autonomous --max-autonomous-retries 5
+# Autonomous mode (default): auto-resolve blockers via tier switch + hint + retry, up to N times
+./bin/script-runner.sh ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
 ```
 
 ```powershell
-# Interactive mode (default)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode interactive
+# Interactive mode (-i)
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
-# Autonomous mode
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode autonomous --max-autonomous-retries 5
+# Autonomous mode (default)
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
 ```
 
 MCP tools that support these modes: `ralph_loop_initialize`, `ralph_loop_run`, `ralph_loop_add_hint`, `ralph_loop_resume`.

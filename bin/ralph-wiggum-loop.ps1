@@ -1491,15 +1491,14 @@ function Invoke-RalphMonitorStage {
         decision    = $null
     }
 
-    $settings = Get-RalphDecisionSettings -SessionId $SessionId
-
-    # Hints are always injected when present, regardless of the decision mode.
+    # Hints are always injected when present.
     $sessionHintText = Get-RalphHintText -SessionId $SessionId
     if ($sessionHintText) { $result.hintText = $sessionHintText }
 
-    # off / shadow: the monitor stage never changes loop behaviour.
-    if ($settings.mode -ne 'hybrid') { return $result }
+    $settings = Get-RalphDecisionSettings -SessionId $SessionId
 
+    # The decision provider is a callable service - the monitor can invoke it
+    # directly to check whether it should interrupt the current stage.
     if (-not $settings.supported -or -not $settings.provider -or -not $settings.model) {
         $result.reason = 'decision provider not configured'
         return $result
@@ -1576,7 +1575,6 @@ function Invoke-RalphReview {
         [bool]$IsExisting = $false, [string]$Hints = '', [string]$ReportedTests = ''
     )
 
-    $settings = Get-RalphDecisionSettings -SessionId $SessionId
     $reviewParams = @{
         Task            = $Task
         Work            = $Work
@@ -1594,157 +1592,16 @@ function Invoke-RalphReview {
         Hints           = $Hints
     }
 
-    # OFF: exactly the current behaviour, no decision service request.
-    if ($settings.mode -eq 'off') {
-        $gen = Invoke-GenerativeRalphReview @reviewParams
-        return [ordered]@{
-            decision       = $gen.decision
-            feedback       = $gen.feedback
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $null
-            agreement      = $null
-            blocked        = $false
-            fallbackReason = $null
-        }
-    }
-
-    if (-not $settings.supported -or -not $settings.provider -or -not $settings.model) {
-        $gen = Invoke-GenerativeRalphReview @reviewParams
-        return [ordered]@{
-            decision       = $gen.decision
-            feedback       = $gen.feedback
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $null
-            agreement      = $null
-            blocked        = $false
-            fallbackReason = 'decision provider not configured'
-        }
-    }
-
-    $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $ReviewGuidelines -Stage 'review' -Iteration $Iteration -ReportedTests $ReportedTests
-    $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    $normalized = Invoke-RalphDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'ralph_review' -Options @('ship', 'revise', 'insufficient_evidence') -Evidence $evidence -Settings $settings
-    $stopwatch.Stop()
-    $latency = [int]$stopwatch.ElapsedMilliseconds
-    $verdict = Test-DecisionThresholds -Normalized $normalized -Settings $settings
-
-    # SHADOW: the existing reviewer decides; record agreement and telemetry.
-    if ($settings.mode -eq 'shadow') {
-        $gen = Invoke-GenerativeRalphReview @reviewParams
-        $agreement = $null
-        if ($verdict.decision) { $agreement = ($gen.decision -eq $verdict.decision) }
-        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'shadow' -Agreement ([bool]$agreement) -Outcome 'shadow' -LatencyMs $latency
-        return [ordered]@{
-            decision       = $gen.decision
-            feedback       = $gen.feedback
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $normalized
-            agreement      = $agreement
-            blocked        = $false
-            fallbackReason = $normalized['fallbackReason']
-        }
-    }
-
-    # HYBRID: low confidence / insufficient evidence / refusal / error abstain
-    # and fall back to the full generative reviewer path.
-    if (-not $verdict.accepted) {
-        $gen = Invoke-GenerativeRalphReview @reviewParams
-        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'fallback' -LatencyMs $latency
-        return [ordered]@{
-            decision       = $gen.decision
-            feedback       = $gen.feedback
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $normalized
-            agreement      = $null
-            blocked        = $false
-            fallbackReason = $verdict.reason
-        }
-    }
-
-    if ($verdict.decision -eq 'REVISE') {
-        # Typed REVISE: the generative reviewer must produce actionable feedback.
-        $reviseParams = $reviewParams.Clone()
-        $reviseParams['ForcedDecision'] = 'REVISE'
-        $gen = Invoke-GenerativeRalphReview @reviseParams
-        if ($gen.decision -eq 'REVISE' -and $gen.feedback) {
-            Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $true -Outcome 'revise' -LatencyMs $latency
-            return [ordered]@{
-                decision       = 'REVISE'
-                feedback       = $gen.feedback
-                raw            = $gen.raw
-                failed         = $gen.failed
-                providerResult = $normalized
-                agreement      = $true
-                blocked        = $false
-                fallbackReason = $null
-            }
-        }
-        # Unresolvable disagreement or missing actionable feedback: block and
-        # escalate for manual review rather than inventing feedback.
-        $reason = 'decision provider requested REVISE but the generative reviewer did not produce actionable feedback'
-        if ($gen.decision -eq 'SHIP') {
-            $reason = 'unresolvable disagreement: decision provider requested REVISE but the generative reviewer returned SHIP'
-        }
-        Block-Iteration -SessionId $SessionId -Reason $reason
-        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'blocked' -LatencyMs $latency
-        return [ordered]@{
-            decision       = 'REVISE'
-            feedback       = $gen.feedback
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $normalized
-            agreement      = $false
-            blocked        = $true
-            fallbackReason = $reason
-        }
-    }
-
-    # Typed SHIP: initially require generative confirmation.
-    $shipParams = $reviewParams.Clone()
-    $shipParams['ForcedDecision'] = 'SHIP'
-    $gen = Invoke-GenerativeRalphReview @shipParams
-    if ($gen.decision -eq 'SHIP') {
-        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $true -Outcome 'ship' -LatencyMs $latency
-        return [ordered]@{
-            decision       = 'SHIP'
-            feedback       = ''
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $normalized
-            agreement      = $true
-            blocked        = $false
-            fallbackReason = $null
-        }
-    }
-    if ($gen.decision -eq 'REVISE' -and $gen.feedback) {
-        # Conservative downgrade.
-        Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'downgraded' -LatencyMs $latency
-        return [ordered]@{
-            decision       = 'REVISE'
-            feedback       = $gen.feedback
-            raw            = $gen.raw
-            failed         = $gen.failed
-            providerResult = $normalized
-            agreement      = $false
-            blocked        = $false
-            fallbackReason = 'typed SHIP was not confirmed by the generative reviewer'
-        }
-    }
-
-    Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -Mode 'hybrid' -Agreement $false -Outcome 'fallback' -LatencyMs $latency
+    $gen = Invoke-GenerativeRalphReview @reviewParams
     return [ordered]@{
         decision       = $gen.decision
         feedback       = $gen.feedback
         raw            = $gen.raw
         failed         = $gen.failed
-        providerResult = $normalized
-        agreement      = $false
+        providerResult = $null
+        agreement      = $null
         blocked        = $false
-        fallbackReason = 'generative reviewer did not confirm the typed SHIP decision'
+        fallbackReason = $null
     }
 }
 
@@ -1915,7 +1772,7 @@ function Run-Cli {
         Write-Host "  --decision-revise-min-probability N   REVISE probability threshold (default: 0.80)"
         Write-Host "  --decision-timeout SECONDS   Decision provider timeout (default: 30)"
         Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:RALPH_MAX_ITERATIONS)"
-        Write-Host "  --mode MODE                  Execution mode: interactive (default) or autonomous"
+        Write-Host "  -i                           Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers."
         Write-Host "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
         Write-Host "  --work-guidelines FILE       Work guidelines/recipe file"
         Write-Host "  --review-guidelines FILE     Review guidelines/recipe file"
@@ -1951,8 +1808,9 @@ function Run-Cli {
     $maxRetries = $script:MaxRetries
     $initialBackoff = $script:InitialBackoff
     $throttleDelay = $script:ThrottleDelay
-    $executionMode = 'interactive'
+    $executionMode = 'autonomous'
     $maxAutonomousRetries = 3
+    $interactiveMode = $false
     $enableAdaptive = $false
     $adaptiveStrategy = 'balanced'
     $cliMaxIterationsSet = $false
@@ -1988,7 +1846,7 @@ function Run-Cli {
             '--throttle-delay'    { $throttleDelay = [int]$cliArgs[$i+1]; $i++ }
             '--enable-adaptive'   { $enableAdaptive = $true }
             '--adaptive-strategy' { $adaptiveStrategy = $cliArgs[$i+1]; $i++ }
-            '--mode'              { $executionMode = $cliArgs[$i+1]; $i++ }
+            '-i'                  { $interactiveMode = $true; $executionMode = 'interactive' }
             '--max-autonomous-retries' { $maxAutonomousRetries = [int]$cliArgs[$i+1]; $i++ }
             '--profile'           { $cliProfile = $cliArgs[$i+1]; $i++ }
             '--workspace'         { $workspace = $cliArgs[$i+1]; $i++ }
@@ -2137,7 +1995,7 @@ function Run-Cli {
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
         $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
         if ($monitorWork.interrupted) {
-            if ($executionMode -eq 'autonomous') {
+            if (-not $interactiveMode) {
                 $resolved = $false
                 for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
                     Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve WORK-stage interrupt: $($monitorWork.reason)" -ForegroundColor Cyan
@@ -2190,7 +2048,7 @@ function Run-Cli {
 
         if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
             $rateLimitResolved = $false
-            if ($executionMode -eq 'autonomous') {
+            if (-not $interactiveMode) {
                 for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
                     Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve WORK rate limit" -ForegroundColor Cyan
                     if ($enableAdaptive) {
@@ -2249,7 +2107,7 @@ function Run-Cli {
         # --- MONITOR STAGE (wraps the Review stage) ---
         $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
         if ($monitorReview.interrupted) {
-            if ($executionMode -eq 'autonomous') {
+            if (-not $interactiveMode) {
                 $resolved = $false
                 for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
                     Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve REVIEW-stage interrupt: $($monitorReview.reason)" -ForegroundColor Cyan
@@ -2302,7 +2160,7 @@ function Run-Cli {
 
         if ($reviewResult.failed) {
             $reviewRateLimitResolved = $false
-            if ($executionMode -eq 'autonomous') {
+            if (-not $interactiveMode) {
                 for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
                     Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve REVIEW rate limit" -ForegroundColor Cyan
                     if ($enableAdaptive) {
@@ -2682,7 +2540,8 @@ function Handle-Resume {
     param($Id, $Params)
     $paramsObj = JsonToDict $Params
     $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) 'default'
-    $mode = Coalesce $paramsObj['mode'] 'interactive'
+    $interactiveMode = [bool](Coalesce $paramsObj['i'] $false)
+    $executionMode = if ($interactiveMode) { 'interactive' } else { 'autonomous' }
     $maxRetries = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
 
     $checkpoint = Get-MonitorCheckpoint -SessionId $sessionId
@@ -2834,7 +2693,8 @@ function Handle-Run {
     $enableAdaptive = if ($null -ne $adaptiveRaw -and $adaptiveRaw -ne '') { [bool]$adaptiveRaw } else { $false }
     $adaptiveStrategy = Coalesce (Coalesce $paramsObj['adaptiveStrategy'] $paramsObj['adaptive_strategy']) 'balanced'
     $currentProfile = Coalesce $paramsObj['profile'] ''
-    $runMode = Coalesce $paramsObj['mode'] 'interactive'
+    $interactiveModeRun = [bool](Coalesce $paramsObj['i'] $false)
+    $runMode = if ($interactiveModeRun) { 'interactive' } else { 'autonomous' }
     $maxAutonomousRetriesParam = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
 
     if (-not $task) { return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'Task is required') }
@@ -2872,7 +2732,7 @@ function Handle-Run {
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
         $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
         if ($monitorWork.interrupted) {
-            if ($runMode -eq 'autonomous') {
+            if (-not $interactiveModeRun) {
                 $resolved = $false
                 for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
                     if ($enableAdaptive) {
@@ -2942,7 +2802,7 @@ function Handle-Run {
 
         if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
             $workRateLimitResolvedRun = $false
-            if ($runMode -eq 'autonomous') {
+            if (-not $interactiveModeRun) {
                 for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
                     if ($enableAdaptive) {
                         $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
@@ -2992,7 +2852,7 @@ function Handle-Run {
         # --- MONITOR STAGE (wraps the Review stage) ---
         $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
         if ($monitorReview.interrupted) {
-            if ($runMode -eq 'autonomous') {
+            if (-not $interactiveModeRun) {
                 $resolved = $false
                 for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
                     if ($enableAdaptive) {
@@ -3062,7 +2922,7 @@ function Handle-Run {
 
         if ($reviewResult.failed) {
             $reviewRateLimitResolvedRun = $false
-            if ($runMode -eq 'autonomous') {
+            if (-not $interactiveModeRun) {
                 for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
                     if ($enableAdaptive) {
                         $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
@@ -3208,7 +3068,7 @@ function global:Handle-ListTools {
                     crossModelReviewEnforced = @{ type = 'boolean'; description = 'Enforce cross-model review validation between worker and reviewer (default: true)' }
                     workGuidelines           = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines         = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
-                    mode                       = @{ type = 'string'; enum = @('interactive', 'autonomous'); description = 'Execution mode: interactive (default) or autonomous' }
+                    i                           = @{ type = 'boolean'; description = 'Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers.' }
                     maxAutonomousRetries       = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
                 }
                 required   = @('task')
@@ -3309,7 +3169,7 @@ function global:Handle-ListTools {
                 type       = 'object'
                 properties = @{
                     sessionId = @{ type = 'string'; description = "Session ID (default: 'default')" }
-                    mode      = @{ type = 'string'; enum = @('interactive', 'autonomous'); description = 'Execution mode for the resumed session (default: interactive)' }
+                    i         = @{ type = 'boolean'; description = 'Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers.' }
                     maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
                 }
             }
@@ -3381,7 +3241,7 @@ function global:Handle-ListTools {
                     enableAdaptive           = @{ type = 'boolean'; description = 'Enable adaptive profile switching (default: false)' }
                     adaptiveStrategy         = @{ type = 'string'; enum = @('quality', 'price', 'balanced'); description = 'Adaptive switching strategy (default: balanced)' }
                     profile                  = @{ type = 'string'; description = "Profile spec for adaptive switching: harness name or harness|tier (e.g. 'nvidia/goose|pro')" }
-                    mode                       = @{ type = 'string'; enum = @('interactive', 'autonomous'); description = 'Execution mode: interactive (default) or autonomous. In autonomous mode, blockers are auto-resolved via tier switching and hint injection.' }
+                    i                           = @{ type = 'boolean'; description = 'Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers.' }
                     maxAutonomousRetries       = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
                 }
                 required   = @('task', 'workerModel', 'workerProvider', 'reviewerModel', 'reviewerProvider')
