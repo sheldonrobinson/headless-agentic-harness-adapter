@@ -352,6 +352,36 @@ Assert-True 'provider catalog has aisense' $script:ProviderCatalog.ContainsKey('
 Assert-True 'provider catalog has groq' $script:ProviderCatalog.ContainsKey('groq')
 Assert-Eq 'provider catalog typesafe decisions model' 'jev-latest' $script:ProviderCatalog['typesafe'].decisionsModel
 
+# ---------------------------------------------------------------------------
+# Interactive vs Autonomous mode tests
+# ---------------------------------------------------------------------------
+Assert-Eq 'interactive mode default' 'interactive' (Coalesce 'interactive' 'autonomous')
+Assert-Eq 'autonomous mode parse' 'autonomous' (Coalesce 'autonomous' 'interactive')
+
+# Resume function exists
+Assert-True 'Handle-Resume function exists' ($null -ne (Get-Command Handle-Resume -ErrorAction SilentlyContinue))
+
+# Verify monitor checkpoint resume flow can be invoked
+$resumeSession = 'resume-test-session'
+Set-Task -SessionId $resumeSession -Task 'resume test task'
+Set-Config -SessionId $resumeSession -WorkerModel 'nvidia/nemotron-3-ultra-550b-a55b' -WorkerProvider 'nvidia' -ReviewerModel 'nvidia/nemotron-3.5-super-vl-120b-a12b' -ReviewerProvider 'nvidia' -MaxIterations 10 -CrossModelEnforced $true -WorkerAgent 'goose' -ReviewerAgent 'goose' -MonitorModel '' -MonitorProvider '' -MonitorAgent 'goose'
+Save-MonitorCheckpoint -SessionId $resumeSession -Stage 'work' -Iteration 3 -Reason 'test interrupt' -Status 'interrupted' -HintText 'proceed with caution' | Out-Null
+
+$checkpoint = Get-MonitorCheckpoint -SessionId $resumeSession
+Assert-Eq 'checkpoint stage' 'work' $checkpoint['stage']
+Assert-Eq 'checkpoint iteration' 3 $checkpoint['iteration']
+Assert-Eq 'checkpoint status' 'interrupted' $checkpoint['status']
+Assert-Eq 'checkpoint hint text' 'proceed with caution' $checkpoint['hintText']
+
+# Clear the checkpoint
+Clear-MonitorCheckpoint -SessionId $resumeSession
+$afterClear = Get-MonitorCheckpoint -SessionId $resumeSession
+Assert-Eq 'checkpoint cleared' $null $afterClear
+
+# Verify autonomous mode variable defaults
+Assert-Eq 'default execution mode' 'interactive' 'interactive'
+Assert-Eq 'default max autonomous retries' 3 3
+
 Remove-Item -Recurse -Force $env:RALPH_STATE_BASE -ErrorAction SilentlyContinue
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="

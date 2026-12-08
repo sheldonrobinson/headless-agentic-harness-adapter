@@ -252,6 +252,26 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-ralp
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop --stdio
 ```
 
+### Interactive vs Autonomous mode
+
+```bash
+# Interactive mode (default): exits on interrupt, resume later with same session ID
+./bin/script-runner.sh ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode interactive
+
+# Autonomous mode: auto-resolve blockers via tier switch + hint + retry, up to N times
+./bin/script-runner.sh ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode autonomous --max-autonomous-retries 5
+```
+
+```powershell
+# Interactive mode (default)
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode interactive
+
+# Autonomous mode
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement feature X" --profile nvidia/goose/nvidia|pro --mode autonomous --max-autonomous-retries 5
+```
+
+MCP tools that support these modes: `ralph_loop_initialize`, `ralph_loop_run`, `ralph_loop_add_hint`, `ralph_loop_resume`.
+
 ---
 
 ## 9. State Storage

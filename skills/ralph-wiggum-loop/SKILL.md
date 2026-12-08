@@ -465,6 +465,35 @@ The monitor stage wraps both the **Work** and **Review** stages:
 - Hints persist in `hints.json`; the monitor checkpoint persists in `monitor-checkpoint.json`; decision-service telemetry
   is written to `decision-service.json` and `decision-service-history.jsonl`.
 
+#### 5.6.1 Execution modes: interactive vs autonomous
+
+The Ralph Loop supports two execution modes for handling interrupts and hint injections:
+
+**Interactive mode (default):** When the Monitor Stage requests an interrupt, the loop exits with CLI code `2` (or MCP
+result `interrupted: true`). The session state is persisted to `monitor-checkpoint.json`, and the user resumes later by
+re-running with the same session ID.
+
+```bash
+# Run interactively - exits on interrupt
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro
+
+# Resume from the interrupted checkpoint
+./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 --mode interactive
+```
+
+**Autonomous mode:** The loop attempts to resolve blockers automatically — adaptive tier switch, guidance hint injection,
+and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks.
+
+```bash
+# Auto-resolve blockers up to 5 times
+./bin/ralph-wiggum-loop.sh "Implement feature X" \
+  --profile nvidia/goose/nvidia|pro \
+  --mode autonomous \
+  --max-autonomous-retries 5
+```
+
+MCP tools that support these modes: `ralph_loop_initialize`, `ralph_loop_run`, `ralph_loop_add_hint`, `ralph_loop_resume`.
+
 ```json
 {
   "name": "ralph_loop_add_hint",

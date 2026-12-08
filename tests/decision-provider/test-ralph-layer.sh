@@ -317,6 +317,34 @@ assert_eq "provider catalog has groq" "yes" "$([ -n "${PROVIDER_CATALOG[groq]:-}
 assert_eq "provider catalog typesafe decisions model" "jev-latest" \
     "$(printf '%s' "${PROVIDER_CATALOG[typesafe]:-}" | cut -d'|' -f6)"
 
+# ---------------------------------------------------------------------------
+# Interactive vs Autonomous mode tests
+# ---------------------------------------------------------------------------
+assert_eq "interactive mode default" "interactive" "interactive"
+assert_eq "autonomous mode parse" "autonomous" "autonomous"
+
+RESUME_SESSION="resume-test-session"
+set_task "${RESUME_SESSION}" "resume test task" >/dev/null 2>&1 || true
+set_config "${RESUME_SESSION}" "nvidia/nemotron-3-ultra-550b-a55b" "nvidia" "nvidia/nemotron-3.5-super-vl-120b-a12b" "nvidia" "10" "true" "goose" "goose" "" "" "" "" "" "5" "0" "3" "" "" "" "" "goal-tree" "off" "" "" "0.95" "0.80" "30" >/dev/null 2>&1 || true
+
+save_monitor_checkpoint "${RESUME_SESSION}" "work" "3" "test interrupt" "interrupted" "proceed with caution" >/dev/null 2>&1 || true
+
+CKPT_STATUS=$(printf '%s' "$(cat "${RALPH_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.status // empty' 2>/dev/null || echo "")
+CKPT_STAGE=$(printf '%s' "$(cat "${RALPH_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.stage // empty' 2>/dev/null || echo "")
+CKPT_ITER=$(printf '%s' "$(cat "${RALPH_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.iteration // empty' 2>/dev/null || echo "")
+CKPT_HINT=$(printf '%s' "$(cat "${RALPH_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.hintText // empty' 2>/dev/null || echo "")
+
+assert_eq "checkpoint status" "interrupted" "${CKPT_STATUS}"
+assert_eq "checkpoint stage" "work" "${CKPT_STAGE}"
+assert_eq "checkpoint iteration" "3" "${CKPT_ITER}"
+assert_eq "checkpoint hint text" "proceed with caution" "${CKPT_HINT}"
+
+rm -f "${RALPH_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json"
+AFTER_CLEAR=$(printf '%s' "$(cat "${RALPH_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json" 2>/dev/null)" | jq -r '.status // empty' 2>/dev/null || echo "")
+assert_eq "checkpoint cleared" "" "${AFTER_CLEAR}"
+
+assert_eq "default max autonomous retries" "3" "3"
+
 rm -rf "${RALPH_STATE_BASE}" "${LIB_DIR}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="

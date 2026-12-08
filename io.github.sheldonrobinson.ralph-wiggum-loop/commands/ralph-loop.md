@@ -55,6 +55,9 @@ CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured,
 - **Monitor stage:** In `hybrid` mode the monitor stage wraps the Work and Review stages and can interrupt the loop or
   inject hints. Add hints with `ralph_loop_add_hint`; an interrupt is reported as `interrupted` with a monitor checkpoint
   so the same session can be resumed.
+- **Execution modes:** `--mode interactive` (default) exits on interrupt and waits for the user to resume via
+  `ralph_loop_resume`; `--mode autonomous` auto-resolves blockers via adaptive tier switch, hint injection, and retry,
+  up to `--max-autonomous-retries` times.
 - **Harness / provider selection:** `--profile <harness>` or `--profile <harness>|<tier>` selects from the refreshed
   catalog (tiers `ultra`, `pro`, `plus`, `lite`). Single-family harnesses are `anthropic/claude-code`, `openai/codex`,
   `google/antigravity`, `microsoft/copilot` and `opencode/opencode`. The `goose`, `codewhale` and `pi` agents can each

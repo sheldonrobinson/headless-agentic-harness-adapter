@@ -2169,6 +2169,8 @@ invoke_ralph_review() {
 run_cli() {
     _rc_adaptive="false"
     _rc_strategy="balanced"
+    _rc_mode="interactive"
+    _rc_max_autonomous_retries=3
     _rc_max_iter_set="false"
     _rc_agent_set="false"
     _rc_cur_prof="${RALPH_PROFILE:-}"
@@ -2212,6 +2214,8 @@ run_cli() {
                 echo "  --monitor-provider PROVIDER  Monitor provider (default: \$RALPH_MONITOR_PROVIDER)"
                 echo "  --monitor-agent AGENT        Monitor agent (default: \$RALPH_MONITOR_AGENT)"
                 echo "  --max-iterations N           Max iterations, -1 for infinite (default: \$RALPH_MAX_ITERATIONS)"
+                echo "  --mode MODE                  Execution mode: interactive (default) or autonomous"
+                echo "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
                 echo "  --work-guidelines FILE       Work guidelines/recipe file (default: \$RALPH_WORK_GUIDELINES)"
                 echo "  --review-guidelines FILE     Review guidelines/recipe file (default: \$RALPH_REVIEW_GUIDELINES)"
                 echo "  --session-id ID              Session ID (default: auto-generated)"
@@ -2297,6 +2301,14 @@ run_cli() {
                 ;;
             --adaptive-strategy)
                 _rc_strategy="${2:-balanced}"
+                shift 2
+                ;;
+            --mode)
+                _rc_mode="${2:-interactive}"
+                shift 2
+                ;;
+            --max-autonomous-retries)
+                _rc_max_autonomous_retries="${2:-3}"
                 shift 2
                 ;;
             --workspace)
@@ -2488,6 +2500,23 @@ run_cli() {
 
     _rc_feedback=""
     _rc_iter=1
+    _rc_resume_from_stage=""
+    _rc_resume_from_iter=1
+
+    # --- Resume support: detect an interrupted checkpoint ---
+    _rc_checkpoint_file="${_rc_state_dir}/monitor-checkpoint.json"
+    if [ -f "${_rc_checkpoint_file}" ]; then
+        _rc_ckpt_status=$(printf '%s' "$(cat "${_rc_checkpoint_file}")" | jq -r '.status // empty' 2>/dev/null || echo "")
+        if [ "${_rc_ckpt_status}" = "interrupted" ]; then
+            _rc_resume_from_stage=$(printf '%s' "$(cat "${_rc_checkpoint_file}")" | jq -r '.stage // ""' 2>/dev/null || echo "")
+            _rc_resume_from_iter=$(printf '%s' "$(cat "${_rc_checkpoint_file}")" | jq -r '.iteration // 1' 2>/dev/null || echo "1")
+            _rc_ckpt_reason=$(printf '%s' "$(cat "${_rc_checkpoint_file}")" | jq -r '.reason // ""' 2>/dev/null || echo "")
+            echo "[RESUME] Resuming session ${_rc_session} at stage ${_rc_resume_from_stage}, iteration ${_rc_resume_from_iter}" >&2
+            echo "[RESUME] Reason: ${_rc_ckpt_reason}" >&2
+            rm -f "${_rc_checkpoint_file}"
+        fi
+    fi
+
     if [ "${_rc_max_iter}" -eq -1 ]; then
         _rc_limit=999999999
     else
@@ -2495,6 +2524,10 @@ run_cli() {
     fi
 
     while [ "${_rc_iter}" -le "${_rc_limit}" ]; do
+        if [ "${_rc_iter}" -lt "${_rc_resume_from_iter}" ]; then
+            _rc_iter=$((_rc_iter + 1))
+            continue
+        fi
         echo "======================================================================"
         echo "  Iteration ${_rc_iter} / ${_rc_max_iter}"
         echo "======================================================================"
@@ -2513,22 +2546,103 @@ run_cli() {
         _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
         _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
         if [ "${_rc_mw_interrupted}" = "true" ]; then
-            echo ""
-            echo ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." >&2
-            echo "Reason: ${_rc_mw_reason}" >&2
-            if [ -n "${_rc_mw_hints}" ]; then
-                echo "Hints:" >&2
-                printf '%s\n' "${_rc_mw_hints}" >&2
+            if [ "${_rc_mode}" = "autonomous" ]; then
+                _rc_autonomous_resolved="false"
+                _rc_autonomous_attempt=1
+                while [ "${_rc_autonomous_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
+                    echo "[AUTONOMOUS] Attempt ${_rc_autonomous_attempt}/${_rc_max_autonomous_retries} to resolve WORK-stage interrupt: ${_rc_mw_reason}" >&2
+                    if [ "${_rc_adaptive}" = "true" ]; then
+                        _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
+                        if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                            if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                                _rc_cur_prof="${_rc_new_prof}"
+                                _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                                _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                                _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                                _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                                _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
+                                _rc_autonomous_resolved="true"
+                                echo "[AUTONOMOUS] Switched to profile ${_rc_cur_prof}" >&2
+                                break
+                            fi
+                        fi
+                    fi
+                    add_hint "${_rc_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                    _rc_monitor_work=$(invoke_ralph_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+                    _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
+                    if [ "${_rc_mw_interrupted}" != "true" ]; then
+                        _rc_autonomous_resolved="true"
+                        break
+                    fi
+                    _rc_autonomous_attempt=$((_rc_autonomous_attempt + 1))
+                done
+                if [ "${_rc_autonomous_resolved}" != "true" ]; then
+                    echo "[AUTONOMOUS] Failed to resolve WORK-stage interrupt after ${_rc_max_autonomous_retries} attempts. Blocking." >&2
+                    block_iteration "${_rc_session}" "AUTONOMOUS: Unresolved WORK-stage interrupt after ${_rc_max_autonomous_retries} attempts"
+                    exit 1
+                fi
+                # Re-check monitor after resolution
+                _rc_monitor_work=$(invoke_ralph_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+                _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
+                _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
+                _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
+                if [ "${_rc_mw_interrupted}" = "true" ]; then
+                    echo ""
+                    echo ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." >&2
+                    echo "Reason: ${_rc_mw_reason}" >&2
+                    if [ -n "${_rc_mw_hints}" ]; then
+                        echo "Hints:" >&2
+                        printf '%s\n' "${_rc_mw_hints}" >&2
+                    fi
+                    echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
+                    exit 2
+                fi
+            else
+                echo ""
+                echo ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." >&2
+                echo "Reason: ${_rc_mw_reason}" >&2
+                if [ -n "${_rc_mw_hints}" ]; then
+                    echo "Hints:" >&2
+                    printf '%s\n' "${_rc_mw_hints}" >&2
+                fi
+                echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
+                exit 2
             fi
-            echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
-            exit 2
         fi
 
         _rc_w_out=$(call_llm_worker "${_rc_task}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_wa}" "${_rc_wg}" "${_rc_existing}" "${_rc_mw_hints}" || true)
 
         case "${_rc_w_out}" in
             RATE_LIMIT_EXCEEDED*|'')
-                if [ "${_rc_adaptive}" = "true" ]; then
+                _rc_wrl_resolved="false"
+                if [ "${_rc_mode}" = "autonomous" ]; then
+                    _rc_wrl_attempt=1
+                    while [ "${_rc_wrl_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
+                        echo "[AUTONOMOUS] Attempt ${_rc_wrl_attempt}/${_rc_max_autonomous_retries} to resolve WORK rate limit" >&2
+                        if [ "${_rc_adaptive}" = "true" ]; then
+                            _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
+                            if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                                if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                                    _rc_cur_prof="${_rc_new_prof}"
+                                    _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                                    _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                                    _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                                    _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                                    _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
+                                fi
+                            fi
+                        fi
+                        add_hint "${_rc_session}" "Retry the work after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                        sleep "${_rc_backoff}"
+                        _rc_w_out=$(call_llm_worker "${_rc_task}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_wa}" "${_rc_wg}" "${_rc_existing}" "${_rc_mw_hints}" || true)
+                        case "${_rc_w_out}" in
+                            RATE_LIMIT_EXCEEDED*|'') _rc_wrl_resolved="false" ;;
+                            *) _rc_wrl_resolved="true" ;;
+                        esac
+                        [ "${_rc_wrl_resolved}" = "true" ] && break
+                        _rc_wrl_attempt=$((_rc_wrl_attempt + 1))
+                    done
+                elif [ "${_rc_adaptive}" = "true" ]; then
                     _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
                     if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
                         if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
@@ -2579,22 +2693,103 @@ run_cli() {
         _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
         _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
         if [ "${_rc_mr_interrupted}" = "true" ]; then
-            echo ""
-            echo ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." >&2
-            echo "Reason: ${_rc_mr_reason}" >&2
-            if [ -n "${_rc_mr_hints}" ]; then
-                echo "Hints:" >&2
-                printf '%s\n' "${_rc_mr_hints}" >&2
+            if [ "${_rc_mode}" = "autonomous" ]; then
+                _rc_autonomous_resolved="false"
+                _rc_autonomous_attempt=1
+                while [ "${_rc_autonomous_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
+                    echo "[AUTONOMOUS] Attempt ${_rc_autonomous_attempt}/${_rc_max_autonomous_retries} to resolve REVIEW-stage interrupt: ${_rc_mr_reason}" >&2
+                    if [ "${_rc_adaptive}" = "true" ]; then
+                        _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
+                        if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                            if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                                _rc_cur_prof="${_rc_new_prof}"
+                                _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                                _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                                _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                                _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                                _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
+                                _rc_autonomous_resolved="true"
+                                echo "[AUTONOMOUS] Switched to profile ${_rc_cur_prof}" >&2
+                                break
+                            fi
+                        fi
+                    fi
+                    add_hint "${_rc_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                    _rc_monitor_review=$(invoke_ralph_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+                    _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
+                    if [ "${_rc_mr_interrupted}" != "true" ]; then
+                        _rc_autonomous_resolved="true"
+                        break
+                    fi
+                    _rc_autonomous_attempt=$((_rc_autonomous_attempt + 1))
+                done
+                if [ "${_rc_autonomous_resolved}" != "true" ]; then
+                    echo "[AUTONOMOUS] Failed to resolve REVIEW-stage interrupt after ${_rc_max_autonomous_retries} attempts. Blocking." >&2
+                    block_iteration "${_rc_session}" "AUTONOMOUS: Unresolved REVIEW-stage interrupt after ${_rc_max_autonomous_retries} attempts"
+                    exit 1
+                fi
+                # Re-check monitor after resolution
+                _rc_monitor_review=$(invoke_ralph_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+                _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
+                _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
+                _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
+                if [ "${_rc_mr_interrupted}" = "true" ]; then
+                    echo ""
+                    echo ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." >&2
+                    echo "Reason: ${_rc_mr_reason}" >&2
+                    if [ -n "${_rc_mr_hints}" ]; then
+                        echo "Hints:" >&2
+                        printf '%s\n' "${_rc_mr_hints}" >&2
+                    fi
+                    echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
+                    exit 2
+                fi
+            else
+                echo ""
+                echo ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." >&2
+                echo "Reason: ${_rc_mr_reason}" >&2
+                if [ -n "${_rc_mr_hints}" ]; then
+                    echo "Hints:" >&2
+                    printf '%s\n' "${_rc_mr_hints}" >&2
+                fi
+                echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
+                exit 2
             fi
-            echo "Session: ${_rc_session} (re-run with the same session id to resume from where you stopped)" >&2
-            exit 2
         fi
 
         _rc_review=$(invoke_ralph_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
 
         _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
         if [ "${_rc_failed}" = "true" ]; then
-            if [ "${_rc_adaptive}" = "true" ]; then
+            _rc_rrl_resolved="false"
+            if [ "${_rc_mode}" = "autonomous" ]; then
+                _rc_rrl_attempt=1
+                while [ "${_rc_rrl_attempt}" -le "${_rc_max_autonomous_retries}" ]; do
+                    echo "[AUTONOMOUS] Attempt ${_rc_rrl_attempt}/${_rc_max_autonomous_retries} to resolve REVIEW rate limit" >&2
+                    if [ "${_rc_adaptive}" = "true" ]; then
+                        _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
+                        if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
+                            if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
+                                _rc_cur_prof="${_rc_new_prof}"
+                                _rc_wm="${_SAP_WM}"; _rc_wp="${_SAP_WP}"; _rc_wa="${_SAP_WA}"
+                                _rc_rm="${_SAP_RM}"; _rc_rp="${_SAP_RP}"; _rc_ra="${_SAP_RA}"
+                                _rc_mm="${_SAP_MM}"; _rc_mp="${_SAP_MP}"; _rc_ma="${_SAP_MA}"
+                                _rc_max_iter="${_SAP_MI}"; _rc_backoff="${_SAP_IB}"
+                                _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
+                            fi
+                        fi
+                    fi
+                    add_hint "${_rc_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                    sleep "${_rc_backoff}"
+                    _rc_review=$(invoke_ralph_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+                    _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
+                    if [ "${_rc_failed}" != "true" ]; then
+                        _rc_rrl_resolved="true"
+                        break
+                    fi
+                    _rc_rrl_attempt=$((_rc_rrl_attempt + 1))
+                done
+            elif [ "${_rc_adaptive}" = "true" ]; then
                 _rc_new_prof=$(get_adaptive_profile_switch "${_rc_strategy}" "resource" "${_rc_cur_prof}")
                 if [ -n "${_rc_new_prof}" ] && [ "${_rc_new_prof}" != "${_rc_cur_prof}" ]; then
                     if switch_adaptive_profile "${_rc_session}" "${_rc_new_prof}" "${_rc_cur_prof}"; then
@@ -2612,7 +2807,7 @@ run_cli() {
             fi
         fi
 
-        if [ "${_rc_failed}" = "true" ]; then
+        if [ "${_rc_failed}" = "true" ] && [ "${_rc_rrl_resolved}" != "true" ]; then
             echo "[WARN] REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer" >&2
             block_iteration "${_rc_session}" "REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM"
             exit 1
@@ -2981,6 +3176,44 @@ handle_add_hint() {
     json_response "${_hah_id}" "${_hah_res}"
 }
 
+handle_resume() {
+    _hr_id="${1}"
+    _hr_params="${2:-"{}"}"
+    _hr_session=$(printf '%s\n' "${_hr_params}" | jq -r '.sessionId // .session_id // "default"')
+    _hr_mode=$(printf '%s\n' "${_hr_params}" | jq -r '.mode // "interactive"')
+    _hr_max_retries=$(printf '%s\n' "${_hr_params}" | jq -r '.maxAutonomousRetries // 3')
+
+    _hr_checkpoint_file="${_PLUGIN_ROOT}/.ralph/${_hr_session}/monitor-checkpoint.json"
+    if [ ! -f "${_hr_checkpoint_file}" ]; then
+        json_response "${_hr_id}" "" "$(mcp_error -32602 "No checkpoint found for session. Nothing to resume.")"
+        return
+    fi
+    _hr_ckpt_status=$(printf '%s' "$(cat "${_hr_checkpoint_file}")" | jq -r '.status // empty' 2>/dev/null || echo "")
+    if [ "${_hr_ckpt_status}" != "interrupted" ]; then
+        json_response "${_hr_id}" "" "$(mcp_error -32602 "Session is not interrupted (status: ${_hr_ckpt_status}). Nothing to resume.")"
+        return
+    fi
+    _hr_stage=$(printf '%s' "$(cat "${_hr_checkpoint_file}")" | jq -r '.stage // ""' 2>/dev/null || echo "")
+    _hr_iteration=$(printf '%s' "$(cat "${_hr_checkpoint_file}")" | jq -r '.iteration // 1' 2>/dev/null || echo "1")
+    _hr_reason=$(printf '%s' "$(cat "${_hr_checkpoint_file}")" | jq -r '.reason // ""' 2>/dev/null || echo "")
+    _hr_hint_text=$(printf '%s' "$(cat "${_hr_checkpoint_file}")" | jq -r '.hintText // ""' 2>/dev/null || echo "")
+
+    rm -f "${_hr_checkpoint_file}"
+
+    _hr_status=$(get_status "${_hr_session}")
+    _hr_res=$(jq -n \
+        --arg msg "Resumed session ${_hr_session} at stage ${_hr_stage}, iteration ${_hr_iteration}" \
+        --arg session "${_hr_session}" \
+        --arg stage "${_hr_stage}" \
+        --arg iteration "${_hr_iteration}" \
+        --arg reason "${_hr_reason}" \
+        --arg mode "${_hr_mode}" \
+        --arg hints "${_hr_hint_text}" \
+        --argjson status "${_hr_status}" \
+        '{success:true,message:$msg,sessionId:$session,resumedFrom:{stage:$stage,iteration:($iteration|tonumber),reason:$reason},mode:$mode,hintsInjected:$hints,status:$status,iterations:($iteration|tonumber)}')
+    json_response "${_hr_id}" "${_hr_res}"
+}
+
 handle_get_config() {
     _hgc_id="${1}"
     _hgc_params="${2:-"{}"}"
@@ -3067,7 +3300,20 @@ handle_run() {
     _hrun_ds_ship=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" '.decisionShipMinProbability // .decision_ship_min_probability // $d')
     _hrun_ds_revise=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" '.decisionReviseMinProbability // .decision_revise_min_probability // $d')
     _hrun_ds_timeout=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_TIMEOUT_SECONDS:-30}" '.decisionTimeoutSeconds // .decision_timeout_seconds // $d')
+    _hrun_mode=$(printf '%s\n' "${_hrun_params}" | jq -r '.mode // "interactive"')
+    _hrun_max_autonomous_retries=$(printf '%s\n' "${_hrun_params}" | jq -r '.maxAutonomousRetries // 3')
 
+
+    # --- Resume support for handle_run ---
+    _hrun_resume_from_iter=1
+    _hrun_checkpoint_file="${_PLUGIN_ROOT}/.ralph/${_hrun_session}/monitor-checkpoint.json"
+    if [ -f "${_hrun_checkpoint_file}" ]; then
+        _hrun_ckpt_status=$(printf '%s' "$(cat "${_hrun_checkpoint_file}")" | jq -r '.status // empty' 2>/dev/null || echo "")
+        if [ "${_hrun_ckpt_status}" = "interrupted" ]; then
+            _hrun_resume_from_iter=$(printf '%s' "$(cat "${_hrun_checkpoint_file}")" | jq -r '.iteration // 1' 2>/dev/null || echo "1")
+            rm -f "${_hrun_checkpoint_file}"
+        fi
+    fi
 
     if [ -z "${_hrun_task}" ]; then
         json_response "${_hrun_id}" "" "$(mcp_error -32602 "Task is required")"
@@ -3105,6 +3351,10 @@ handle_run() {
     _hrun_feedback=""
     _hrun_i=1
 
+    if [ "${_hrun_i}" -lt "${_hrun_resume_from_iter}" ]; then
+        _hrun_i="${_hrun_resume_from_iter}"
+    fi
+
     while [ "${_hrun_i}" -le "${_hrun_max_iter}" ]; do
         _hrun_existing="false"
         if [ "${_hrun_i}" -gt 1 ]; then
@@ -3117,20 +3367,100 @@ handle_run() {
         _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
         _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
         if [ "${_hrun_mw_interrupted}" = "true" ]; then
-            _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
-            _hrun_res=$(jq -n --arg msg "INTERRUPTED at the WORK stage: ${_hrun_mw_reason}" --arg stage "work" \
-                --arg reason "${_hrun_mw_reason}" --arg hints "${_hrun_mw_hints}" \
-                --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
-                '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
-            json_response "${_hrun_id}" "${_hrun_res}"
-            return
+            if [ "${_hrun_mode}" = "autonomous" ]; then
+                _hrun_autonomous_resolved="false"
+                _hrun_autonomous_attempt=1
+                while [ "${_hrun_autonomous_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
+                    if [ "${_hrun_adaptive}" = "true" ]; then
+                        _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
+                        if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                            if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                                _hrun_cur_prof="${_hrun_new_prof}"
+                                _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                                _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                                _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                                _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                                _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
+                                _hrun_autonomous_resolved="true"
+                                break
+                            fi
+                        fi
+                    fi
+                    add_hint "${_hrun_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                    _hrun_monitor_work=$(invoke_ralph_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+                    _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
+                    if [ "${_hrun_mw_interrupted}" != "true" ]; then
+                        _hrun_autonomous_resolved="true"
+                        break
+                    fi
+                    _hrun_autonomous_attempt=$((_hrun_autonomous_attempt + 1))
+                done
+                if [ "${_hrun_autonomous_resolved}" != "true" ]; then
+                    _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+                    _hrun_res=$(jq -n --arg msg "AUTONOMOUS: Unresolved WORK-stage interrupt after ${_hrun_max_autonomous_retries} attempts: ${_hrun_mw_reason}" --arg stage "work" \
+                        --arg reason "${_hrun_mw_reason}" --arg hints "${_hrun_mw_hints}" \
+                        --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                        '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter,blocked:true}')
+                    json_response "${_hrun_id}" "${_hrun_res}"
+                    return
+                fi
+                # Re-check monitor after resolution
+                _hrun_monitor_work=$(invoke_ralph_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+                _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
+                _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
+                _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
+                if [ "${_hrun_mw_interrupted}" = "true" ]; then
+                    _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+                    _hrun_res=$(jq -n --arg msg "INTERRUPTED at the WORK stage: ${_hrun_mw_reason}" --arg stage "work" \
+                        --arg reason "${_hrun_mw_reason}" --arg hints "${_hrun_mw_hints}" \
+                        --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                        '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
+                    json_response "${_hrun_id}" "${_hrun_res}"
+                    return
+                fi
+            else
+                _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+                _hrun_res=$(jq -n --arg msg "INTERRUPTED at the WORK stage: ${_hrun_mw_reason}" --arg stage "work" \
+                    --arg reason "${_hrun_mw_reason}" --arg hints "${_hrun_mw_hints}" \
+                    --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                    '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
+                json_response "${_hrun_id}" "${_hrun_res}"
+                return
+            fi
         fi
 
         _hrun_w_out=$(call_llm_worker "${_hrun_task}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_wa}" "${_hrun_wg}" "${_hrun_existing}" "${_hrun_mw_hints}" || true)
 
         case "${_hrun_w_out}" in
             RATE_LIMIT_EXCEEDED*|'')
-                if [ "${_hrun_adaptive}" = "true" ]; then
+                _hrun_wrl_resolved="false"
+                if [ "${_hrun_mode}" = "autonomous" ]; then
+                    _hrun_wrl_attempt=1
+                    while [ "${_hrun_wrl_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
+                        if [ "${_hrun_adaptive}" = "true" ]; then
+                            _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
+                            if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                                if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                                    _hrun_cur_prof="${_hrun_new_prof}"
+                                    _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                                    _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                                    _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                                    _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                                    _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
+                                fi
+                            fi
+                        fi
+                        add_hint "${_hrun_session}" "Retry the work after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                        sleep "${_hrun_backoff}"
+                        _hrun_w_out=$(call_llm_worker "${_hrun_task}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_wa}" "${_hrun_wg}" "${_hrun_existing}" "${_hrun_mw_hints}" || true)
+                        case "${_hrun_w_out}" in
+                            RATE_LIMIT_EXCEEDED*|'') _hrun_wrl_resolved="false" ;;
+                            *) _hrun_wrl_resolved="true" ;;
+                        esac
+                        [ "${_hrun_wrl_resolved}" = "true" ] && break
+                        _hrun_wrl_attempt=$((_hrun_wrl_attempt + 1))
+                    done
+                elif [ "${_hrun_adaptive}" = "true" ]; then
                     _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
                     if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
                         if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
@@ -3175,20 +3505,100 @@ handle_run() {
         _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
         _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
         if [ "${_hrun_mr_interrupted}" = "true" ]; then
-            _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
-            _hrun_res=$(jq -n --arg msg "INTERRUPTED at the REVIEW stage: ${_hrun_mr_reason}" --arg stage "review" \
-                --arg reason "${_hrun_mr_reason}" --arg hints "${_hrun_mr_hints}" \
-                --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
-                '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
-            json_response "${_hrun_id}" "${_hrun_res}"
-            return
+            if [ "${_hrun_mode}" = "autonomous" ]; then
+                _hrun_autonomous_resolved="false"
+                _hrun_autonomous_attempt=1
+                while [ "${_hrun_autonomous_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
+                    if [ "${_hrun_adaptive}" = "true" ]; then
+                        _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
+                        if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                            if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                                _hrun_cur_prof="${_hrun_new_prof}"
+                                _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                                _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                                _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                                _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                                _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
+                                _hrun_autonomous_resolved="true"
+                                break
+                            fi
+                        fi
+                    fi
+                    add_hint "${_hrun_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                    _hrun_monitor_review=$(invoke_ralph_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+                    _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
+                    if [ "${_hrun_mr_interrupted}" != "true" ]; then
+                        _hrun_autonomous_resolved="true"
+                        break
+                    fi
+                    _hrun_autonomous_attempt=$((_hrun_autonomous_attempt + 1))
+                done
+                if [ "${_hrun_autonomous_resolved}" != "true" ]; then
+                    _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+                    _hrun_res=$(jq -n --arg msg "AUTONOMOUS: Unresolved REVIEW-stage interrupt after ${_hrun_max_autonomous_retries} attempts: ${_hrun_mr_reason}" --arg stage "review" \
+                        --arg reason "${_hrun_mr_reason}" --arg hints "${_hrun_mr_hints}" \
+                        --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                        '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter,blocked:true}')
+                    json_response "${_hrun_id}" "${_hrun_res}"
+                    return
+                fi
+                # Re-check monitor after resolution
+                _hrun_monitor_review=$(invoke_ralph_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+                _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
+                _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
+                _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
+                if [ "${_hrun_mr_interrupted}" = "true" ]; then
+                    _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+                    _hrun_res=$(jq -n --arg msg "INTERRUPTED at the REVIEW stage: ${_hrun_mr_reason}" --arg stage "review" \
+                        --arg reason "${_hrun_mr_reason}" --arg hints "${_hrun_mr_hints}" \
+                        --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                        '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
+                    json_response "${_hrun_id}" "${_hrun_res}"
+                    return
+                fi
+            else
+                _hrun_status=$(get_status "${_hrun_session}" "${_hrun_max_iter}")
+                _hrun_res=$(jq -n --arg msg "INTERRUPTED at the REVIEW stage: ${_hrun_mr_reason}" --arg stage "review" \
+                    --arg reason "${_hrun_mr_reason}" --arg hints "${_hrun_mr_hints}" \
+                    --argjson status "${_hrun_status}" --argjson iter "${_hrun_i}" \
+                    '{success:false,interrupted:true,message:$msg,stage:$stage,reason:$reason,hints:$hints,status:$status,iterations:$iter}')
+                json_response "${_hrun_id}" "${_hrun_res}"
+                return
+            fi
         fi
 
         _hrun_review=$(invoke_ralph_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
 
         _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
+        _hrun_rrl_resolved="false"
         if [ "${_hrun_failed}" = "true" ]; then
-            if [ "${_hrun_adaptive}" = "true" ]; then
+            if [ "${_hrun_mode}" = "autonomous" ]; then
+                _hrun_rrl_attempt=1
+                while [ "${_hrun_rrl_attempt}" -le "${_hrun_max_autonomous_retries}" ]; do
+                    if [ "${_hrun_adaptive}" = "true" ]; then
+                        _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
+                        if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
+                            if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
+                                _hrun_cur_prof="${_hrun_new_prof}"
+                                _hrun_wm="${_SAP_WM}"; _hrun_wp="${_SAP_WP}"; _hrun_wa="${_SAP_WA}"
+                                _hrun_rm="${_SAP_RM}"; _hrun_rp="${_SAP_RP}"; _hrun_ra="${_SAP_RA}"
+                                _hrun_mm="${_SAP_MM}"; _hrun_mp="${_SAP_MP}"; _hrun_ma="${_SAP_MA}"
+                                _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
+                                _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
+                            fi
+                        fi
+                    fi
+                    add_hint "${_hrun_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                    sleep "${_hrun_backoff}"
+                    _hrun_review=$(invoke_ralph_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+                    _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
+                    if [ "${_hrun_failed}" != "true" ]; then
+                        _hrun_rrl_resolved="true"
+                        break
+                    fi
+                    _hrun_rrl_attempt=$((_hrun_rrl_attempt + 1))
+                done
+            elif [ "${_hrun_adaptive}" = "true" ]; then
                 _hrun_new_prof=$(get_adaptive_profile_switch "${_hrun_strategy}" "resource" "${_hrun_cur_prof}")
                 if [ -n "${_hrun_new_prof}" ] && [ "${_hrun_new_prof}" != "${_hrun_cur_prof}" ]; then
                     if switch_adaptive_profile "${_hrun_session}" "${_hrun_new_prof}" "${_hrun_cur_prof}"; then
@@ -3205,7 +3615,7 @@ handle_run() {
             fi
         fi
 
-        if [ "${_hrun_failed}" = "true" ]; then
+        if [ "${_hrun_failed}" = "true" ] && [ "${_hrun_rrl_resolved}" != "true" ]; then
             block_iteration "${_hrun_session}" "REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM"
             json_response "${_hrun_id}" "" "$(mcp_error -32603 "REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer")"
             return
@@ -3459,6 +3869,18 @@ handle_tools_list() {
     }
   },
   {
+    "name": "ralph_loop_resume",
+    "description": "Resume an interrupted Ralph loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "description": "Session ID (default: 'default')" },
+        "mode": { "type": "string", "enum": ["interactive", "autonomous"], "description": "Execution mode for the resumed session (default: interactive)" },
+        "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts in autonomous mode (default: 3)" }
+      }
+    }
+  },
+  {
     "name": "ralph_loop_get_status",
     "description": "Get current session status, phase, iteration, and configuration",
     "inputSchema": {
@@ -3581,6 +4003,9 @@ dispatch_ralph_tool() {
             ;;
         ralph_loop_add_hint|ralf_loop_add_hint)
             handle_add_hint "${_drt_id}" "${_drt_args}"
+            ;;
+        ralph_loop_resume|ralf_loop_resume)
+            handle_resume "${_drt_id}" "${_drt_args}"
             ;;
         ralph_loop_get_status|ralf_loop_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"

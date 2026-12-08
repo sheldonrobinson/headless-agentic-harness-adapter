@@ -1915,6 +1915,8 @@ function Run-Cli {
         Write-Host "  --decision-revise-min-probability N   REVISE probability threshold (default: 0.80)"
         Write-Host "  --decision-timeout SECONDS   Decision provider timeout (default: 30)"
         Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:RALPH_MAX_ITERATIONS)"
+        Write-Host "  --mode MODE                  Execution mode: interactive (default) or autonomous"
+        Write-Host "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
         Write-Host "  --work-guidelines FILE       Work guidelines/recipe file"
         Write-Host "  --review-guidelines FILE     Review guidelines/recipe file"
         Write-Host "  --session-id ID              Session ID (default: auto-generated)"
@@ -1949,6 +1951,8 @@ function Run-Cli {
     $maxRetries = $script:MaxRetries
     $initialBackoff = $script:InitialBackoff
     $throttleDelay = $script:ThrottleDelay
+    $executionMode = 'interactive'
+    $maxAutonomousRetries = 3
     $enableAdaptive = $false
     $adaptiveStrategy = 'balanced'
     $cliMaxIterationsSet = $false
@@ -1984,6 +1988,8 @@ function Run-Cli {
             '--throttle-delay'    { $throttleDelay = [int]$cliArgs[$i+1]; $i++ }
             '--enable-adaptive'   { $enableAdaptive = $true }
             '--adaptive-strategy' { $adaptiveStrategy = $cliArgs[$i+1]; $i++ }
+            '--mode'              { $executionMode = $cliArgs[$i+1]; $i++ }
+            '--max-autonomous-retries' { $maxAutonomousRetries = [int]$cliArgs[$i+1]; $i++ }
             '--profile'           { $cliProfile = $cliArgs[$i+1]; $i++ }
             '--workspace'         { $workspace = $cliArgs[$i+1]; $i++ }
             default               { $positionalArgs += $cliArgs[$i] }
@@ -2103,7 +2109,23 @@ function Run-Cli {
     $feedback = ''
     $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
 
+    # --- Resume support: detect an interrupted checkpoint and continue from it ---
+    $resumeFromStage = ''
+    $resumeFromIteration = 1
+    $checkpoint = Get-MonitorCheckpoint -SessionId $sessionId
+    if ($checkpoint -and $checkpoint['status'] -eq 'interrupted') {
+        $resumeFromStage = $checkpoint['stage']
+        $resumeFromIteration = [int]$checkpoint['iteration']
+        Write-Host "[RESUME] Resuming session $sessionId at stage $resumeFromStage, iteration $resumeFromIteration" -ForegroundColor Cyan
+        Write-Host "[RESUME] Reason: $($checkpoint['reason'])" -ForegroundColor Cyan
+        if ($checkpoint['hintText']) { Write-Host "[RESUME] Pending hints: $($checkpoint['hintText'])" -ForegroundColor Cyan }
+        # Clear the interrupted status so we start fresh
+        Clear-MonitorCheckpoint -SessionId $sessionId
+    }
+
     for ($i = 1; $i -le $maxIter; $i++) {
+        # Skip iterations before the resume point
+        if ($i -lt $resumeFromIteration) { continue }
         $iteration = $i
         Write-Host "======================================================================"
         Write-Host "  Iteration $iteration / $maxIterations"
@@ -2115,18 +2137,82 @@ function Run-Cli {
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
         $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
         if ($monitorWork.interrupted) {
-            Write-Host ""
-            Write-Host ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." -ForegroundColor Yellow
-            Write-Host "Reason: $($monitorWork.reason)"
-            if ($monitorWork.hintText) { Write-Host "Hints:"; Write-Host $monitorWork.hintText }
-            Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
-            exit 2
+            if ($executionMode -eq 'autonomous') {
+                $resolved = $false
+                for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
+                    Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve WORK-stage interrupt: $($monitorWork.reason)" -ForegroundColor Cyan
+                    # Try adaptive tier switch first
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                            $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
+                            Write-Host "[AUTONOMOUS] Switched to profile $currentProfile" -ForegroundColor Cyan
+                            $resolved = $true
+                            break
+                        }
+                    }
+                    # Inject a hint to proceed
+                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the work despite the previous interrupt. Use the hints and context from the session to continue." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                    if (-not $monitorWork.interrupted) { $resolved = $true; break }
+                }
+                if (-not $resolved) {
+                    Write-Host "[AUTONOMOUS] Failed to resolve WORK-stage interrupt after $maxAutonomousRetries attempts. Blocking." -ForegroundColor Red
+                    Block-Iteration -SessionId $sessionId -Reason "AUTONOMOUS: Unresolved WORK-stage interrupt after $maxAutonomousRetries attempts"
+                    exit 1
+                }
+                # Re-check monitor after resolution attempt
+                $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                if ($monitorWork.interrupted) {
+                    Write-Host ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." -ForegroundColor Yellow
+                    Write-Host "Reason: $($monitorWork.reason)"
+                    if ($monitorWork.hintText) { Write-Host "Hints:"; Write-Host $monitorWork.hintText }
+                    Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
+                    exit 2
+                }
+            } else {
+                Write-Host ""
+                Write-Host ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." -ForegroundColor Yellow
+                Write-Host "Reason: $($monitorWork.reason)"
+                if ($monitorWork.hintText) { Write-Host "Hints:"; Write-Host $monitorWork.hintText }
+                Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
+                exit 2
+            }
         }
 
         $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $iteration -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorWork.hintText
 
         if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
-            if ($enableAdaptive) {
+            $rateLimitResolved = $false
+            if ($executionMode -eq 'autonomous') {
+                for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
+                    Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve WORK rate limit" -ForegroundColor Cyan
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                            $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
+                            Write-Host "[AUTONOMOUS] Switched to profile $currentProfile" -ForegroundColor Cyan
+                        }
+                    }
+                    # Inject a hint to retry
+                    Add-RalphHint -SessionId $sessionId -Text "Retry the work after a rate limit. Use a different model or tier if available." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Start-Sleep -Seconds $initialBackoff
+                    $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $iteration -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
+                    if (-not ($workerOutput -like 'RATE_LIMIT_EXCEEDED*') -and $workerOutput) { $rateLimitResolved = $true; break }
+                }
+            } elseif ($enableAdaptive) {
                 $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
                 if ($newProfile -and $newProfile -ne $currentProfile) {
                     $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
@@ -2139,7 +2225,7 @@ function Run-Cli {
                     $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $iteration -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
                 }
             }
-            if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
+            if (-not $rateLimitResolved -and ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput))) {
                 Write-Host "[ERROR] WORK PHASE FAILED - Rate limit, quota error, or no output from worker" -ForegroundColor Red
                 Block-Iteration -SessionId $sessionId -Reason 'WORK PHASE FAILED - Rate limit or quota error from worker LLM'
                 exit 1
@@ -2163,18 +2249,81 @@ function Run-Cli {
         # --- MONITOR STAGE (wraps the Review stage) ---
         $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
         if ($monitorReview.interrupted) {
-            Write-Host ""
-            Write-Host ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." -ForegroundColor Yellow
-            Write-Host "Reason: $($monitorReview.reason)"
-            if ($monitorReview.hintText) { Write-Host "Hints:"; Write-Host $monitorReview.hintText }
-            Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
-            exit 2
+            if ($executionMode -eq 'autonomous') {
+                $resolved = $false
+                for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
+                    Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve REVIEW-stage interrupt: $($monitorReview.reason)" -ForegroundColor Cyan
+                    # Try adaptive tier switch first
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                            $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
+                            Write-Host "[AUTONOMOUS] Switched to profile $currentProfile" -ForegroundColor Cyan
+                            $resolved = $true
+                            break
+                        }
+                    }
+                    # Inject a hint to proceed
+                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the review despite the previous interrupt. Use the hints and context from the session to continue." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                    if (-not $monitorReview.interrupted) { $resolved = $true; break }
+                }
+                if (-not $resolved) {
+                    Write-Host "[AUTONOMOUS] Failed to resolve REVIEW-stage interrupt after $maxAutonomousRetries attempts. Blocking." -ForegroundColor Red
+                    Block-Iteration -SessionId $sessionId -Reason "AUTONOMOUS: Unresolved REVIEW-stage interrupt after $maxAutonomousRetries attempts"
+                    exit 1
+                }
+                # Re-check monitor after resolution attempt
+                $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                if ($monitorReview.interrupted) {
+                    Write-Host ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." -ForegroundColor Yellow
+                    Write-Host "Reason: $($monitorReview.reason)"
+                    if ($monitorReview.hintText) { Write-Host "Hints:"; Write-Host $monitorReview.hintText }
+                    Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
+                    exit 2
+                }
+            } else {
+                Write-Host ""
+                Write-Host ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." -ForegroundColor Yellow
+                Write-Host "Reason: $($monitorReview.reason)"
+                if ($monitorReview.hintText) { Write-Host "Hints:"; Write-Host $monitorReview.hintText }
+                Write-Host "Session: $sessionId (re-run with the same session id to resume from where you stopped)"
+                exit 2
+            }
         }
 
         $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
 
         if ($reviewResult.failed) {
-            if ($enableAdaptive) {
+            $reviewRateLimitResolved = $false
+            if ($executionMode -eq 'autonomous') {
+                for ($attempt = 1; $attempt -le $maxAutonomousRetries; $attempt++) {
+                    Write-Host "[AUTONOMOUS] Attempt $attempt/$maxAutonomousRetries to resolve REVIEW rate limit" -ForegroundColor Cyan
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                            $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
+                            Write-Host "[AUTONOMOUS] Switched to profile $currentProfile" -ForegroundColor Cyan
+                        }
+                    }
+                    Add-RalphHint -SessionId $sessionId -Text "Retry the review after a rate limit. Use a different model or tier if available." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Start-Sleep -Seconds $initialBackoff
+                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
+                    if (-not $reviewResult.failed) { $reviewRateLimitResolved = $true; break }
+                }
+            } elseif ($enableAdaptive) {
                 $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
                 if ($newProfile -and $newProfile -ne $currentProfile) {
                     $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
@@ -2187,7 +2336,7 @@ function Run-Cli {
                     $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
                 }
             }
-            if ($reviewResult.failed) {
+            if (-not $reviewRateLimitResolved -and $reviewResult.failed) {
                 Write-Host "[ERROR] REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer" -ForegroundColor Red
                 Block-Iteration -SessionId $sessionId -Reason 'REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM'
                 exit 1
@@ -2529,6 +2678,48 @@ function Handle-AddHint {
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
 
+function Handle-Resume {
+    param($Id, $Params)
+    $paramsObj = JsonToDict $Params
+    $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) 'default'
+    $mode = Coalesce $paramsObj['mode'] 'interactive'
+    $maxRetries = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
+
+    $checkpoint = Get-MonitorCheckpoint -SessionId $sessionId
+    if (-not $checkpoint) {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'No checkpoint found for session. Nothing to resume.')
+    }
+    if ($checkpoint['status'] -ne 'interrupted') {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message "Session is not interrupted (status: $($checkpoint['status'])). Nothing to resume.")
+    }
+
+    $stage = $checkpoint['stage']
+    $iteration = [int]$checkpoint['iteration']
+    $reason = $checkpoint['reason']
+    $hintText = $checkpoint['hintText']
+
+    # Clear the interrupted status so the loop starts fresh
+    Clear-MonitorCheckpoint -SessionId $sessionId
+
+    $config = Get-Config -SessionId $sessionId
+    if (-not $config) {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'No session configuration found. Re-initialize the session first.')
+    }
+
+    $status = Get-Status -SessionId $sessionId -MaxIterations 0
+    $result = [ordered]@{
+        success       = $true
+        message       = "Resumed session $sessionId at stage $stage, iteration $iteration"
+        sessionId     = $sessionId
+        resumedFrom   = [ordered]@{ stage = $stage; iteration = $iteration; reason = $reason }
+        mode          = $mode
+        hintsInjected = $hintText
+        status        = $status
+        iterations    = $iteration
+    }
+    return json-response -Id $Id -Result ([PSCustomObject]$result)
+}
+
 function Handle-GetConfig {
     param($Id, $Params)
     $paramsObj = JsonToDict $Params
@@ -2643,8 +2834,20 @@ function Handle-Run {
     $enableAdaptive = if ($null -ne $adaptiveRaw -and $adaptiveRaw -ne '') { [bool]$adaptiveRaw } else { $false }
     $adaptiveStrategy = Coalesce (Coalesce $paramsObj['adaptiveStrategy'] $paramsObj['adaptive_strategy']) 'balanced'
     $currentProfile = Coalesce $paramsObj['profile'] ''
+    $runMode = Coalesce $paramsObj['mode'] 'interactive'
+    $maxAutonomousRetriesParam = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
 
     if (-not $task) { return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'Task is required') }
+
+    # --- Resume support for Handle-Run ---
+    $resumeFromStageRun = ''
+    $resumeFromIterationRun = 1
+    $checkpointRun = Get-MonitorCheckpoint -SessionId $sessionId
+    if ($checkpointRun -and $checkpointRun['status'] -eq 'interrupted') {
+        $resumeFromStageRun = $checkpointRun['stage']
+        $resumeFromIterationRun = [int]$checkpointRun['iteration']
+        Clear-MonitorCheckpoint -SessionId $sessionId
+    }
     if (-not $workerModel -or -not $workerProvider -or -not $reviewerModel -or -not $reviewerProvider) {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'workerModel, workerProvider, reviewerModel, and reviewerProvider are required')
     }
@@ -2665,27 +2868,99 @@ function Handle-Run {
     $feedback = ''
 
     for ($i = 1; $i -le $maxIterations; $i++) {
+        if ($i -lt $resumeFromIterationRun) { continue }
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
         $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
         if ($monitorWork.interrupted) {
-            $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
-            $result = [ordered]@{
-                success    = $false
-                interrupted = $true
-                message    = "INTERRUPTED at the WORK stage: $($monitorWork.reason)"
-                stage      = 'work'
-                reason     = $monitorWork.reason
-                hints      = $monitorWork.hintText
-                status     = $status
-                iterations = $i
+            if ($runMode -eq 'autonomous') {
+                $resolved = $false
+                for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                            $resolved = $true
+                            break
+                        }
+                    }
+                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                    if (-not $monitorWork.interrupted) { $resolved = $true; break }
+                }
+                if (-not $resolved) {
+                    $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+                    $result = [ordered]@{
+                        success    = $false
+                        interrupted = $true
+                        message    = "AUTONOMOUS: Unresolved WORK-stage interrupt after $maxAutonomousRetriesParam attempts: $($monitorWork.reason)"
+                        stage      = 'work'
+                        reason     = $monitorWork.reason
+                        hints      = $monitorWork.hintText
+                        status     = $status
+                        iterations = $i
+                        blocked    = $true
+                    }
+                    return json-response -Id $Id -Result ([PSCustomObject]$result)
+                }
+                $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                if ($monitorWork.interrupted) {
+                    $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+                    $result = [ordered]@{
+                        success    = $false
+                        interrupted = $true
+                        message    = "INTERRUPTED at the WORK stage: $($monitorWork.reason)"
+                        stage      = 'work'
+                        reason     = $monitorWork.reason
+                        hints      = $monitorWork.hintText
+                        status     = $status
+                        iterations = $i
+                    }
+                    return json-response -Id $Id -Result ([PSCustomObject]$result)
+                }
+            } else {
+                $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+                $result = [ordered]@{
+                    success    = $false
+                    interrupted = $true
+                    message    = "INTERRUPTED at the WORK stage: $($monitorWork.reason)"
+                    stage      = 'work'
+                    reason     = $monitorWork.reason
+                    hints      = $monitorWork.hintText
+                    status     = $status
+                    iterations = $i
+                }
+                return json-response -Id $Id -Result ([PSCustomObject]$result)
             }
-            return json-response -Id $Id -Result ([PSCustomObject]$result)
         }
 
         $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $i -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting ($i -gt 1) -Hints $monitorWork.hintText
 
         if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
-            if ($enableAdaptive) {
+            $workRateLimitResolvedRun = $false
+            if ($runMode -eq 'autonomous') {
+                for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                        }
+                    }
+                    Add-RalphHint -SessionId $sessionId -Text "Retry the work after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Start-Sleep -Seconds $initialBackoff
+                    $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $i -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting ($i -gt 1)
+                    if (-not ($workerOutput -like 'RATE_LIMIT_EXCEEDED*') -and $workerOutput) { $workRateLimitResolvedRun = $true; break }
+                }
+            } elseif ($enableAdaptive) {
                 $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
                 if ($newProfile -and $newProfile -ne $currentProfile) {
                     $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
@@ -2697,7 +2972,7 @@ function Handle-Run {
                     $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $i -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting ($i -gt 1)
                 }
             }
-            if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
+            if (-not $workRateLimitResolvedRun -and ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput))) {
                 Block-Iteration -SessionId $sessionId -Reason 'WORK PHASE FAILED - Rate limit or quota error from worker LLM'
                 return json-response -Id $Id -Error (mcp-error -Code -32603 -Message 'WORK PHASE FAILED - Rate limit, quota error, or no output from worker')
             }
@@ -2717,24 +2992,95 @@ function Handle-Run {
         # --- MONITOR STAGE (wraps the Review stage) ---
         $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
         if ($monitorReview.interrupted) {
-            $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
-            $result = [ordered]@{
-                success    = $false
-                interrupted = $true
-                message    = "INTERRUPTED at the REVIEW stage: $($monitorReview.reason)"
-                stage      = 'review'
-                reason     = $monitorReview.reason
-                hints      = $monitorReview.hintText
-                status     = $status
-                iterations = $i
+            if ($runMode -eq 'autonomous') {
+                $resolved = $false
+                for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                            $resolved = $true
+                            break
+                        }
+                    }
+                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                    if (-not $monitorReview.interrupted) { $resolved = $true; break }
+                }
+                if (-not $resolved) {
+                    $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+                    $result = [ordered]@{
+                        success    = $false
+                        interrupted = $true
+                        message    = "AUTONOMOUS: Unresolved REVIEW-stage interrupt after $maxAutonomousRetriesParam attempts: $($monitorReview.reason)"
+                        stage      = 'review'
+                        reason     = $monitorReview.reason
+                        hints      = $monitorReview.hintText
+                        status     = $status
+                        iterations = $i
+                        blocked    = $true
+                    }
+                    return json-response -Id $Id -Result ([PSCustomObject]$result)
+                }
+                $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                if ($monitorReview.interrupted) {
+                    $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+                    $result = [ordered]@{
+                        success    = $false
+                        interrupted = $true
+                        message    = "INTERRUPTED at the REVIEW stage: $($monitorReview.reason)"
+                        stage      = 'review'
+                        reason     = $monitorReview.reason
+                        hints      = $monitorReview.hintText
+                        status     = $status
+                        iterations = $i
+                    }
+                    return json-response -Id $Id -Result ([PSCustomObject]$result)
+                }
+            } else {
+                $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
+                $result = [ordered]@{
+                    success    = $false
+                    interrupted = $true
+                    message    = "INTERRUPTED at the REVIEW stage: $($monitorReview.reason)"
+                    stage      = 'review'
+                    reason     = $monitorReview.reason
+                    hints      = $monitorReview.hintText
+                    status     = $status
+                    iterations = $i
+                }
+                return json-response -Id $Id -Result ([PSCustomObject]$result)
             }
-            return json-response -Id $Id -Result ([PSCustomObject]$result)
         }
 
         $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
 
         if ($reviewResult.failed) {
-            if ($enableAdaptive) {
+            $reviewRateLimitResolvedRun = $false
+            if ($runMode -eq 'autonomous') {
+                for ($attempt = 1; $attempt -le $maxAutonomousRetriesParam; $attempt++) {
+                    if ($enableAdaptive) {
+                        $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
+                        if ($newProfile -and $newProfile -ne $currentProfile) {
+                            $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
+                            $currentProfile = $newProfile
+                            $workerModel = $sw.workerModel; $workerProvider = $sw.workerProvider; $workerAgent = $sw.workerAgent
+                            $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
+                            $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
+                            $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
+                        }
+                    }
+                    Add-RalphHint -SessionId $sessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Start-Sleep -Seconds $initialBackoff
+                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
+                    if (-not $reviewResult.failed) { $reviewRateLimitResolvedRun = $true; break }
+                }
+            } elseif ($enableAdaptive) {
                 $newProfile = Get-AdaptiveProfileSwitch -Strategy $adaptiveStrategy -Trigger 'resource' -CurrentProfile $currentProfile
                 if ($newProfile -and $newProfile -ne $currentProfile) {
                     $sw = Switch-AdaptiveProfile -SessionId $sessionId -NewProfile $newProfile -OldProfile $currentProfile
@@ -2746,7 +3092,7 @@ function Handle-Run {
                     $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
                 }
             }
-            if ($reviewResult.failed) {
+            if (-not $reviewRateLimitResolvedRun -and $reviewResult.failed) {
                 Block-Iteration -SessionId $sessionId -Reason 'REVIEW PHASE FAILED - Rate limit or quota error from reviewer LLM'
                 return json-response -Id $Id -Error (mcp-error -Code -32603 -Message 'REVIEW PHASE FAILED - Rate limit, quota error, or no output from reviewer')
             }
@@ -2862,6 +3208,8 @@ function global:Handle-ListTools {
                     crossModelReviewEnforced = @{ type = 'boolean'; description = 'Enforce cross-model review validation between worker and reviewer (default: true)' }
                     workGuidelines           = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines         = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
+                    mode                       = @{ type = 'string'; enum = @('interactive', 'autonomous'); description = 'Execution mode: interactive (default) or autonomous' }
+                    maxAutonomousRetries       = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
                 }
                 required   = @('task')
             }
@@ -2954,6 +3302,18 @@ function global:Handle-ListTools {
                 required   = @('text')
             }
         },
+        @{
+            name        = 'ralph_loop_resume'
+            description = 'Resume an interrupted Ralph loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    sessionId = @{ type = 'string'; description = "Session ID (default: 'default')" }
+                    mode      = @{ type = 'string'; enum = @('interactive', 'autonomous'); description = 'Execution mode for the resumed session (default: interactive)' }
+                    maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
+                }
+            }
+        },
 
         @{
             name        = 'ralph_loop_get_status'
@@ -3021,6 +3381,8 @@ function global:Handle-ListTools {
                     enableAdaptive           = @{ type = 'boolean'; description = 'Enable adaptive profile switching (default: false)' }
                     adaptiveStrategy         = @{ type = 'string'; enum = @('quality', 'price', 'balanced'); description = 'Adaptive switching strategy (default: balanced)' }
                     profile                  = @{ type = 'string'; description = "Profile spec for adaptive switching: harness name or harness|tier (e.g. 'nvidia/goose|pro')" }
+                    mode                       = @{ type = 'string'; enum = @('interactive', 'autonomous'); description = 'Execution mode: interactive (default) or autonomous. In autonomous mode, blockers are auto-resolved via tier switching and hint injection.' }
+                    maxAutonomousRetries       = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
                 }
                 required   = @('task', 'workerModel', 'workerProvider', 'reviewerModel', 'reviewerProvider')
             }
@@ -3113,6 +3475,7 @@ function Invoke-RalphToolDispatch {
         '^ral(ph|f)_loop_get_feedback$'  { return Handle-GetFeedback  -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
+'^ral(ph|f)_loop_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
 
         '^ral(ph|f)_loop_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }

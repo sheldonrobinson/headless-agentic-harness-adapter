@@ -187,6 +187,46 @@ The loop includes two optional, independent decision layers:
 
 See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 5 for the full contract.
 
+## Interactive vs Autonomous Mode
+
+The Ralph Loop supports two execution modes for handling interrupts and hint injections:
+
+### Interactive mode (default)
+
+When the Monitor Stage requests an interrupt (e.g., via the typed Decisions API in `hybrid` mode), the loop exits with code 2 (CLI) or returns an `interrupted: true` result (MCP). The session state is persisted to `monitor-checkpoint.json`, and the user can resume later:
+
+```bash
+# Run interactively - exits on interrupt
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro
+
+# Resume from the interrupted checkpoint
+./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 --mode interactive
+```
+
+MCP equivalent:
+```json
+{ "name": "ralph_loop_resume", "arguments": { "sessionId": "ralph-20261207120000", "mode": "interactive" } }
+```
+
+### Autonomous mode
+
+In autonomous mode, the loop attempts to resolve blockers automatically: it tries an adaptive tier switch, injects a guidance hint, and retries — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks and exits.
+
+```bash
+# Auto-resolve blockers up to 5 times
+./bin/ralph-wiggum-loop.sh "Implement feature X" \
+  --profile nvidia/goose/nvidia|pro \
+  --mode autonomous \
+  --max-autonomous-retries 5
+```
+
+MCP equivalent:
+```json
+{ "name": "ralph_loop_run", "arguments": { "task": "Implement feature X", "mode": "autonomous", "maxAutonomousRetries": 5 } }
+```
+
+Both modes support `ralph_loop_add_hint` to inject contextual guidance before the next Work or Review stage.
+
 ## Available Harnesses and Providers
 
 The agent/provider catalog is sourced from

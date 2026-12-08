@@ -87,7 +87,8 @@ ralph-wiggum-loop/
 | `ralph_loop_block` | `reason` | Mark the current iteration as blocked (`RALPH-BLOCKED.md`) |
 | `ralph_loop_decide` | `iteration` *(+ `task`, `work`, `summary`, `feedback`)* | Evaluate the goal-tree node: `COMPLETE`, `REVISIT`, or `INDETERMINATE` |
 | `ralph_loop_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
-| `ralph_loop_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
+| `ralph_loop_resume` | `sessionId`, `mode`, `maxAutonomousRetries` | Resume an interrupted Ralph Loop session from its monitor checkpoint |
+| `ralph_loop_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `mode`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
 
 ---
 
@@ -143,6 +144,27 @@ honoring `Retry-After`. Authentication, authorization, validation and schema err
 providers are never switched silently, and every failure abstains and falls back to the generative reviewer. Bootstrap
 thresholds are asymmetric (`SHIP` >= 0.95 probability / >= 0.90 confidence / >= 0.30 margin, `REVISE` >= 0.80 / >= 0.70 /
 >= 0.20) and should be calibrated per provider from shadow-mode results.
+
+### Execution modes: interactive vs autonomous
+
+The Ralph Loop supports two execution modes for handling interrupts and hint injections:
+
+- **Interactive mode (default):** When the Monitor Stage requests an interrupt, the loop exits (CLI code `2`, MCP result
+  `interrupted: true`). The session state is checkpointed to `monitor-checkpoint.json`, and the user resumes later via
+  `ralph_loop_resume` or by re-running with the same session ID and `--mode interactive`.
+- **Autonomous mode:** The loop attempts to resolve blockers automatically — adaptive tier switch, guidance hint
+  injection, and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks.
+
+```bash
+# Interactive (default)
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --mode interactive
+
+# Autonomous
+./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --mode autonomous --max-autonomous-retries 5
+```
+
+MCP equivalents set `mode` and `maxAutonomousRetries` on `ralph_loop_initialize` or `ralph_loop_run`, and `ralph_loop_resume`
+accepts `sessionId`, `mode`, and `maxAutonomousRetries`.
 
 Parity test suites (Bash and PowerShell twins, same expectations):
 
