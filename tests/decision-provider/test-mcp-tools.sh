@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end MCP checks for the decision-provider layer (bash):
-# tool inventory, ralph_loop_add_hint, get_status exposure and the unchanged
-# ralph_loop_submit_review contract.
+# tool inventory, ha_ha_add_hint, get_status exposure and the unchanged
+# ha_ha_submit_review contract.
 #
 # Usage: bash tests/decision-provider/test-mcp-tools.sh
 
@@ -10,8 +10,8 @@ set -u
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${TEST_DIR}/../.." && pwd)"
 
-RALPH_STATE_BASE="$(mktemp -d)"
-export RALPH_STATE_BASE
+HA_HA_STATE_BASE="$(mktemp -d)"
+export HA_HA_STATE_BASE
 
 SESSION="mcp-test-session"
 
@@ -28,7 +28,7 @@ assert_eq() {
 
 call_mcp() {
     # call_mcp <json lines...>
-    printf '%s\n' "$@" | bash "${REPO_ROOT}/bin/ralph-wiggum-loop.sh" --stdio 2>/dev/null
+    printf '%s\n' "$@" | bash "${REPO_ROOT}/bin/ha-ha.sh" --stdio 2>/dev/null
 }
 
 echo "== bash mcp decision layer =="
@@ -36,11 +36,11 @@ echo "== bash mcp decision layer =="
 OUT=$(call_mcp \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_initialize\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"task\":\"demo task\",\"workerModel\":\"wm\",\"workerProvider\":\"wp\",\"reviewerModel\":\"rm\",\"reviewerProvider\":\"rp\",\"decisionMode\":\"shadow\",\"decisionServiceProvider\":\"gemini\",\"decisionServiceModel\":\"gemini-decision-1\",\"decisionShipMinProbability\":\"0.95\",\"decisionReviseMinProbability\":\"0.80\",\"decisionTimeoutSeconds\":\"30\"}}}" \
-    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_add_hint\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"text\":\"Prefer small diffs\",\"type\":\"guidance\"}}}" \
-    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_get_status\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
-    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_get_config\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
-    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ralph_loop_submit_review\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"decision\":\"REVISE\",\"feedback\":\"\",\"iteration\":1}}}")
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ha_ha_initialize\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"task\":\"demo task\",\"workerModel\":\"wm\",\"workerProvider\":\"wp\",\"reviewerModel\":\"rm\",\"reviewerProvider\":\"rp\",\"decisionMode\":\"shadow\",\"decisionServiceProvider\":\"gemini\",\"decisionServiceModel\":\"gemini-decision-1\",\"decisionShipMinProbability\":\"0.95\",\"decisionReviseMinProbability\":\"0.80\",\"decisionTimeoutSeconds\":\"30\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"ha_ha_add_hint\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"text\":\"Prefer small diffs\",\"type\":\"guidance\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"ha_ha_get_status\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"ha_ha_get_config\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"ha_ha_submit_review\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"decision\":\"REVISE\",\"feedback\":\"\",\"iteration\":1}}}")
 
 INIT=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 2)' | head -n 1)
 HINT=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 3)' | head -n 1)
@@ -66,7 +66,7 @@ assert_eq "config decision mode" "shadow" "$(printf '%s' "${CONFIG}" | jq -r '.r
 assert_eq "config decision service provider" "gemini" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionServiceProvider')"
 assert_eq "config ship min probability" "0.95" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionShipMinProbability')"
 
-# ralph_loop_submit_review keeps its original contract: REVISE requires feedback
+# ha_ha_submit_review keeps its original contract: REVISE requires feedback
 assert_eq "submit_review REVISE without feedback is rejected" "true" "$(printf '%s' "${REVIEW}" | jq -r '(.error != null)')"
 
 # The harness catalog was refreshed from the adapter list; the MCP tools expose
@@ -74,11 +74,11 @@ assert_eq "submit_review REVISE without feedback is rejected" "true" "$(printf '
 HARNESS_OUT=$(call_mcp \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_list_harnesses","arguments":{}}}' \
-    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"anthropic/claude"}}}' \
-    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}' \
-    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nvidia/goose"}}}' \
-    '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"bifrost/codewhale/enterprise-open"}}}')
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ha_ha_list_harnesses","arguments":{}}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"anthropic/claude"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"nope/nope"}}}' \
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"nvidia/goose"}}}' \
+    '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"bifrost/codewhale/enterprise-open"}}}')
 
 HARNESSES=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 2)' | head -n 1)
 ALIAS_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 3)' | head -n 1)
@@ -121,7 +121,8 @@ assert_eq "get_models family pro model" "z-ai/glm-5.3-flash" \
 assert_eq "get_models rejects unknown harness" "true" \
     "$(printf '%s' "${UNKNOWN}" | jq -r '(.error != null)')"
 
-rm -rf "${RALPH_STATE_BASE}"
+rm -rf "${HA_HA_STATE_BASE}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
+

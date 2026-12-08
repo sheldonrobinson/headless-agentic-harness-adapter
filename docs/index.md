@@ -1,15 +1,15 @@
----
+﻿---
 layout: default
-title: ralph-wiggum-loop
+title: ha-ha
 ---
 
-# ralph-wiggum-loop
+# ha-ha
 
-> Multi-model iterative development agent plugin â€” Ralph Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
+> Multi-model iterative development agent plugin Ã¢â‚¬â€ HaHa Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
 
 [Read the Full Documentation ->](./README.md) | [Deployment Guide ->](./deploy/)
 
-## What is the Ralph Loop?
+## What is the HaHa Loop?
 
 A two-phase iterative workflow where a **worker** model implements the task and an independent **reviewer** model provides cross-model verification, iterating until the reviewer issues **"SHIP"** (or `<promise>DONE</promise>` in in-session Stop-hook mode).
 
@@ -40,13 +40,13 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 
 ## Key Features
 
-- **Agent Plugins v1.0.0 & Agent Skills Compliant**: Root `plugin.json`, `mcp.json`, and canonical `.agents/skills/ralph-wiggum-loop/` skill layout.
+- **Agent Plugins v1.0.0 & Agent Skills Compliant**: Root `plugin.json`, `mcp.json`, and canonical `.agents/skills/ha-ha/` skill layout.
 - **Cross-Platform Polyglot Script Runner (`bin/script-runner`)**: Single polyglot runner valid in both POSIX `sh`/`bash` and PowerShell (`pwsh` / `powershell.exe`) that automatically dispatches to `.sh` on Linux/macOS and `.ps1` on Windows.
 - **Generic `shebang-mcp-sdk` (`bin/mcp-sdk.sh` & `bin/mcp-sdk.psm1`)**: Full JSON-RPC 2.0 MCP implementation supporting both **`stdio`** and **`streamable-http`** (`POST`, `GET` SSE `text/event-stream`, `DELETE`, `Mcp-Session-Id`) transports with deterministic on-exit cleanup handlers.
-- **13 MCP Tools**: Complete workflow control (`ralph_loop_initialize`, `ralph_loop_get_task`, `ralph_loop_submit_work`, `ralph_loop_get_work`, `ralph_loop_submit_review`, `ralph_loop_get_feedback`, `ralph_loop_get_status`, `ralph_loop_get_config`, `ralph_loop_reset`, `ralph_loop_block`, `ralph_loop_run`, `ralph_loop_decide`, and `ralph_loop_add_hint`).
-- **Goal-Tree Decision Model**: `ralph_loop_decide` evaluates a goal-tree node as `COMPLETE`, `REVISIT`, or `INDETERMINATE` (configured with `RALPH_GOAL_DECISION_*`).
+- **13 MCP Tools**: Complete workflow control (`ha_ha_initialize`, `ha_ha_get_task`, `ha_ha_submit_work`, `ha_ha_get_work`, `ha_ha_submit_review`, `ha_ha_get_feedback`, `ha_ha_get_status`, `ha_ha_get_config`, `ha_ha_reset`, `ha_ha_block`, `ha_ha_run`, `ha_ha_decide`, and `ha_ha_add_hint`).
+- **Goal-Tree Decision Model**: `ha_ha_decide` evaluates a goal-tree node as `COMPLETE`, `REVISIT`, or `INDETERMINATE` (configured with `HA_HA_GOAL_DECISION_*`).
 - **Optional Typed Decisions API Layer**: `off` / `shadow` / `hybrid` provider layer (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that strengthens the review judgment while the generative reviewer keeps ownership of `REVISE` feedback, `SHIP` confirmation, and fallback. See [Decision Model and Decision Provider Layer](./README.md#decision-model-and-decision-provider-layer).
-- **In-Session Stop Hooks (`io.github.sheldonrobinson.ralph-wiggum-loop/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
+- **In-Session Stop Hooks (`io.github.sheldonrobinson.ha-ha/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
 - **Tiered Harness Profiles**: select any catalog harness with `--profile <harness>` or `--profile <harness>|<tier>` (`ultra`, `pro`, `plus`, `lite`) with adaptive tier switching and rate-limit backoff.
 - **Refreshed Harness / Provider Catalog**: 5 single-family `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`) plus 42 generated `provider/agent/family` keys - the `goose`, `codewhale` and `pi` agents can each serve all 7 model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`, `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`) - for 47 harnesses in total, along with a chainable alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
 
@@ -56,21 +56,21 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 ```bash
 # Linux / macOS
 mkdir -p .agents/skills
-cp -R skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
+cp -R skills/ha-ha .agents/skills/ha-ha
 ```
 ```powershell
 # Windows (PowerShell)
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
+Copy-Item -Recurse -Force skills/ha-ha .agents/skills/ha-ha
 ```
 
 ### 2. Run via Polyglot Script Runner
 ```bash
 # Linux / macOS (Bash)
-./bin/script-runner.sh ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+./bin/script-runner.sh ha-ha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
 # Or start MCP Server (stdio)
-./bin/script-runner.sh ralph-wiggum-loop --stdio
+./bin/script-runner.sh ha-ha --stdio
 
 # Or start Streamable HTTP Service (http://127.0.0.1:8080/mcp)
 ./bin/script-runner.sh start-http-server start --host 127.0.0.1 --port 8080
@@ -78,10 +78,10 @@ Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-l
 
 ```powershell
 # Windows (PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
 # Or start MCP Server (stdio)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop --stdio
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha --stdio
 
 # Or start Streamable HTTP Service (http://127.0.0.1:8080/mcp)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http-server start --host 127.0.0.1 --port 8080
@@ -89,12 +89,12 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http
 
 ## Documentation
 
-- [Full Reference (`docs/README.md`)](./README.md) â€” Architecture, MCP tools, polyglot runner, and state management
-- [Deployment Guide (`/deploy/`)](./deploy/) â€” Installation, `mcp.json` configuration, and Streamable HTTP setup
+- [Full Reference (`docs/README.md`)](./README.md) Ã¢â‚¬â€ Architecture, MCP tools, polyglot runner, and state management
+- [Deployment Guide (`/deploy/`)](./deploy/) Ã¢â‚¬â€ Installation, `mcp.json` configuration, and Streamable HTTP setup
 
 ## Repository & Specifications
 
-- **Source:** [github.com/sheldonrobinson/ralph-wiggum-loop](https://github.com/sheldonrobinson/ralph-wiggum-loop)
+- **Source:** [github.com/sheldonrobinson/ha-ha](https://github.com/sheldonrobinson/ha-ha)
 - **Agent Plugins Spec:** [agent-plugins.org](https://agent-plugins.org)
 - **Agent Skills Spec:** [agentskills.io/specification](https://agentskills.io/specification)
 - **MCP Spec:** [modelcontextprotocol.io](https://modelcontextprotocol.io)
@@ -102,3 +102,4 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http
 ## License
 
 MIT
+

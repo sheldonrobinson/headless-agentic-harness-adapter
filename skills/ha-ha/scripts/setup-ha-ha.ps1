@@ -1,6 +1,6 @@
-#Requires -Version 5.1
-# Ralph Wiggum Loop - In-Session Setup Script (PowerShell)
-# Creates state file (.agents/ralph-loop.local.md) for in-session Stop hook loops
+﻿#Requires -Version 5.1
+# HaHa Wiggum Loop - In-Session Setup Script (PowerShell)
+# Creates state file (.agents/HaHa-loop.local.md) for in-session Stop hook loops
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $PromptParts = New-Object System.Collections.Generic.List[string]
 $MaxIterations = 0
 $CompletionPromise = 'DONE'
-$StateFile = if ($env:RALPH_LOCAL_STATE_FILE) { $env:RALPH_LOCAL_STATE_FILE } else { '.agents/ralph-loop.local.md' }
+$StateFile = if ($env:HA_HA_LOCAL_STATE_FILE) { $env:HA_HA_LOCAL_STATE_FILE } else { '.agents/HaHa-loop.local.md' }
 
 $idx = 0
 while ($idx -lt $args.Count) {
@@ -16,10 +16,10 @@ while ($idx -lt $args.Count) {
     switch ($arg) {
         { $_ -in @('-h', '--help') } {
             Write-Output @"
-Ralph Wiggum Loop - Interactive self-referential development loop
+HaHa Wiggum Loop - Interactive self-referential development loop
 
 USAGE:
-  scripts/setup-ralph-loop.ps1 [PROMPT...] [OPTIONS]
+  scripts/setup-HaHa-loop.ps1 [PROMPT...] [OPTIONS]
 
 OPTIONS:
   --max-iterations <n>           Maximum iterations before auto-stop (default: 0 = unlimited)
@@ -53,7 +53,7 @@ OPTIONS:
 
 $Prompt = ($PromptParts -join ' ').Trim()
 if ([string]::IsNullOrWhiteSpace($Prompt)) {
-    [Console]::Error.WriteLine('Error: No prompt provided. Usage: setup-ralph-loop.ps1 <PROMPT> [--max-iterations N] [--completion-promise TEXT]')
+    [Console]::Error.WriteLine('Error: No prompt provided. Usage: setup-HaHa-loop.ps1 <PROMPT> [--max-iterations N] [--completion-promise TEXT]')
     exit 1
 }
 
@@ -87,9 +87,10 @@ $FullStatePath = if ([System.IO.Path]::IsPathRooted($StateFile)) { $StateFile } 
 
 $MaxIterDisplay = if ($MaxIterations -gt 0) { $MaxIterations } else { 'unlimited' }
 Write-Output @"
-Ralph Wiggum loop activated in this session!
+HaHa Wiggum loop activated in this session!
 - State file: $StateFile
 - Iteration: 1
 - Max iterations: $MaxIterDisplay
 - Completion promise: <promise>$CompletionPromise</promise>
 "@
+

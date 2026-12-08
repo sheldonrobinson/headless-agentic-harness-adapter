@@ -1,7 +1,7 @@
-# Specification: [FEATURE_NAME]
+﻿# Specification: [FEATURE_NAME]
 
 ## Overview
-[Brief description of the feature or fix — what it does and why it matters]
+[Brief description of the feature or fix â€” what it does and why it matters]
 
 ## User Stories
 - As a [user type], I want to [action] so that [benefit]
@@ -28,7 +28,7 @@
 
 ## Backpressure & Testing Requirements
 
-The Worker MUST verify all applicable items before submitting work (`ralph_loop_submit_work`) or outputting the completion signal, and the Reviewer MUST verify them before issuing `SHIP` (`ralph_loop_submit_review`):
+The Worker MUST verify all applicable items before submitting work (`ha_ha_submit_work`) or outputting the completion signal, and the Reviewer MUST verify them before issuing `SHIP` (`ha_ha_submit_review`):
 
 ### Code Quality
 - [ ] All existing unit and integration tests pass
@@ -45,11 +45,12 @@ The Worker MUST verify all applicable items before submitting work (`ralph_loop_
 ## Iteration & Completion Protocol
 
 If ANY check fails during an iteration:
-1. Identify the root cause from test output or Reviewer feedback (`ralph_loop_get_feedback`)
+1. Identify the root cause from test output or Reviewer feedback (`ha_ha_get_feedback`)
 2. Implement the fix
 3. Re-run the test suite and verification checks
-4. Submit updated work (`ralph_loop_submit_work`)
+4. Submit updated work (`ha_ha_submit_work`)
 
 **Completion Signal:**
-- **MCP Reviewer Mode:** Reviewer submits `decision: "SHIP"` via `ralph_loop_submit_review`
+- **MCP Reviewer Mode:** Reviewer submits `decision: "SHIP"` via `ha_ha_submit_review`
 - **In-Session Stop-Hook Mode:** Output `<promise>DONE</promise>` ONLY when every acceptance criterion and test requirement is 100% satisfied
+

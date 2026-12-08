@@ -1,5 +1,5 @@
-{
-  "description": "Ralph Wiggum Loop harness-agnostic stop hook for self-referential and worker/reviewer iterative loops",
+﻿{
+  "description": "HaHa Wiggum Loop harness-agnostic stop hook for self-referential and worker/reviewer iterative loops",
   "hooks": {
     "Stop": [
       {
@@ -13,3 +13,4 @@
     ]
   }
 }
+

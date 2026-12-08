@@ -1,7 +1,7 @@
-#!/usr/bin/env pwsh
+﻿#!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Builds multi-package MCPB bundles (ralph-wiggum-loop.sh.mcpb and ralph-wiggum-loop.pwsh.mcpb),
+    Builds multi-package MCPB bundles (ha-ha.sh.mcpb and ha-ha.pwsh.mcpb),
     renders platform-specific mcp.json from packaging/mcpb/mcp.template.json,
     and updates server.json with SHA-256 integrity hashes for the Official MCP Registry.
 #>
@@ -14,7 +14,7 @@ param(
     [string]$RepoOwner = "sheldonrobinson",
 
     [Parameter(Mandatory = $false)]
-    [string]$RepoName = "ralph-wiggum-loop",
+    [string]$RepoName = "ha-ha",
 
     [Parameter(Mandatory = $false)]
     [string]$OutDir = "",
@@ -130,10 +130,10 @@ function Write-PlatformMcpJson {
     $rawTemplate = Get-Content -LiteralPath $TemplatePath -Raw
     if ($TargetPlatform -eq "sh") {
         $cmd = "sh"
-        $argsJson = '["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec sh \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/ralph-wiggum-loop.sh", "--stdio"]'
+        $argsJson = '["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec sh \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/ha-ha.sh", "--stdio"]'
     } else {
         $cmd = "pwsh"
-        $argsJson = '["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/ralph-wiggum-loop.ps1", "--stdio"]'
+        $argsJson = '["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/ha-ha.ps1", "--stdio"]'
     }
 
     $rendered = $rawTemplate.Replace("{{MCP_STDIO_COMMAND}}", $cmd).Replace("{{MCP_STDIO_ARGS_JSON}}", $argsJson)
@@ -142,7 +142,7 @@ function Write-PlatformMcpJson {
 
     if ($TargetPlatform -eq "pwsh") {
         # Include powershell.exe (Windows PowerShell 5.1) as a secondary fallback entry
-        $parsed.mcpServers | Add-Member -NotePropertyName "ralph-wiggum-loop-powershell" -NotePropertyValue ([ordered]@{
+        $parsed.mcpServers | Add-Member -NotePropertyName "ha-ha-powershell" -NotePropertyValue ([ordered]@{
             type    = "stdio"
             command = "powershell.exe"
             args    = @(
@@ -150,13 +150,13 @@ function Write-PlatformMcpJson {
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                "`${PLUGIN_ROOT}/bin/ralph-wiggum-loop.ps1",
+                "`${PLUGIN_ROOT}/bin/ha-ha.ps1",
                 "--stdio"
             )
             cwd     = "`${PLUGIN_ROOT}"
             env     = [ordered]@{
-                RALPH_STATE_BASE = "`${PLUGIN_DATA}/state"
-                RALPH_RECIPE_DIR = "`${PLUGIN_ROOT}/recipes"
+                HA_HA_STATE_BASE = "`${PLUGIN_DATA}/state"
+                HA_HA_RECIPE_DIR = "`${PLUGIN_ROOT}/recipes"
             }
         }) -Force
     }
@@ -165,7 +165,7 @@ function Write-PlatformMcpJson {
     [System.IO.File]::WriteAllText($DestinationPath, (($parsed | ConvertTo-Json -Depth 10) + "`n"), $utf8NoBom)
 }
 
-$tempBase = Join-Path ([System.IO.Path]::GetTempPath()) ("ralph-mcpb-" + [System.Guid]::NewGuid().ToString("N"))
+$tempBase = Join-Path ([System.IO.Path]::GetTempPath()) ("HaHa-mcpb-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tempBase -Force | Out-Null
 $mcpTemplatePath = Join-Path $RepoRoot "packaging/mcpb/mcp.template.json"
 
@@ -173,7 +173,7 @@ try {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
     # -------------------------------------------------------------------------
-    # 1. Stage & Build ralph-wiggum-loop.sh.mcpb (Bash edition: linux, darwin)
+    # 1. Stage & Build ha-ha.sh.mcpb (Bash edition: linux, darwin)
     # -------------------------------------------------------------------------
     $stageSh = Join-Path $tempBase "sh"
     New-Item -ItemType Directory -Path $stageSh -Force | Out-Null
@@ -186,21 +186,21 @@ try {
     Write-PlatformMcpJson -TemplatePath $mcpTemplatePath -DestinationPath (Join-Path $stageSh "mcp.json") -TargetPlatform "sh"
 
     $shFiles = @(
-        "bin/ralph-wiggum-loop.sh",
+        "bin/ha-ha.sh",
         "bin/mcp-sdk.sh",
         "bin/decision-provider.sh",
         "bin/script-runner",
         "bin/script-runner.sh",
-        "skills/ralph-wiggum-loop/SKILL.md",
-        "skills/ralph-wiggum-loop/references/checklist.md",
-        "skills/ralph-wiggum-loop/references/spec-template.md",
-        "skills/ralph-wiggum-loop/scripts/setup-ralph-loop.sh",
-        "skills/ralph-wiggum-loop/scripts/start-http-server.sh",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/hooks.json",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/stop-hook.sh",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/commands/ralph-loop.md",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/commands/cancel-ralph.md",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/commands/help.md",
+        "skills/ha-ha/SKILL.md",
+        "skills/ha-ha/references/checklist.md",
+        "skills/ha-ha/references/spec-template.md",
+        "skills/ha-ha/scripts/setup-HaHa-loop.sh",
+        "skills/ha-ha/scripts/start-http-server.sh",
+        "io.github.sheldonrobinson.ha-ha/hooks/hooks.json",
+        "io.github.sheldonrobinson.ha-ha/hooks/stop-hook.sh",
+        "io.github.sheldonrobinson.ha-ha/commands/HaHa-loop.md",
+        "io.github.sheldonrobinson.ha-ha/commands/cancel-HaHa.md",
+        "io.github.sheldonrobinson.ha-ha/commands/help.md",
         "plugin.json",
         "LICENSE",
         "README.md"
@@ -209,12 +209,12 @@ try {
         Copy-RelFile -SourceRoot $RepoRoot -StageRoot $stageSh -RelativePath $rel
     }
 
-    $mcpbShPath = Join-Path $OutDir "ralph-wiggum-loop.sh.mcpb"
+    $mcpbShPath = Join-Path $OutDir "ha-ha.sh.mcpb"
     New-McpbArchive -StageDir $stageSh -DestinationMcpb $mcpbShPath
     $sha256Sh = (Get-FileHash -LiteralPath $mcpbShPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
     # -------------------------------------------------------------------------
-    # 2. Stage & Build ralph-wiggum-loop.pwsh.mcpb (PowerShell edition: win32)
+    # 2. Stage & Build ha-ha.pwsh.mcpb (PowerShell edition: win32)
     # -------------------------------------------------------------------------
     $stagePwsh = Join-Path $tempBase "pwsh"
     New-Item -ItemType Directory -Path $stagePwsh -Force | Out-Null
@@ -227,23 +227,23 @@ try {
     Write-PlatformMcpJson -TemplatePath $mcpTemplatePath -DestinationPath (Join-Path $stagePwsh "mcp.json") -TargetPlatform "pwsh"
 
     $pwshFiles = @(
-        "bin/ralph-wiggum-loop.ps1",
+        "bin/ha-ha.ps1",
         "bin/mcp-sdk.psm1",
         "bin/decision-provider.psm1",
-        "bin/ralph-harness-adapter.ps1",
+        "bin/HaHa-harness-adapter.ps1",
         "bin/script-runner",
         "bin/script-runner.ps1",
         "bin/script-runner.cmd",
-        "skills/ralph-wiggum-loop/SKILL.md",
-        "skills/ralph-wiggum-loop/references/checklist.md",
-        "skills/ralph-wiggum-loop/references/spec-template.md",
-        "skills/ralph-wiggum-loop/scripts/setup-ralph-loop.ps1",
-        "skills/ralph-wiggum-loop/scripts/start-http-server.ps1",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/hooks.json",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/stop-hook.ps1",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/commands/ralph-loop.md",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/commands/cancel-ralph.md",
-        "io.github.sheldonrobinson.ralph-wiggum-loop/commands/help.md",
+        "skills/ha-ha/SKILL.md",
+        "skills/ha-ha/references/checklist.md",
+        "skills/ha-ha/references/spec-template.md",
+        "skills/ha-ha/scripts/setup-HaHa-loop.ps1",
+        "skills/ha-ha/scripts/start-http-server.ps1",
+        "io.github.sheldonrobinson.ha-ha/hooks/hooks.json",
+        "io.github.sheldonrobinson.ha-ha/hooks/stop-hook.ps1",
+        "io.github.sheldonrobinson.ha-ha/commands/HaHa-loop.md",
+        "io.github.sheldonrobinson.ha-ha/commands/cancel-HaHa.md",
+        "io.github.sheldonrobinson.ha-ha/commands/help.md",
         "plugin.json",
         "LICENSE",
         "README.md"
@@ -252,7 +252,7 @@ try {
         Copy-RelFile -SourceRoot $RepoRoot -StageRoot $stagePwsh -RelativePath $rel
     }
 
-    $mcpbPwshPath = Join-Path $OutDir "ralph-wiggum-loop.pwsh.mcpb"
+    $mcpbPwshPath = Join-Path $OutDir "ha-ha.pwsh.mcpb"
     New-McpbArchive -StageDir $stagePwsh -DestinationMcpb $mcpbPwshPath
     $sha256Pwsh = (Get-FileHash -LiteralPath $mcpbPwshPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
@@ -265,7 +265,7 @@ try {
     $serverManifest = [ordered]@{
         "`$schema"    = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
         name          = "io.github.$RepoOwner/$RepoName"
-        title         = "Ralph Wiggum Loop"
+        title         = "HaHa Wiggum Loop"
         description   = "Autonomous iterative AI development MCP server with spec-driven worker/reviewer SHIP/REVISE loops."
         version       = $Version
         websiteUrl    = "https://$RepoOwner.github.io/$RepoName"
@@ -276,7 +276,7 @@ try {
         packages      = @(
             [ordered]@{
                 registryType         = "mcpb"
-                identifier           = "$releaseBase/ralph-wiggum-loop.sh.mcpb"
+                identifier           = "$releaseBase/ha-ha.sh.mcpb"
                 version              = $Version
                 fileSha256           = $sha256Sh
                 runtimeHint          = "sh"
@@ -292,12 +292,12 @@ try {
                 )
                 environmentVariables = @(
                     [ordered]@{
-                        name        = "RALPH_STATE_BASE"
-                        description = "Directory path where active Ralph Loop state and iteration history are stored"
+                        name        = "HA_HA_STATE_BASE"
+                        description = "Directory path where active HaHa Loop state and iteration history are stored"
                         isRequired  = $false
                     },
                     [ordered]@{
-                        name        = "RALPH_RECIPE_DIR"
+                        name        = "HA_HA_RECIPE_DIR"
                         description = "Directory path containing workflow recipe JSON files"
                         isRequired  = $false
                     }
@@ -305,7 +305,7 @@ try {
             },
             [ordered]@{
                 registryType         = "mcpb"
-                identifier           = "$releaseBase/ralph-wiggum-loop.pwsh.mcpb"
+                identifier           = "$releaseBase/ha-ha.pwsh.mcpb"
                 version              = $Version
                 fileSha256           = $sha256Pwsh
                 runtimeHint          = "pwsh"
@@ -321,12 +321,12 @@ try {
                 )
                 environmentVariables = @(
                     [ordered]@{
-                        name        = "RALPH_STATE_BASE"
-                        description = "Directory path where active Ralph Loop state and iteration history are stored"
+                        name        = "HA_HA_STATE_BASE"
+                        description = "Directory path where active HaHa Loop state and iteration history are stored"
                         isRequired  = $false
                     },
                     [ordered]@{
-                        name        = "RALPH_RECIPE_DIR"
+                        name        = "HA_HA_RECIPE_DIR"
                         description = "Directory path containing workflow recipe JSON files"
                         isRequired  = $false
                     }
@@ -351,3 +351,4 @@ try {
 }
 
 exit 0
+

@@ -1,8 +1,8 @@
-#!/usr/bin/env sh
+﻿#!/usr/bin/env sh
 # =============================================================================
 # package-mcpb.sh (POSIX sh compliant)
-# Builds multi-package MCPB bundles (ralph-wiggum-loop.sh.mcpb and
-# ralph-wiggum-loop.pwsh.mcpb), renders platform-specific mcp.json from
+# Builds multi-package MCPB bundles (ha-ha.sh.mcpb and
+# ha-ha.pwsh.mcpb), renders platform-specific mcp.json from
 # packaging/mcpb/mcp.template.json, and updates server.json with SHA-256 hashes
 # for the Official MCP Registry.
 # =============================================================================
@@ -24,7 +24,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 VERSION=""
 REPO_OWNER="sheldonrobinson"
-REPO_NAME="ralph-wiggum-loop"
+REPO_NAME="ha-ha"
 OUT_DIR=""
 
 while [ $# -gt 0 ]; do
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --repo-name|-RepoName)
-            REPO_NAME="${2:-ralph-wiggum-loop}"
+            REPO_NAME="${2:-ha-ha}"
             shift 2
             ;;
         --out-dir|-OutDir)
@@ -71,7 +71,7 @@ fi
 
 mkdir -p "${OUT_DIR}"
 
-TEMP_BASE="$(mktemp -d 2>/dev/null || mktemp -d -t 'ralph-mcpb')"
+TEMP_BASE="$(mktemp -d 2>/dev/null || mktemp -d -t 'HaHa-mcpb')"
 cleanup() {
     rm -rf "${TEMP_BASE}"
 }
@@ -98,26 +98,26 @@ render_platform_mcp_json() {
 
     if [ "${target_platform}" = "sh" ]; then
         cmd="bash"
-        args_json='["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec bash \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/ralph-wiggum-loop.sh", "--stdio"]'
+        args_json='["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec bash \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/ha-ha.sh", "--stdio"]'
     else
         cmd="pwsh"
-        args_json='["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/ralph-wiggum-loop.ps1", "--stdio"]'
+        args_json='["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/ha-ha.ps1", "--stdio"]'
     fi
 
     rendered="$(sed 's/{{MCP_STDIO_ARGS_JSON}}/[]/g' "${template_path}" | jq \
         --arg cmd "${cmd}" \
         --argjson args "${args_json}" \
-        '.mcpServers["ralph-wiggum-loop"].command = $cmd | .mcpServers["ralph-wiggum-loop"].args = $args')"
+        '.mcpServers["ha-ha"].command = $cmd | .mcpServers["ha-ha"].args = $args')"
 
     if [ "${target_platform}" = "pwsh" ] && command -v jq >/dev/null 2>&1; then
-        printf '%s\n' "${rendered}" | jq '.mcpServers["ralph-wiggum-loop-powershell"] = {
+        printf '%s\n' "${rendered}" | jq '.mcpServers["ha-ha-powershell"] = {
             "type": "stdio",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/ralph-wiggum-loop.ps1", "--stdio"],
+            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/ha-ha.ps1", "--stdio"],
             "cwd": "${PLUGIN_ROOT}",
             "env": {
-                "RALPH_STATE_BASE": "${PLUGIN_DATA}/state",
-                "RALPH_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+                "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
+                "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
             }
         }' > "${dest_path}"
     elif command -v jq >/dev/null 2>&1; then
@@ -172,7 +172,7 @@ compute_sha256() {
 MCP_TEMPLATE_PATH="${REPO_ROOT}/packaging/mcpb/mcp.template.json"
 
 # -----------------------------------------------------------------------------
-# 1. Stage & Build ralph-wiggum-loop.sh.mcpb (POSIX sh edition: linux, darwin)
+# 1. Stage & Build ha-ha.sh.mcpb (POSIX sh edition: linux, darwin)
 # -----------------------------------------------------------------------------
 STAGE_SH="${TEMP_BASE}/sh"
 mkdir -p "${STAGE_SH}"
@@ -186,36 +186,36 @@ fi
 render_platform_mcp_json "${MCP_TEMPLATE_PATH}" "${STAGE_SH}/mcp.json" "sh"
 
 for rel in \
-    "bin/ralph-wiggum-loop.sh" \
+    "bin/ha-ha.sh" \
     "bin/mcp-sdk.sh" \
     "bin/decision-provider.sh" \
-    "bin/ralph-harness-adapter.sh" \
+    "bin/HaHa-harness-adapter.sh" \
     "bin/script-runner" \
     "bin/script-runner.sh" \
-    "skills/ralph-wiggum-loop/SKILL.md" \
-    "skills/ralph-wiggum-loop/references/checklist.md" \
-    "skills/ralph-wiggum-loop/references/spec-template.md" \
-    "skills/ralph-wiggum-loop/scripts/setup-ralph-loop.sh" \
-    "skills/ralph-wiggum-loop/scripts/start-http-server.sh" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/hooks.json" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/stop-hook.sh" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/commands/ralph-loop.md" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/commands/cancel-ralph.md" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/commands/help.md" \
+    "skills/ha-ha/SKILL.md" \
+    "skills/ha-ha/references/checklist.md" \
+    "skills/ha-ha/references/spec-template.md" \
+    "skills/ha-ha/scripts/setup-HaHa-loop.sh" \
+    "skills/ha-ha/scripts/start-http-server.sh" \
+    "io.github.sheldonrobinson.ha-ha/hooks/hooks.json" \
+    "io.github.sheldonrobinson.ha-ha/hooks/stop-hook.sh" \
+    "io.github.sheldonrobinson.ha-ha/commands/HaHa-loop.md" \
+    "io.github.sheldonrobinson.ha-ha/commands/cancel-HaHa.md" \
+    "io.github.sheldonrobinson.ha-ha/commands/help.md" \
     "plugin.json" \
     "LICENSE" \
     "README.md"
 do
     copy_rel_file "${REPO_ROOT}" "${STAGE_SH}" "${rel}"
 done
-chmod +x "${STAGE_SH}/bin/ralph-wiggum-loop.sh" "${STAGE_SH}/bin/mcp-sdk.sh" "${STAGE_SH}/bin/script-runner" "${STAGE_SH}/bin/script-runner.sh"
+chmod +x "${STAGE_SH}/bin/ha-ha.sh" "${STAGE_SH}/bin/mcp-sdk.sh" "${STAGE_SH}/bin/script-runner" "${STAGE_SH}/bin/script-runner.sh"
 
-MCPB_SH_PATH="${OUT_DIR}/ralph-wiggum-loop.sh.mcpb"
+MCPB_SH_PATH="${OUT_DIR}/ha-ha.sh.mcpb"
 create_mcpb_archive "${STAGE_SH}" "${MCPB_SH_PATH}"
 SHA256_SH="$(compute_sha256 "${MCPB_SH_PATH}")"
 
 # -----------------------------------------------------------------------------
-# 2. Stage & Build ralph-wiggum-loop.pwsh.mcpb (PowerShell edition: win32)
+# 2. Stage & Build ha-ha.pwsh.mcpb (PowerShell edition: win32)
 # -----------------------------------------------------------------------------
 STAGE_PWSH="${TEMP_BASE}/pwsh"
 mkdir -p "${STAGE_PWSH}"
@@ -229,22 +229,22 @@ fi
 render_platform_mcp_json "${MCP_TEMPLATE_PATH}" "${STAGE_PWSH}/mcp.json" "pwsh"
 
 for rel in \
-    "bin/ralph-wiggum-loop.ps1" \
+    "bin/ha-ha.ps1" \
     "bin/mcp-sdk.psm1" \
     "bin/decision-provider.psm1" \
     "bin/script-runner" \
     "bin/script-runner.ps1" \
     "bin/script-runner.cmd" \
-    "skills/ralph-wiggum-loop/SKILL.md" \
-    "skills/ralph-wiggum-loop/references/checklist.md" \
-    "skills/ralph-wiggum-loop/references/spec-template.md" \
-    "skills/ralph-wiggum-loop/scripts/setup-ralph-loop.ps1" \
-    "skills/ralph-wiggum-loop/scripts/start-http-server.ps1" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/hooks.json" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/hooks/stop-hook.ps1" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/commands/ralph-loop.md" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/commands/cancel-ralph.md" \
-    "io.github.sheldonrobinson.ralph-wiggum-loop/commands/help.md" \
+    "skills/ha-ha/SKILL.md" \
+    "skills/ha-ha/references/checklist.md" \
+    "skills/ha-ha/references/spec-template.md" \
+    "skills/ha-ha/scripts/setup-HaHa-loop.ps1" \
+    "skills/ha-ha/scripts/start-http-server.ps1" \
+    "io.github.sheldonrobinson.ha-ha/hooks/hooks.json" \
+    "io.github.sheldonrobinson.ha-ha/hooks/stop-hook.ps1" \
+    "io.github.sheldonrobinson.ha-ha/commands/HaHa-loop.md" \
+    "io.github.sheldonrobinson.ha-ha/commands/cancel-HaHa.md" \
+    "io.github.sheldonrobinson.ha-ha/commands/help.md" \
     "plugin.json" \
     "LICENSE" \
     "README.md"
@@ -252,7 +252,7 @@ do
     copy_rel_file "${REPO_ROOT}" "${STAGE_PWSH}" "${rel}"
 done
 
-MCPB_PWSH_PATH="${OUT_DIR}/ralph-wiggum-loop.pwsh.mcpb"
+MCPB_PWSH_PATH="${OUT_DIR}/ha-ha.pwsh.mcpb"
 create_mcpb_archive "${STAGE_PWSH}" "${MCPB_PWSH_PATH}"
 SHA256_PWSH="$(compute_sha256 "${MCPB_PWSH_PATH}")"
 
@@ -266,7 +266,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
 {
   "\$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.${REPO_OWNER}/${REPO_NAME}",
-  "title": "Ralph Wiggum Loop",
+  "title": "HaHa Wiggum Loop",
   "description": "Autonomous iterative AI development MCP server with spec-driven worker/reviewer SHIP/REVISE loops.",
   "version": "${VERSION}",
   "websiteUrl": "https://${REPO_OWNER}.github.io/${REPO_NAME}",
@@ -277,7 +277,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "${RELEASE_BASE}/ralph-wiggum-loop.sh.mcpb",
+      "identifier": "${RELEASE_BASE}/ha-ha.sh.mcpb",
       "version": "${VERSION}",
       "fileSha256": "${SHA256_SH}",
       "runtimeHint": "sh",
@@ -293,12 +293,12 @@ cat > "${SERVER_JSON_PATH}" <<EOF
       ],
       "environmentVariables": [
         {
-          "name": "RALPH_STATE_BASE",
-          "description": "Directory path where active Ralph Loop state and iteration history are stored",
+          "name": "HA_HA_STATE_BASE",
+          "description": "Directory path where active HaHa Loop state and iteration history are stored",
           "isRequired": false
         },
         {
-          "name": "RALPH_RECIPE_DIR",
+          "name": "HA_HA_RECIPE_DIR",
           "description": "Directory path containing workflow recipe JSON files",
           "isRequired": false
         }
@@ -306,7 +306,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
     },
     {
       "registryType": "mcpb",
-      "identifier": "${RELEASE_BASE}/ralph-wiggum-loop.pwsh.mcpb",
+      "identifier": "${RELEASE_BASE}/ha-ha.pwsh.mcpb",
       "version": "${VERSION}",
       "fileSha256": "${SHA256_PWSH}",
       "runtimeHint": "pwsh",
@@ -322,12 +322,12 @@ cat > "${SERVER_JSON_PATH}" <<EOF
       ],
       "environmentVariables": [
         {
-          "name": "RALPH_STATE_BASE",
-          "description": "Directory path where active Ralph Loop state and iteration history are stored",
+          "name": "HA_HA_STATE_BASE",
+          "description": "Directory path where active HaHa Loop state and iteration history are stored",
           "isRequired": false
         },
         {
-          "name": "RALPH_RECIPE_DIR",
+          "name": "HA_HA_RECIPE_DIR",
           "description": "Directory path containing workflow recipe JSON files",
           "isRequired": false
         }
@@ -345,3 +345,4 @@ echo "      fileSha256                    : ${SHA256_PWSH}"
 echo "  [3] MCP Registry                  : ${SERVER_JSON_PATH}"
 
 exit 0
+

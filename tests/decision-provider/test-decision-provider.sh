@@ -129,15 +129,15 @@ assert_eq "openai body has input" "t" "$(printf '%s' "${BODY}" | jq -r '.input |
 assert_eq "openai body question type" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
 assert_eq "openai body choices count" "3" "$(printf '%s' "${BODY}" | jq -r '.questions[0].choices | length')"
 BODY=$(dp_request_body "gemini" "gemini-decision-1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
-assert_eq "gemini body question map" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions.ralph_review.type')"
-assert_eq "gemini body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r '.questions.ralph_review.criteria | keys | length')"
+assert_eq "gemini body question map" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions.HA_HA_review.type')"
+assert_eq "gemini body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r '.questions.HA_HA_review.criteria | keys | length')"
 BODY=$(dp_request_body "microsoft-foundry" "Microsoft-Decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
 assert_eq "foundry body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
 
 # 10. Evidence envelope is bounded and flagged when truncated
 EV=$(dp_new_evidence "task" "work" "summary" "feedback" "guidelines" "tests" "review" 1 "[]" "false")
 assert_eq "evidence truncated flag" "false" "$(printf '%s' "${EV}" | jq -r '.truncated')"
-assert_eq "evidence question" "ralph_review" "$(printf '%s' "${EV}" | jq -r '.question')"
+assert_eq "evidence question" "HA_HA_review" "$(printf '%s' "${EV}" | jq -r '.question')"
 LONG=$(printf 'x%.0s' $(seq 1 9000))
 EV=$(dp_new_evidence "${LONG}" "work" "summary" "feedback" "guidelines" "tests" "review" 1 "[]" "false")
 assert_eq "long evidence truncated" "true" "$(printf '%s' "${EV}" | jq -r '.truncated')"
@@ -205,3 +205,4 @@ assert_eq "retry delay ignores garbage retry-after" "1" "$(dp_retry_delay "soon"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
+

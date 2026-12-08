@@ -1,14 +1,14 @@
-# Recommendation
+﻿# Recommendation
 
-Add a **separate, optional decision-provider layer** around Ralph’s existing review flow. Do **not** add `gpt-6-luna`, `gemini-decision-1`, or `Microsoft-Decision-1.1` as ordinary reviewer models.
+Add a **separate, optional decision-provider layer** around Ralphâ€™s existing review flow. Do **not** add `gpt-6-luna`, `gemini-decision-1`, or `Microsoft-Decision-1.1` as ordinary reviewer models.
 
-The Decisions APIs return typed judgments and probabilities. They do **not** return the actionable written feedback required when Ralph returns `REVISE`. The existing generative reviewer must therefore remain responsible for feedback, confirmation, and fallback.
+The Decisions APIs return typed judgments and probabilities. They do **not** return the actionable written feedback required when HaHa returns `REVISE`. The existing generative reviewer must therefore remain responsible for feedback, confirmation, and fallback.
 
 No repository files were modified.
 
 ## 1. Provider roles
 
-| Provider | Recommended Ralph role | Integration |
+| Provider | Recommended HaHa role | Integration |
 |---|---|---|
 | **OpenAI** | Typed `SHIP`/`REVISE` judgment | Native Decisions adapter using `POST /v1/decisions`; official `openai` CLI is a viable transport |
 | **Azure OpenAI** | Same judgment family, separate configuration | Separate adapter for `/openai/v1/decisions`, Azure deployment names, and `api-key` or Entra authentication |
@@ -29,7 +29,7 @@ Important CLI distinctions:
 Introduce a common operation such as:
 
 ```text
-Invoke-RalphReview / invoke_ralph_review
+Invoke-RalphReview / invoke_HA_HA_review
     -> Decision adapter, when enabled
     -> Review policy
     -> Existing generative reviewer for feedback or fallback
@@ -39,22 +39,22 @@ Invoke-RalphReview / invoke_ralph_review
 Place this **around**, rather than inside, the existing reviewer output parsers:
 
 - PowerShell:
-  - `Call-ReviewerLlm`: `bin/ralph-wiggum-loop.ps1:756`
-  - `Parse-ReviewerOutput`: `bin/ralph-wiggum-loop.ps1:880`
+  - `Call-ReviewerLlm`: `bin/ha-ha.ps1:756`
+  - `Parse-ReviewerOutput`: `bin/ha-ha.ps1:880`
   - Automated call sites: approximately lines `1353` and `1742`
 - Bash:
-  - `call_llm_reviewer`: `bin/ralph-wiggum-loop.sh:1004`
-  - `parse_reviewer_output`: `bin/ralph-wiggum-loop.sh:1172`
+  - `call_llm_reviewer`: `bin/ha-ha.sh:1004`
+  - `parse_reviewer_output`: `bin/ha-ha.sh:1172`
   - Automated call sites: approximately lines `1638` and `2072`
 
-Both the automated CLI loop and automated MCP `ralph_loop_run` should call this new orchestration function.
+Both the automated CLI loop and automated MCP `ha_ha_run` should call this new orchestration function.
 
 Leave these unchanged:
 
 - `Parse-ReviewerOutput`/`parse_reviewer_output` for generative text.
 - Monitor-based reparsing.
-- Manual `ralph_loop_submit_review`.
-- Stop-hook `decision: "block"`—that is hook protocol control flow, unrelated to Decisions APIs.
+- Manual `ha_ha_submit_review`.
+- Stop-hook `decision: "block"`â€”that is hook protocol control flow, unrelated to Decisions APIs.
 
 A reasonable shell structure is:
 
@@ -62,15 +62,15 @@ A reasonable shell structure is:
 bin/
   decision-provider.psm1
   decision-provider.sh
-  ralph-wiggum-loop.ps1
-  ralph-wiggum-loop.sh
+  ha-ha.ps1
+  ha-ha.sh
 ```
 
 Use shared JSON fixtures to keep the PowerShell and Bash adapters behaviorally identical.
 
 ## 3. Use one common semantic question
 
-Use a single `choice` question named `ralph_review` with three options:
+Use a single `choice` question named `HA_HA_review` with three options:
 
 | Option | Meaning |
 |---|---|
@@ -98,7 +98,7 @@ Initially use text/JSON across all providers rather than introducing provider-sp
 | Question type | `choice` | `choice` | `choice` | `choice` |
 | Options | `choices: [{value, description}]` | Same as OpenAI | `criteria: {option: description}` | `criteria: {option: description}` |
 | Model | `gpt-6-luna` | Azure deployment name | `gemini-decision-1` | Foundry deployment name |
-| Answer location | Ordered `answers` array | Ordered `answers` array | `answers.ralph_review` | `answers.ralph_review` |
+| Answer location | Ordered `answers` array | Ordered `answers` array | `answers.HA_HA_review` | `answers.HA_HA_review` |
 
 Gemini sorts choice keys before evaluation, so its adapter must map probabilities by **option ID**, not request position.
 
@@ -112,7 +112,7 @@ Every adapter should return the same internal representation:
   "provider": "gemini",
   "model": "gemini-decision-1",
   "status": "answered",
-  "question": "ralph_review",
+  "question": "HA_HA_review",
   "selected": "revise",
   "decision": "REVISE",
   "selectedProbability": 0.94,
@@ -140,7 +140,7 @@ Rules:
 
 Implement three modes:
 
-### `off` — default
+### `off` â€” default
 
 Exactly the current behavior. No decision-service request is made.
 
@@ -159,7 +159,7 @@ Recommended initial active behavior:
      - The decision is fixed to `REVISE`.
      - It must identify concrete failed criteria and produce nonempty `FEEDBACK`.
    - Return `REVISE` only when actionable feedback is present.
-   - Never insert generic text such as “The decision provider requested revision.”
+   - Never insert generic text such as â€œThe decision provider requested revision.â€
 
 2. **Accepted typed `SHIP`**
    - Initially require the existing generative reviewer to confirm `SHIP`.
@@ -183,8 +183,8 @@ Reasonable **bootstrap values for shadow evaluation**, not claimed calibrated de
 
 | Gate | Selected probability | Confidence, when returned | Margin over next option |
 |---|---:|---:|---:|
-| `SHIP` | ≥ 0.95 | ≥ 0.90 | ≥ 0.30 |
-| `REVISE` | ≥ 0.80 | ≥ 0.70 | ≥ 0.20 |
+| `SHIP` | â‰¥ 0.95 | â‰¥ 0.90 | â‰¥ 0.30 |
+| `REVISE` | â‰¥ 0.80 | â‰¥ 0.70 | â‰¥ 0.20 |
 
 Additional rules:
 
@@ -201,12 +201,12 @@ Additional rules:
 Suggested non-secret configuration:
 
 ```text
-RALPH_DECISION_MODE=off|shadow|hybrid
-RALPH_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry
-RALPH_DECISION_MODEL=<model-or-deployment>
-RALPH_DECISION_SHIP_MIN_PROBABILITY=0.95
-RALPH_DECISION_REVISE_MIN_PROBABILITY=0.80
-RALPH_DECISION_TIMEOUT_SECONDS=30
+HA_HA_DECISION_MODE=off|shadow|hybrid
+HA_HA_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry
+HA_HA_DECISION_MODEL=<model-or-deployment>
+HA_HA_DECISION_SHIP_MIN_PROBABILITY=0.95
+HA_HA_DECISION_REVISE_MIN_PROBABILITY=0.80
+HA_HA_DECISION_TIMEOUT_SECONDS=30
 ```
 
 Equivalent CLI options and optional profile fields can be added. Credentials remain environment-only.
@@ -229,16 +229,16 @@ OPENAI_UNTRUSTED_STDIN=true openai --format json decisions create < request.json
 - Do not accept an arbitrary base URL through MCP tool arguments.
 - Do not forward authorization across cross-origin redirects.
 
-Azure OpenAI needs its own endpoint and authentication configuration. Changing `OPENAI_BASE_URL` alone does not reconcile Azure’s path, deployment naming, and `api-key` authentication. Microsoft Foundry’s `systemone` endpoint is likewise not an OpenAI-compatible base-url substitution.
+Azure OpenAI needs its own endpoint and authentication configuration. Changing `OPENAI_BASE_URL` alone does not reconcile Azureâ€™s path, deployment naming, and `api-key` authentication. Microsoft Foundryâ€™s `systemone` endpoint is likewise not an OpenAI-compatible base-url substitution.
 
 ## 8. MCP compatibility
 
-Keep `ralph_loop_submit_review` exactly as it is:
+Keep `ha_ha_submit_review` exactly as it is:
 
 - `decision`: `SHIP` or `REVISE`
 - `feedback`: mandatory and nonempty for `REVISE`
 
-Optionally add non-secret decision configuration to `ralph_loop_initialize` and `ralph_loop_run`, and expose redacted configuration through `ralph_loop_get_config`.
+Optionally add non-secret decision configuration to `ha_ha_initialize` and `ha_ha_run`, and expose redacted configuration through `ha_ha_get_config`.
 
 Add normalized decision metadata to automated status/output as an optional field. Do not require manual reviewers to provide probabilities or provider metadata.
 
@@ -251,6 +251,6 @@ Add normalized decision metadata to automated status/output as an optional field
 5. Add feedback generation and conservative `hybrid` policy.
 6. Add PowerShell/Bash parity tests, including malformed answers, refusals, low confidence, retries, missing feedback, and MCP manual-review compatibility.
 7. Update README, skill documentation, profiles, and MCP configuration documentation.
-8. Enable `hybrid` only after evaluating shadow results with real credentials and representative Ralph tasks.
+8. Enable `hybrid` only after evaluating shadow results with real credentials and representative HaHa tasks.
 
-The central principle is: **Decisions APIs can strengthen and route Ralph’s review judgment, but the existing generative reviewer remains necessary for actionable revision feedback and, initially, for safe `SHIP` confirmation.**
+The central principle is: **Decisions APIs can strengthen and route Ralphâ€™s review judgment, but the existing generative reviewer remains necessary for actionable revision feedback and, initially, for safe `SHIP` confirmation.**

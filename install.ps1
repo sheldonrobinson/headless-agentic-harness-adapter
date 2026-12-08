@@ -1,12 +1,12 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 
 <#
 .SYNOPSIS
-Installs ralph-wiggum-loop with native PowerShell file operations.
+Installs ha-ha with native PowerShell file operations.
 
 .DESCRIPTION
-Copies the plugin to $HOME\.agents\ralph-wiggum-loop and a self-contained
-canonical Agent Skill to $HOME\.agents\skills\ralph-wiggum-loop. Both receive
+Copies the plugin to $HOME\.agents\ha-ha and a self-contained
+canonical Agent Skill to $HOME\.agents\skills\ha-ha. Both receive
 the bin and hook runtime required by SKILL.md. Managed directories
 are mirrored so repeated installs update files and remove stale content.
 
@@ -28,7 +28,7 @@ AgentsRoot.
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 .EXAMPLE
-pwsh -NoProfile -File .\install.ps1 -AgentsRoot C:\Temp\ralph-agents
+pwsh -NoProfile -File .\install.ps1 -AgentsRoot C:\Temp\HaHa-agents
 
 Installs both destinations below a temporary root for validation.
 #>
@@ -179,10 +179,10 @@ if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($PluginRoot)) {
-    $PluginRoot = Join-Path -Path $agentsPath -ChildPath 'ralph-wiggum-loop'
+    $PluginRoot = Join-Path -Path $agentsPath -ChildPath 'ha-ha'
 }
 if ([string]::IsNullOrWhiteSpace($SkillRoot)) {
-    $SkillRoot = Join-Path -Path $agentsPath -ChildPath 'skills\ralph-wiggum-loop'
+    $SkillRoot = Join-Path -Path $agentsPath -ChildPath 'skills\ha-ha'
 }
 
 $pluginPath = ConvertTo-FullPath -Path $PluginRoot
@@ -218,24 +218,24 @@ $directoryMappings = @(
         Destination = Join-Path -Path $pluginPath -ChildPath 'bin'
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'skills\ralph-wiggum-loop'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'skills\ralph-wiggum-loop'
+        Source = Join-Path -Path $sourcePath -ChildPath 'skills\ha-ha'
+        Destination = Join-Path -Path $pluginPath -ChildPath 'skills\ha-ha'
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'skills\ralph-wiggum-loop'
+        Source = Join-Path -Path $sourcePath -ChildPath 'skills\ha-ha'
         Destination = $skillPath
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.ralph-wiggum-loop'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'io.github.sheldonrobinson.ralph-wiggum-loop'
+        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.ha-ha'
+        Destination = Join-Path -Path $pluginPath -ChildPath 'io.github.sheldonrobinson.ha-ha'
     },
     @{
         Source = Join-Path -Path $sourcePath -ChildPath 'bin'
         Destination = Join-Path -Path $skillPath -ChildPath 'bin'
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.ralph-wiggum-loop'
-        Destination = Join-Path -Path $skillPath -ChildPath 'io.github.sheldonrobinson.ralph-wiggum-loop'
+        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.ha-ha'
+        Destination = Join-Path -Path $skillPath -ChildPath 'io.github.sheldonrobinson.ha-ha'
     }
 )
 
@@ -247,3 +247,4 @@ foreach ($mapping in $directoryMappings) {
     PluginRoot = $pluginPath
     SkillRoot = $skillPath
 }
+

@@ -1,9 +1,9 @@
-{
+﻿{
   "model": "gpt-6-luna",
   "answers": [
     {
       "type": "choice",
-      "question": "ralph_review",
+      "question": "ha_ha_review",
       "selected": "ship",
       "probability": 0.97,
       "confidence": 0.93,
@@ -15,3 +15,4 @@
     }
   ]
 }
+

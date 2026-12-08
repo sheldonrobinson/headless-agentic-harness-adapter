@@ -1,6 +1,6 @@
-# End-to-end MCP checks for the decision-provider layer (PowerShell):
-# tool inventory, ralph_loop_add_hint, get_status exposure and the unchanged
-# ralph_loop_submit_review contract.
+﻿# End-to-end MCP checks for the decision-provider layer (PowerShell):
+# tool inventory, ha_ha_add_hint, get_status exposure and the unchanged
+# ha_ha_submit_review contract.
 #
 # Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 
@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 $testDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $testDir '..\..')).Path
-$script = Join-Path $repoRoot 'bin\ralph-wiggum-loop.ps1'
+$script = Join-Path $repoRoot 'bin\ha-ha.ps1'
 
 $script:Pass = 0
 $script:Fail = 0
@@ -47,8 +47,8 @@ function Invoke-Mcp {
     return @($out | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
 }
 
-$stateBase = Join-Path ([System.IO.Path]::GetTempPath()) ("ralph-mcp-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
-$env:RALPH_STATE_BASE = $stateBase
+$stateBase = Join-Path ([System.IO.Path]::GetTempPath()) ("HaHa-mcp-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
+$env:HA_HA_STATE_BASE = $stateBase
 $session = 'mcp-test-session'
 
 Write-Host '== powershell mcp decision layer =='
@@ -56,10 +56,10 @@ Write-Host '== powershell mcp decision layer =='
 $responses = Invoke-Mcp -Requests @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
     '{"jsonrpc":"2.0","method":"notifications/initialized"}',
-    ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_initialize","arguments":{"sessionId":"' + $session + '","task":"demo task","workerModel":"wm","workerProvider":"wp","reviewerModel":"rm","reviewerProvider":"rp","decisionMode":"shadow","decisionServiceProvider":"gemini","decisionServiceModel":"gemini-decision-1","decisionShipMinProbability":"0.95","decisionReviseMinProbability":"0.80","decisionTimeoutSeconds":"30"}}}'),
-    ('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ralph_loop_add_hint","arguments":{"sessionId":"' + $session + '","text":"Prefer small diffs","type":"guidance"}}}'),
-    ('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_status","arguments":{"sessionId":"' + $session + '"}}}'),
-    ('{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ralph_loop_get_config","arguments":{"sessionId":"' + $session + '"}}}')
+    ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ha_ha_initialize","arguments":{"sessionId":"' + $session + '","task":"demo task","workerModel":"wm","workerProvider":"wp","reviewerModel":"rm","reviewerProvider":"rp","decisionMode":"shadow","decisionServiceProvider":"gemini","decisionServiceModel":"gemini-decision-1","decisionShipMinProbability":"0.95","decisionReviseMinProbability":"0.80","decisionTimeoutSeconds":"30"}}}'),
+    ('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ha_ha_add_hint","arguments":{"sessionId":"' + $session + '","text":"Prefer small diffs","type":"guidance"}}}'),
+    ('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ha_ha_get_status","arguments":{"sessionId":"' + $session + '"}}}'),
+    ('{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ha_ha_get_config","arguments":{"sessionId":"' + $session + '"}}}')
 )
 
 $init = $responses | Where-Object { $_.id -eq 2 } | Select-Object -First 1
@@ -84,11 +84,11 @@ Assert-Eq 'config decision mode' 'shadow' $config.result.config.decisionMode
 Assert-Eq 'config decision service provider' 'gemini' $config.result.config.decisionServiceProvider
 Assert-Eq 'config ship min probability' '0.95' $config.result.config.decisionShipMinProbability
 
-# ralph_loop_submit_review keeps its original contract: REVISE requires feedback
+# ha_ha_submit_review keeps its original contract: REVISE requires feedback
 $reviewResponses = Invoke-Mcp -Requests @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
     '{"jsonrpc":"2.0","method":"notifications/initialized"}',
-    ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_submit_review","arguments":{"sessionId":"' + $session + '","decision":"REVISE","feedback":"","iteration":1}}}')
+    ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ha_ha_submit_review","arguments":{"sessionId":"' + $session + '","decision":"REVISE","feedback":"","iteration":1}}}')
 )
 $review = $reviewResponses | Where-Object { $_.id -eq 2 } | Select-Object -First 1
 Assert-Eq 'submit_review REVISE without feedback is rejected' $true ($null -ne $review.error)
@@ -98,11 +98,11 @@ Assert-Eq 'submit_review REVISE without feedback is rejected' $true ($null -ne $
 $catalogResponses = Invoke-Mcp -Requests @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
     '{"jsonrpc":"2.0","method":"notifications/initialized"}',
-    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ralph_loop_list_harnesses","arguments":{}}}',
-    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"anthropic/claude"}}}',
-    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nope/nope"}}}',
-    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"nvidia/goose"}}}',
-    '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ralph_loop_get_models","arguments":{"harness":"bifrost/codewhale/enterprise-open"}}}'
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ha_ha_list_harnesses","arguments":{}}}',
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"anthropic/claude"}}}',
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"nope/nope"}}}',
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"nvidia/goose"}}}',
+    '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"ha_ha_get_models","arguments":{"harness":"bifrost/codewhale/enterprise-open"}}}'
 )
 $harnesses = $catalogResponses | Where-Object { $_.id -eq 2 } | Select-Object -First 1
 $aliasModels = $catalogResponses | Where-Object { $_.id -eq 3 } | Select-Object -First 1
@@ -138,3 +138,4 @@ if (Test-Path $stateBase) { Remove-Item $stateBase -Recurse -Force }
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }
 exit 0
+

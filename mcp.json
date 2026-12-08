@@ -1,20 +1,20 @@
-{
+﻿{
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "ralph-wiggum-loop": {
+    "ha-ha": {
       "type": "stdio",
       "command": "./bin/script-runner",
       "args": [
-        "ralph-wiggum-loop",
+        "ha-ha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "RALPH_STATE_BASE": "${PLUGIN_DATA}/state",
-        "RALPH_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
-    "ralph-wiggum-loop-sh": {
+    "ha-ha-sh": {
       "type": "stdio",
       "command": "sh",
       "args": [
@@ -22,16 +22,16 @@
         "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec sh \"$0\" \"$@\"",
         "${PLUGIN_ROOT}/bin/script-runner.sh",
         "--use-sh",
-        "ralph-wiggum-loop",
+        "ha-ha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "RALPH_STATE_BASE": "${PLUGIN_DATA}/state",
-        "RALPH_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
-    "ralph-wiggum-loop-pwsh": {
+    "ha-ha-pwsh": {
       "type": "stdio",
       "command": "pwsh",
       "args": [
@@ -41,16 +41,16 @@
         "-File",
         "${PLUGIN_ROOT}/bin/script-runner.ps1",
         "--use-pwsh",
-        "ralph-wiggum-loop",
+        "ha-ha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "RALPH_STATE_BASE": "${PLUGIN_DATA}/state",
-        "RALPH_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
-    "ralph-wiggum-loop-powershell": {
+    "ha-ha-powershell": {
       "type": "stdio",
       "command": "powershell.exe",
       "args": [
@@ -60,18 +60,19 @@
         "-File",
         "${PLUGIN_ROOT}/bin/script-runner.ps1",
         "--use-pwsh",
-        "ralph-wiggum-loop",
+        "ha-ha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "RALPH_STATE_BASE": "${PLUGIN_DATA}/state",
-        "RALPH_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
-    "ralph-wiggum-loop-http": {
+    "ha-ha-http": {
       "type": "streamable-http",
       "url": "http://127.0.0.1:8080/mcp"
     }
   }
 }
+

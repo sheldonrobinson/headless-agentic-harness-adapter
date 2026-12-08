@@ -1,19 +1,19 @@
-{
+﻿{
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "ralph-wiggum-loop",
+  "name": "ha-ha",
   "version": "1.2.3",
-  "description": "Multi-model iterative development agent plugin - Ralph Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
+  "description": "Multi-model iterative development agent plugin - HaHa Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
   "author": {
     "name": "sheldonrobinson",
     "email": "sheldon.robinson@gmail.com",
     "url": "https://github.com/sheldonrobinson"
   },
-  "homepage": "https://sheldonrobinson.github.io/ralph-wiggum-loop",
-  "repository": "https://github.com/sheldonrobinson/ralph-wiggum-loop",
+  "homepage": "https://sheldonrobinson.github.io/ha-ha",
+  "repository": "https://github.com/sheldonrobinson/ha-ha",
   "license": "MIT",
   "keywords": [
-    "ralph-loop",
-    "ralph-wiggum",
+    "HaHa-loop",
+    "HaHa-wiggum",
     "multi-model",
     "iterative-development",
     "spec-driven-development",
@@ -25,13 +25,14 @@
     "self-improvement"
   ],
   "extensions": {
-    "io.github.sheldonrobinson.ralph-wiggum-loop": {
-      "hooks": "./io.github.sheldonrobinson.ralph-wiggum-loop/hooks/hooks.json",
+    "io.github.sheldonrobinson.ha-ha": {
+      "hooks": "./io.github.sheldonrobinson.ha-ha/hooks/hooks.json",
       "commands": [
-        "./io.github.sheldonrobinson.ralph-wiggum-loop/commands/ralph-loop.md",
-        "./io.github.sheldonrobinson.ralph-wiggum-loop/commands/cancel-ralph.md",
-        "./io.github.sheldonrobinson.ralph-wiggum-loop/commands/help.md"
+        "./io.github.sheldonrobinson.ha-ha/commands/HaHa-loop.md",
+        "./io.github.sheldonrobinson.ha-ha/commands/cancel-HaHa.md",
+        "./io.github.sheldonrobinson.ha-ha/commands/help.md"
       ]
     }
   }
 }
+

@@ -1,14 +1,15 @@
-{
-  "name": "ralph-wiggum-loop",
+﻿{
+  "name": "ha-ha",
   "version": "1.1.0",
   "description": "Autonomous iterative AI development Agent Plugin, MCP server, and loop runner (Bash & PowerShell)",
-  "repo": "sheldonrobinson/ralph-wiggum-loop",
+  "repo": "sheldonrobinson/ha-ha",
   "scripts": [
-    "bin/ralph-wiggum-loop.sh",
+    "bin/ha-ha.sh",
     "bin/mcp-sdk.sh",
     "bin/script-runner",
     "bin/script-runner.sh",
     "bin/package-mcpb.sh"
   ],
-  "install": "mkdir -p \"${PREFIX:-${HOME}/.agents/ralph-wiggum-loop}\" \"${HOME}/.agents/skills/ralph-wiggum-loop\" && cp -r plugin.json mcp.json server.json bin skills io.github.sheldonrobinson.ralph-wiggum-loop \"${PREFIX:-${HOME}/.agents/ralph-wiggum-loop}/\" && cp -r skills/ralph-wiggum-loop/. \"${HOME}/.agents/skills/ralph-wiggum-loop/\" && cp -r bin io.github.sheldonrobinson.ralph-wiggum-loop \"${HOME}/.agents/skills/ralph-wiggum-loop/\""
+  "install": "mkdir -p \"${PREFIX:-${HOME}/.agents/ha-ha}\" \"${HOME}/.agents/skills/ha-ha\" && cp -r plugin.json mcp.json server.json bin skills io.github.sheldonrobinson.ha-ha \"${PREFIX:-${HOME}/.agents/ha-ha}/\" && cp -r skills/ha-ha/. \"${HOME}/.agents/skills/ha-ha/\" && cp -r bin io.github.sheldonrobinson.ha-ha \"${HOME}/.agents/skills/ha-ha/\""
 }
+

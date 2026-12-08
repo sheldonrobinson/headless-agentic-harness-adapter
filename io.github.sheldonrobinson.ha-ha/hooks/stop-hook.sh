@@ -1,9 +1,9 @@
-#!/usr/bin/env sh
-# Ralph Wiggum Loop Stop Hook (Agent-Harness Agnostic & POSIX sh compliant)
-# Prevents session exit when a Ralph loop is active and completion criteria are not yet met.
+﻿#!/usr/bin/env sh
+# HaHa Wiggum Loop Stop Hook (Agent-Harness Agnostic & POSIX sh compliant)
+# Prevents session exit when a HaHa loop is active and completion criteria are not yet met.
 # Supports:
-#   1. In-session state file (.agents/ralph-loop.local.md) with <promise>...</promise>
-#   2. Multi-model MCP session state (.ralph/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
+#   1. In-session state file (.agents/HaHa-loop.local.md) with <promise>...</promise>
+#   2. Multi-model MCP session state (.HaHa/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
 #   3. Any agent harness hook payload (inline message/output/response/content fields, transcript_path JSON/JSONL, or plain text stdin)
 
 set -eu
@@ -20,9 +20,9 @@ fi
 
 HOOK_INPUT="$(cat || true)"
 
-RALPH_STATE_FILE="${RALPH_LOCAL_STATE_FILE:-.agents/ralph-loop.local.md}"
-RALPH_MCP_STATE_BASE="${RALPH_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
-RALPH_MCP_STATE_BASE="${RALPH_MCP_STATE_BASE:-.ralph}"
+HA_HA_STATE_FILE="${HA_HA_LOCAL_STATE_FILE:-.agents/HaHa-loop.local.md}"
+HA_HA_MCP_STATE_BASE="${HA_HA_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
+HA_HA_MCP_STATE_BASE="${HA_HA_MCP_STATE_BASE:-.HaHa}"
 
 is_non_neg_int() {
   case "${1:-}" in
@@ -34,8 +34,8 @@ is_non_neg_int() {
 extract_last_assistant_text() {
   hook_payload="${1:-}"
   if [ -z "${hook_payload}" ]; then
-    if [ -n "${RALPH_LAST_OUTPUT:-}" ]; then
-      printf '%s' "${RALPH_LAST_OUTPUT}"
+    if [ -n "${HA_HA_LAST_OUTPUT:-}" ]; then
+      printf '%s' "${HA_HA_LAST_OUTPUT}"
     fi
     return 0
   fi
@@ -97,21 +97,21 @@ extract_last_assistant_text() {
   printf '%s' "${hook_payload}"
 }
 
-# 1. Check in-session markdown state file (.agents/ralph-loop.local.md)
-if [ -f "$RALPH_STATE_FILE" ]; then
-  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$RALPH_STATE_FILE")
+# 1. Check in-session markdown state file (.agents/HaHa-loop.local.md)
+if [ -f "$HA_HA_STATE_FILE" ]; then
+  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$HA_HA_STATE_FILE")
   ITERATION=$(printf '%s\n' "$FRONTMATTER" | grep '^iteration:' | sed 's/iteration: *//' | tr -d '\r')
   MAX_ITERATIONS=$(printf '%s\n' "$FRONTMATTER" | grep '^max_iterations:' | sed 's/max_iterations: *//' | tr -d '\r')
   COMPLETION_PROMISE=$(printf '%s\n' "$FRONTMATTER" | grep '^completion_promise:' | sed 's/completion_promise: *//' | sed 's/^"\(.*\)"$/\1/' | tr -d '\r')
 
   if ! is_non_neg_int "$ITERATION" || ! is_non_neg_int "$MAX_ITERATIONS"; then
-    echo "Ralph loop: corrupted state file ($RALPH_STATE_FILE); stopping loop." >&2
-    rm -f "$RALPH_STATE_FILE"
+    echo "HaHa loop: corrupted state file ($HA_HA_STATE_FILE); stopping loop." >&2
+    rm -f "$HA_HA_STATE_FILE"
     exit 0
   fi
 
   if [ "$MAX_ITERATIONS" -gt 0 ] && [ "$ITERATION" -ge "$MAX_ITERATIONS" ]; then
-    rm -f "$RALPH_STATE_FILE"
+    rm -f "$HA_HA_STATE_FILE"
     exit 0
   fi
 
@@ -120,26 +120,26 @@ if [ -f "$RALPH_STATE_FILE" ]; then
   if [ -n "$COMPLETION_PROMISE" ] && [ "$COMPLETION_PROMISE" != "null" ] && [ -n "$LAST_OUTPUT" ]; then
     PROMISE_TAG="<promise>${COMPLETION_PROMISE}</promise>"
     if [ "${LAST_OUTPUT#*${PROMISE_TAG}}" != "${LAST_OUTPUT}" ]; then
-      rm -f "$RALPH_STATE_FILE"
+      rm -f "$HA_HA_STATE_FILE"
       exit 0
     fi
   fi
 
   NEXT_ITERATION=$((ITERATION + 1))
-  PROMPT_TEXT=$(awk '/^---$/{i++; next} i>=2' "$RALPH_STATE_FILE" | sed '/./,$!d')
+  PROMPT_TEXT=$(awk '/^---$/{i++; next} i>=2' "$HA_HA_STATE_FILE" | sed '/./,$!d')
   if [ -z "$PROMPT_TEXT" ]; then
-    rm -f "$RALPH_STATE_FILE"
+    rm -f "$HA_HA_STATE_FILE"
     exit 0
   fi
 
-  TEMP_FILE="${RALPH_STATE_FILE}.tmp.$$"
-  sed "s/^iteration: .*/iteration: $NEXT_ITERATION/" "$RALPH_STATE_FILE" > "$TEMP_FILE"
-  mv "$TEMP_FILE" "$RALPH_STATE_FILE"
+  TEMP_FILE="${HA_HA_STATE_FILE}.tmp.$$"
+  sed "s/^iteration: .*/iteration: $NEXT_ITERATION/" "$HA_HA_STATE_FILE" > "$TEMP_FILE"
+  mv "$TEMP_FILE" "$HA_HA_STATE_FILE"
 
   if [ -n "$COMPLETION_PROMISE" ] && [ "$COMPLETION_PROMISE" != "null" ]; then
-    SYSTEM_MSG="Ralph iteration $NEXT_ITERATION | To complete: output <promise>$COMPLETION_PROMISE</promise> (ONLY when all acceptance criteria and tests pass)"
+    SYSTEM_MSG="HaHa iteration $NEXT_ITERATION | To complete: output <promise>$COMPLETION_PROMISE</promise> (ONLY when all acceptance criteria and tests pass)"
   else
-    SYSTEM_MSG="Ralph iteration $NEXT_ITERATION | No completion promise set"
+    SYSTEM_MSG="HaHa iteration $NEXT_ITERATION | No completion promise set"
   fi
 
   jq -n \
@@ -154,8 +154,8 @@ if [ -f "$RALPH_STATE_FILE" ]; then
 fi
 
 # 2. Check active MCP Worker/Reviewer loop state if present
-if [ -d "$RALPH_MCP_STATE_BASE" ]; then
-  for state_json in "$RALPH_MCP_STATE_BASE"/*/state.json; do
+if [ -d "$HA_HA_MCP_STATE_BASE" ]; then
+  for state_json in "$HA_HA_MCP_STATE_BASE"/*/state.json; do
     [ -f "$state_json" ] || continue
     STATUS=$(jq -r '.status // "idle"' "$state_json" 2>/dev/null || echo "idle")
     PHASE=$(jq -r '.current_phase // "idle"' "$state_json" 2>/dev/null || echo "idle")
@@ -167,11 +167,11 @@ if [ -d "$RALPH_MCP_STATE_BASE" ]; then
       if [ "$ITER" -lt "$MAX_ITER" ]; then
         TASK_DESC=$(jq -r '.task_description // ""' "$state_json" 2>/dev/null || echo "")
         FEEDBACK=$(jq -r '.review_feedback // ""' "$state_json" 2>/dev/null || echo "")
-        REASON="Ralph Wiggum MCP session '$SESSION_ID' is still active (phase: $PHASE, status: $STATUS, iteration: $ITER/$MAX_ITER). Task: $TASK_DESC"
+        REASON="HaHa Wiggum MCP session '$SESSION_ID' is still active (phase: $PHASE, status: $STATUS, iteration: $ITER/$MAX_ITER). Task: $TASK_DESC"
         if [ -n "$FEEDBACK" ]; then
           REASON="${REASON} | Latest Reviewer Feedback: ${FEEDBACK}"
         fi
-        SYSTEM_MSG="Ralph MCP Loop ($SESSION_ID) iteration $ITER/$MAX_ITER [$PHASE] - Complete review with SHIP to finish."
+        SYSTEM_MSG="HaHa MCP Loop ($SESSION_ID) iteration $ITER/$MAX_ITER [$PHASE] - Complete review with SHIP to finish."
         jq -n \
           --arg prompt "$REASON" \
           --arg msg "$SYSTEM_MSG" \
@@ -187,3 +187,4 @@ if [ -d "$RALPH_MCP_STATE_BASE" ]; then
 fi
 
 exit 0
+

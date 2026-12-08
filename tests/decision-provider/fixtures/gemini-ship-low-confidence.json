@@ -1,7 +1,7 @@
-{
+﻿{
   "model": "gemini-decision-1",
   "answers": {
-    "ralph_review": {
+    "ha_ha_review": {
       "type": "choice",
       "selected": "ship",
       "probability": 0.96,
@@ -14,3 +14,4 @@
     }
   }
 }
+

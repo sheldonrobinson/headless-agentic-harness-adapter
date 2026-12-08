@@ -1,0 +1,13 @@
+feat(ralph): rename project to ha-ha (headless agentic harness adapter)
+
+- Rename project from ralph-wiggum-loop to ha-ha
+- Rename MCP tools from ralph_loop_* to ha_ha_*
+- Rename directories: skills/ralph-wiggum-loop -> skills/ha-ha, io.github.sheldonrobinson.ralph-wiggum-loop -> io.github.sheldonrobinson.ha-ha
+- Rename bin scripts: ralph-wiggum-loop.sh/.ps1 -> ha-ha.sh/.ps1, ralph-harness-adapter.sh/.ps1 -> ha-harness-adapter.sh/.ps1
+- Rename test files: test-ralph-layer.* -> test-ha-ha-layer.*
+- Rename doc: RALPH_LOOP_EXECUTION_PATH.md -> HA_HA_EXECUTION_PATH.md
+- Update all internal references from ralph to ha-ha
+- Simplify decision layer: remove off/shadow/hybrid modes, make it a callable service
+- Change CLI mode from --profile to -i flag (interactive vs autonomous default)
+- Add headless harness adapter (ralph_harness_adapter_run -> ha_ha_harness_adapter_run)
+- All 426 tests pass

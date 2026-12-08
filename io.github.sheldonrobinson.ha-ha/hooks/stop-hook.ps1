@@ -1,9 +1,9 @@
-#Requires -Version 5.1
-# Ralph Wiggum Loop Stop Hook (PowerShell - Agent-Harness Agnostic)
-# Prevents session exit when a Ralph loop is active and completion criteria are not yet met.
+﻿#Requires -Version 5.1
+# HaHa Wiggum Loop Stop Hook (PowerShell - Agent-Harness Agnostic)
+# Prevents session exit when a HaHa loop is active and completion criteria are not yet met.
 # Supports:
-#   1. In-session state file (.agents/ralph-loop.local.md) with <promise>...</promise>
-#   2. Multi-model MCP session state (.ralph/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
+#   1. In-session state file (.agents/HaHa-loop.local.md) with <promise>...</promise>
+#   2. Multi-model MCP session state (.HaHa/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
 #   3. Any agent harness hook payload (inline message/output/response/content fields, transcript_path JSON/JSONL, or plain text stdin)
 
 Set-StrictMode -Version Latest
@@ -20,15 +20,15 @@ else {
     ''
 }
 
-$RalphStateFile = if ($env:RALPH_LOCAL_STATE_FILE) { $env:RALPH_LOCAL_STATE_FILE } else { '.agents/ralph-loop.local.md' }
-$RalphMcpStateBase = if ($env:RALPH_STATE_BASE) {
-    $env:RALPH_STATE_BASE
+$RalphStateFile = if ($env:HA_HA_LOCAL_STATE_FILE) { $env:HA_HA_LOCAL_STATE_FILE } else { '.agents/HaHa-loop.local.md' }
+$RalphMcpStateBase = if ($env:HA_HA_STATE_BASE) {
+    $env:HA_HA_STATE_BASE
 }
 elseif ($env:PLUGIN_DATA) {
     Join-Path $env:PLUGIN_DATA 'state'
 }
 else {
-    '.ralph'
+    '.HaHa'
 }
 
 function Convert-ContentToText {
@@ -52,7 +52,7 @@ function Convert-ContentToText {
 function Get-LastAssistantText {
     param([string]$HookPayload)
     if ([string]::IsNullOrWhiteSpace($HookPayload)) {
-        if ($env:RALPH_LAST_OUTPUT) { return [string]$env:RALPH_LAST_OUTPUT }
+        if ($env:HA_HA_LAST_OUTPUT) { return [string]$env:HA_HA_LAST_OUTPUT }
         return ''
     }
     try {
@@ -131,10 +131,10 @@ if (Test-Path -LiteralPath $RalphStateFile) {
         [System.IO.File]::WriteAllText((Resolve-Path -LiteralPath $RalphStateFile).Path, $updatedContent, $utf8NoBom)
 
         $sysMsg = if ($completionPromise -and $completionPromise -ne 'null') {
-            "Ralph iteration $nextIteration | To complete: output <promise>$completionPromise</promise> (ONLY when all acceptance criteria and tests pass)"
+            "HaHa iteration $nextIteration | To complete: output <promise>$completionPromise</promise> (ONLY when all acceptance criteria and tests pass)"
         }
         else {
-            "Ralph iteration $nextIteration | No completion promise set"
+            "HaHa iteration $nextIteration | No completion promise set"
         }
 
         $resp = [ordered]@{
@@ -159,14 +159,14 @@ if (Test-Path -LiteralPath $RalphMcpStateBase) {
             $maxIter = [int]$st.max_iterations
             $sessionId = [string]$st.session_id
             if ($status -in @('in_progress', 'revising') -and $iter -lt $maxIter) {
-                $reason = "Ralph Wiggum MCP session '$sessionId' is still active (phase: $phase, status: $status, iteration: $iter/$maxIter). Task: $($st.task_description)"
+                $reason = "HaHa Wiggum MCP session '$sessionId' is still active (phase: $phase, status: $status, iteration: $iter/$maxIter). Task: $($st.task_description)"
                 if (-not [string]::IsNullOrWhiteSpace([string]$st.review_feedback)) {
                     $reason += " | Latest Reviewer Feedback: $($st.review_feedback)"
                 }
                 $resp = [ordered]@{
                     decision      = 'block'
                     reason        = $reason
-                    systemMessage = "Ralph MCP Loop ($sessionId) iteration $iter/$maxIter [$phase] - Complete review with SHIP to finish."
+                    systemMessage = "HaHa MCP Loop ($sessionId) iteration $iter/$maxIter [$phase] - Complete review with SHIP to finish."
                 } | ConvertTo-Json -Compress
                 [System.Console]::Out.WriteLine($resp)
                 [System.Console]::Out.Flush()
@@ -178,3 +178,4 @@ if (Test-Path -LiteralPath $RalphMcpStateBase) {
 }
 
 exit 0
+

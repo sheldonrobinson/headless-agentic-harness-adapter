@@ -11,9 +11,9 @@
 
     Contents:
       * Normalized internal result schema (schemaVersion 1)
-      * One common semantic question "ralph_review" with options
+      * One common semantic question "ha_ha_review" with options
         ship / revise / insufficient_evidence
-      * A monitor question "ralph_monitor" with options proceed / interrupt used by the
+      * A monitor question "ha_ha_monitor" with options proceed / interrupt used by the
         monitor stage that wraps the Work and Review stages (interrupt + hints)
       * Adapters: openai, azure-openai, gemini, microsoft-foundry
       * Modes: off (default) / shadow / hybrid
@@ -29,9 +29,9 @@ Set-StrictMode -Version Latest
 # CONSTANTS
 # =============================================================================
 $script:SchemaVersion = 1
-$script:ReviewQuestion = 'ralph_review'
+$script:ReviewQuestion = 'ha_ha_review'
 $script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
-$script:MonitorQuestion = 'ralph_monitor'
+$script:MonitorQuestion = 'ha_ha_monitor'
 $script:MonitorOptions = @('proceed', 'interrupt')
 $script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry')
 $script:SupportedModes = @('off', 'shadow', 'hybrid')
@@ -733,7 +733,7 @@ function Get-CdpAnswerEntry {
     $list = @($answers)
     $fallback = $null
     foreach ($entry in $list) {
-        $name = Get-CdpValue (Get-CdpProp -Object $entry -Name 'name') ''
+        $name = Get-CdpValue (Get-CdpProp -Object $entry -Name 'question') ''
         if ($name -eq $Question) { return , $entry }
         if ($null -eq $fallback) { $fallback = $entry }
     }
@@ -1097,7 +1097,7 @@ function Invoke-RalphDecisionProvider {
     param(
         [string]$Provider,
         [string]$Model,
-        [string]$Question = 'ralph_review',
+        [string]$Question = 'ha_ha_review',
         [string[]]$Options = @(),
         $Evidence = $null,
         $Settings = $null,

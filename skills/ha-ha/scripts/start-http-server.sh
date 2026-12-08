@@ -1,5 +1,5 @@
-#!/usr/bin/env sh
-# Ralph Wiggum Loop - Streamable HTTP Service Manager (Linux / macOS - POSIX sh)
+﻿#!/usr/bin/env sh
+# HaHa Wiggum Loop - Streamable HTTP Service Manager (Linux / macOS - POSIX sh)
 # Starts, stops, or checks the status of the Streamable HTTP MCP server.
 
 set -eu
@@ -7,7 +7,7 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 resolve_plugin_root() {
-  if [ -n "${PLUGIN_ROOT:-}" ] && [ -f "${PLUGIN_ROOT}/bin/ralph-wiggum-loop.sh" ]; then
+  if [ -n "${PLUGIN_ROOT:-}" ] && [ -f "${PLUGIN_ROOT}/bin/ha-ha.sh" ]; then
     printf '%s\n' "${PLUGIN_ROOT}"
     return 0
   fi
@@ -17,7 +17,7 @@ resolve_plugin_root() {
     "$(cd "${SCRIPT_DIR}/../../../.." 2>/dev/null && pwd || true)" \
     "$(pwd)"
   do
-    if [ -n "${cand}" ] && [ -f "${cand}/bin/ralph-wiggum-loop.sh" ]; then
+    if [ -n "${cand}" ] && [ -f "${cand}/bin/ha-ha.sh" ]; then
       printf '%s\n' "${cand}"
       return 0
     fi
@@ -26,15 +26,15 @@ resolve_plugin_root() {
 }
 
 PLUGIN_ROOT="$(resolve_plugin_root)"
-SERVER_SCRIPT="${PLUGIN_ROOT}/bin/ralph-wiggum-loop.sh"
+SERVER_SCRIPT="${PLUGIN_ROOT}/bin/ha-ha.sh"
 
 ACTION="start"
 HOST="${MCP_HTTP_HOST:-127.0.0.1}"
 PORT="${MCP_HTTP_PORT:-8080}"
 ENDPOINT="${MCP_HTTP_ENDPOINT:-/mcp}"
-STATE_DIR="${PLUGIN_DATA:-${PLUGIN_ROOT}/.ralph}"
-PID_FILE="${STATE_DIR}/ralph-http-server.pid"
-LOG_FILE="${STATE_DIR}/ralph-http-server.log"
+STATE_DIR="${PLUGIN_DATA:-${PLUGIN_ROOT}/.HaHa}"
+PID_FILE="${STATE_DIR}/HaHa-http-server.pid"
+LOG_FILE="${STATE_DIR}/HaHa-http-server.log"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -56,10 +56,10 @@ while [ $# -gt 0 ]; do
       ;;
     -h|--help)
       cat << 'EOF'
-Ralph Wiggum Loop - Streamable HTTP Service Manager (Linux/macOS)
+HaHa Wiggum Loop - Streamable HTTP Service Manager (Linux/macOS)
 
 USAGE:
-  ./skills/ralph-wiggum-loop/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
+  ./skills/ha-ha/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
 
 COMMANDS:
   start        Start the Streamable HTTP MCP server in the background (default)
@@ -102,7 +102,7 @@ case "${ACTION}" in
     export MCP_HTTP_PORT="${PORT}"
     export MCP_HTTP_ENDPOINT="${ENDPOINT}"
     export MCP_HTTP_LISTEN="true"
-    echo "Starting Ralph Wiggum Loop Streamable HTTP server (foreground) at http://${HOST}:${PORT}${ENDPOINT} ..."
+    echo "Starting HaHa Wiggum Loop Streamable HTTP server (foreground) at http://${HOST}:${PORT}${ENDPOINT} ..."
     exec sh "${SERVER_SCRIPT}" --streamable-http --host "${HOST}" --port "${PORT}" --listen
     ;;
 
@@ -129,7 +129,7 @@ case "${ACTION}" in
     new_pid=$!
     echo "${new_pid}" > "${PID_FILE}"
 
-    echo "Started Ralph Wiggum Loop Streamable HTTP server (PID: ${new_pid})"
+    echo "Started HaHa Wiggum Loop Streamable HTTP server (PID: ${new_pid})"
     echo "  Endpoint: http://${HOST}:${PORT}${ENDPOINT}"
     echo "  Log file: ${LOG_FILE}"
     echo "  PID file: ${PID_FILE}"
@@ -156,3 +156,4 @@ case "${ACTION}" in
     fi
     ;;
 esac
+

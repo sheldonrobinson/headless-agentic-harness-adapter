@@ -1,5 +1,5 @@
----
-name: ralph-wiggum-loop
+﻿---
+name: ha-ha
 description: Autonomous iterative AI development with spec-driven execution, self-referential stop-hook loops, multi-model worker/reviewer SHIP/REVISE validation, and Streamable HTTP or stdio MCP server setup across Windows (PowerShell) and Linux/macOS (Bash). Use when implementing specs, fixing bugs, or iterating until acceptance criteria and tests pass.
 license: MIT
 compatibility: Windows requires PowerShell 5.1+ or pwsh 7+ and jq. Linux/macOS requires Bash 4+, jq, and socat or nc (for streamable-http).
@@ -8,46 +8,46 @@ metadata:
   author-email: sheldon.robinson@gmail.com
   author-url: https://github.com/sheldonrobinson
   version: "1.1.0"
-  homepage: https://sheldonrobinson.github.io/ralph-wiggum-loop
-  repository: https://github.com/sheldonrobinson/ralph-wiggum-loop
+  homepage: https://sheldonrobinson.github.io/ha-ha
+  repository: https://github.com/sheldonrobinson/ha-ha
 ---
 
-# Ralph Wiggum Loop
+# HaHa Wiggum Loop
 
-> Autonomous iterative AI coding combining Geoffrey Huntley's Ralph loop methodology, spec-driven development, in-session Stop hooks, and multi-model Worker/Reviewer verification across **Linux/macOS (Bash)** and **Windows (PowerShell)**.
+> Autonomous iterative AI coding combining Geoffrey Huntley's HaHa loop methodology, spec-driven development, in-session Stop hooks, and multi-model Worker/Reviewer verification across **Linux/macOS (Bash)** and **Windows (PowerShell)**.
 
 ## Installation (Canonical `.agents/skills/` Path)
 
 Per the [Agent Skills Specification](https://agentskills.io/specification), install this skill to the canonical cross-client `.agents/skills/` directory so any Agent Skills-compatible client (Goose, VS Code Copilot, OpenAI Codex, Cursor, Claude Code, etc.) discovers it automatically:
 
-- **Project-level install (`<project>/.agents/skills/ralph-wiggum-loop/`):**
+- **Project-level install (`<project>/.agents/skills/ha-ha/`):**
   ```bash
   mkdir -p .agents/skills
-  cp -R skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
-  cp -R bin io.github.sheldonrobinson.ralph-wiggum-loop .agents/skills/ralph-wiggum-loop/
+  cp -R skills/ha-ha .agents/skills/ha-ha
+  cp -R bin io.github.sheldonrobinson.ha-ha .agents/skills/ha-ha/
   ```
   ```powershell
   New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-  Copy-Item -Recurse -Force skills/ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
-  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.ralph-wiggum-loop .agents/skills/ralph-wiggum-loop
+  Copy-Item -Recurse -Force skills/ha-ha .agents/skills/ha-ha
+  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.ha-ha .agents/skills/ha-ha
   ```
-- **User-level install (`~/.agents/skills/ralph-wiggum-loop/`):**
+- **User-level install (`~/.agents/skills/ha-ha/`):**
   ```bash
   mkdir -p ~/.agents/skills
-  cp -R skills/ralph-wiggum-loop ~/.agents/skills/ralph-wiggum-loop
-  cp -R bin io.github.sheldonrobinson.ralph-wiggum-loop ~/.agents/skills/ralph-wiggum-loop/
+  cp -R skills/ha-ha ~/.agents/skills/ha-ha
+  cp -R bin io.github.sheldonrobinson.ha-ha ~/.agents/skills/ha-ha/
   ```
 - **Via Skill Installers (`npx skills` / `openskills`):**
   ```bash
-  npx skills add sheldonrobinson/ralph-wiggum-loop
+  npx skills add sheldonrobinson/ha-ha
   ```
-  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.ralph-wiggum-loop` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
+  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.ha-ha` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
 
 ---
 
 ## Prerequisites
 
-- **Both implementations require [`jq`](https://jqlang.org/) on `PATH`.** Bash uses it for JSON processing throughout the CLI and MCP server. PowerShell also uses it: `bin/ralph-wiggum-loop.ps1` includes `jq` in `$script:SafeCommands` as an allowed command for loop operations. The PowerShell MCP JSON-RPC transport itself is implemented in PowerShell.
+- **Both implementations require [`jq`](https://jqlang.org/) on `PATH`.** Bash uses it for JSON processing throughout the CLI and MCP server. PowerShell also uses it: `bin/ha-ha.ps1` includes `jq` in `$script:SafeCommands` as an allowed command for loop operations. The PowerShell MCP JSON-RPC transport itself is implemented in PowerShell.
 - **Windows:** Windows PowerShell 5.1+ or PowerShell 7+ (`pwsh`), plus `jq`.
 - **Linux / macOS:** Bash 4+ and `jq`; install `socat` or `nc` as well when using `streamable-http` mode.
 - **WSL:** Install `jq` inside the WSL distribution when using the Bash implementation there.
@@ -86,40 +86,40 @@ jq --version
 ## 1. Platform Selection Rules (Windows vs. Linux/macOS)
 
 The MCP server implementation and loop runner scripts are **OS-specific**:
-- **Linux & macOS** use **Bash** (`./bin/ralph-wiggum-loop.sh` powered by `./bin/mcp-sdk.sh`).
-- **Windows** uses **PowerShell** (`./bin/ralph-wiggum-loop.ps1` powered by `./bin/mcp-sdk.psm1`).
+- **Linux & macOS** use **Bash** (`./bin/ha-ha.sh` powered by `./bin/mcp-sdk.sh`).
+- **Windows** uses **PowerShell** (`./bin/ha-ha.ps1` powered by `./bin/mcp-sdk.psm1`).
 - **Polyglot Runner (`./bin/script-runner.sh` & `./bin/script-runner.ps1`):** A single polyglot script valid in both POSIX `sh`/`bash` and PowerShell that automatically dispatches to the right `.sh` or `.ps1` script for the host OS.
 
 Before starting a loop, invoking CLI scripts, or starting the Streamable HTTP service, **detect the host operating system** and use the matching MCP server and script variant:
 
 | Component | Linux / macOS (Bash) | Windows (PowerShell 7+ `pwsh`) | Windows (Windows PowerShell 5.1) |
 |---|---|---|---|
-| **MCP `stdio` Server (`mcp.json`)** | `ralph-wiggum-loop` | `ralph-wiggum-loop-pwsh` | `ralph-wiggum-loop-powershell` |
-| **MCP `streamable-http` Server (`mcp.json`)** | `ralph-wiggum-loop-http` | `ralph-wiggum-loop-http` | `ralph-wiggum-loop-http` |
+| **MCP `stdio` Server (`mcp.json`)** | `ha-ha` | `ha-ha-pwsh` | `ha-ha-powershell` |
+| **MCP `streamable-http` Server (`mcp.json`)** | `ha-ha-http` | `ha-ha-http` | `ha-ha-http` |
 | **Polyglot Script Runner (`script-runner`)** | `./bin/script-runner.sh <target> [args...]` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 <target> [args...]` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 <target> [args...]` |
-| **Loop Runner / MCP Entry Script** | `./bin/script-runner.sh ralph-wiggum-loop` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop` |
-| **In-Session Loop Setup Script** | `scripts/setup-ralph-loop.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-ralph-loop.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-ralph-loop.ps1` |
+| **Loop Runner / MCP Entry Script** | `./bin/script-runner.sh ha-ha` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha` |
+| **In-Session Loop Setup Script** | `scripts/setup-HaHa-loop.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-HaHa-loop.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-HaHa-loop.ps1` |
 | **Streamable HTTP Service Script** | `scripts/start-http-server.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/start-http-server.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-http-server.ps1` |
 | **Session Stop Hook** | `./bin/script-runner.sh stop-hook` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook` |
 
-*(Per the Agent Skills specification, relative paths like `scripts/setup-ralph-loop.sh` and `references/spec-template.md` are resolved relative to the skill root `.agents/skills/ralph-wiggum-loop/` or `skills/ralph-wiggum-loop/`.)*
+*(Per the Agent Skills specification, relative paths like `scripts/setup-HaHa-loop.sh` and `references/spec-template.md` are resolved relative to the skill root `.agents/skills/ha-ha/` or `skills/ha-ha/`.)*
 
 ---
 
-## 2. How the Agent Should Run the Ralph Loop
+## 2. How the Agent Should Run the HaHa Loop
 
-The agent can run the Ralph Loop in **three modes** depending on the task and environment:
+The agent can run the HaHa Loop in **three modes** depending on the task and environment:
 
 ### Mode A: Multi-Model Worker/Reviewer Loop via MCP Tools (Cross-Platform)
-When connected to the active OS-appropriate MCP server (`ralph-wiggum-loop` on Linux/macOS, `ralph-wiggum-loop-pwsh` or `ralph-wiggum-loop-powershell` on Windows, or `ralph-wiggum-loop-http` over Streamable HTTP):
+When connected to the active OS-appropriate MCP server (`ha-ha` on Linux/macOS, `ha-ha-pwsh` or `ha-ha-powershell` on Windows, or `ha-ha-http` over Streamable HTTP):
 
-1. **Initialize (`ralph_loop_initialize`)**
+1. **Initialize (`ha_ha_initialize`)**
    Initialize a session with `taskDescription`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `maxIterations`, and optional `profile` (`lite`, `plus`, `pro`, `super`, `ultra`).
-2. **Work Phase (`ralph_loop_get_task` -> `ralph_loop_submit_work`)**
-   Retrieve the current task and any prior reviewer feedback (`ralph_loop_get_feedback`), implement the changes, run all tests, and submit the work output and summary.
-3. **Review Phase (`ralph_loop_get_work` -> `ralph_loop_submit_review`)**
+2. **Work Phase (`ha_ha_get_task` -> `ha_ha_submit_work`)**
+   Retrieve the current task and any prior reviewer feedback (`ha_ha_get_feedback`), implement the changes, run all tests, and submit the work output and summary.
+3. **Review Phase (`ha_ha_get_work` -> `ha_ha_submit_review`)**
    Inspect the submitted work against [references/checklist.md](references/checklist.md) and submit `SHIP` (when 100% complete) or `REVISE` with actionable file/line feedback.
-4. **Full Automated Run (`ralph_loop_run`)**
+4. **Full Automated Run (`ha_ha_run`)**
    Or execute the complete automated Worker -> Reviewer -> Monitor loop in a single MCP tool call.
 
 ### Mode B: Automated CLI Loop Execution (OS-Specific)
@@ -127,13 +127,13 @@ To run the full multi-model loop directly from the shell:
 
 - **Linux / macOS (Bash):**
   ```bash
-  ./bin/script-runner.sh ralph-wiggum-loop "Implement spec from specs/auth/spec.md" \
+  ./bin/script-runner.sh ha-ha "Implement spec from specs/auth/spec.md" \
     --profile nvidia/goose/nvidia|pro \
     --max-iterations 10
   ```
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ralph-wiggum-loop `
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha `
     "Implement spec from specs/auth/spec.md" `
     --profile nvidia/goose/nvidia|pro `
     --max-iterations 10
@@ -141,33 +141,33 @@ To run the full multi-model loop directly from the shell:
   *(If `pwsh` is not installed on Windows, replace `pwsh` with `powershell.exe`.)*
 
 ### Mode C: In-Session Self-Referential Stop-Hook Loop (OS-Specific)
-To run an iterative loop inside the current agent session where the Stop hook blocks premature exit and re-feeds the prompt until `<promise>DONE</promise>` is output (state stored in `.agents/ralph-loop.local.md`):
+To run an iterative loop inside the current agent session where the Stop hook blocks premature exit and re-feeds the prompt until `<promise>DONE</promise>` is output (state stored in `.agents/HaHa-loop.local.md`):
 
 - **Linux / macOS (Bash):**
   ```bash
-  scripts/setup-ralph-loop.sh \
+  scripts/setup-HaHa-loop.sh \
     "Implement feature X and pass all tests" \
     --max-iterations 20 \
     --completion-promise "DONE"
   ```
-  To cancel: `rm -f .agents/ralph-loop.local.md`
+  To cancel: `rm -f .agents/HaHa-loop.local.md`
 
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-ralph-loop.ps1 `
+  pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-HaHa-loop.ps1 `
     "Implement feature X and pass all tests" `
     --max-iterations 20 \
     --completion-promise "DONE"
   ```
-  To cancel: `Remove-Item -Force .agents/ralph-loop.local.md -ErrorAction SilentlyContinue`
+  To cancel: `Remove-Item -Force .agents/HaHa-loop.local.md -ErrorAction SilentlyContinue`
 
 ---
 
 ## 3. Setting Up the `streamable-http` MCP Service
 
-In `mcp.json`, the `ralph-wiggum-loop-http` server is configured to connect to:
+In `mcp.json`, the `ha-ha-http` server is configured to connect to:
 ```json
-"ralph-wiggum-loop-http": {
+"ha-ha-http": {
   "type": "streamable-http",
   "url": "http://127.0.0.1:8080/mcp"
 }
@@ -185,7 +185,7 @@ On Windows, `bin/mcp-sdk.psm1` uses `.NET`'s built-in `System.Net.HttpListener` 
 
 2. **Start in Foreground (Direct CLI):**
    ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\ralph-wiggum-loop.ps1 --streamable-http --host 127.0.0.1 --port 8080
+   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\ha-ha.ps1 --streamable-http --host 127.0.0.1 --port 8080
    ```
 
 3. **Check Status / Ping Health Check:**
@@ -214,7 +214,7 @@ On Linux and macOS, `bin/mcp-sdk.sh` serves the MCP Streamable HTTP transport ov
 
 3. **Start in Foreground (Direct CLI):**
    ```bash
-   ./bin/ralph-wiggum-loop.sh --streamable-http --host 127.0.0.1 --port 8080 --listen
+   ./bin/ha-ha.sh --streamable-http --host 127.0.0.1 --port 8080 --listen
    ```
 
 4. **Check Status:**
@@ -229,11 +229,11 @@ On Linux and macOS, `bin/mcp-sdk.sh` serves the MCP Streamable HTTP transport ov
 
 ### 3.3 Streamable HTTP Environment Variables & Verification
 Both the Bash and PowerShell Streamable HTTP servers recognize these environment variables:
-- `MCP_TRANSPORT=streamable-http` â€” Selects Streamable HTTP transport mode
-- `MCP_HTTP_HOST=127.0.0.1` â€” Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
-- `MCP_HTTP_PORT=8080` â€” TCP port (default: `8080`)
-- `MCP_HTTP_ENDPOINT=/mcp` â€” HTTP path (default: `/mcp`)
-- `RALPH_STATE_BASE` â€” Directory for persisting Ralph Loop session state (defaults to `${PLUGIN_DATA}/state` or `.ralph`)
+- `MCP_TRANSPORT=streamable-http` Ã¢â‚¬â€ Selects Streamable HTTP transport mode
+- `MCP_HTTP_HOST=127.0.0.1` Ã¢â‚¬â€ Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
+- `MCP_HTTP_PORT=8080` Ã¢â‚¬â€ TCP port (default: `8080`)
+- `MCP_HTTP_ENDPOINT=/mcp` Ã¢â‚¬â€ HTTP path (default: `/mcp`)
+- `HA_HA_STATE_BASE` Ã¢â‚¬â€ Directory for persisting HaHa Loop session state (defaults to `${PLUGIN_DATA}/state` or `.HaHa`)
 
 To manually verify a running `streamable-http` server:
 - **Bash (`curl`):**
@@ -253,9 +253,9 @@ To manually verify a running `streamable-http` server:
 
 ## 4. Core Principles & Available MCP Tools
 
-1. **Fresh Context & Shared State on Disk:** State persists in `.ralph/` or `${PLUGIN_DATA}/state`, `.agents/ralph-loop.local.md`, `specs/`, and git history.
+1. **Fresh Context & Shared State on Disk:** State persists in `.HaHa/` or `${PLUGIN_DATA}/state`, `.agents/HaHa-loop.local.md`, `specs/`, and git history.
 2. **Backpressure via Tests & Cross-Model Review:** Automated tests, linters, and cross-model reviewer checks act as strict guardrails.
-3. **Verifiable Completion Signal:** The loop terminates early only when the Reviewer submits `SHIP` (`ralph_loop_submit_review`) or the in-session agent outputs `<promise>DONE</promise>` after verifying all acceptance criteria.
+3. **Verifiable Completion Signal:** The loop terminates early only when the Reviewer submits `SHIP` (`ha_ha_submit_review`) or the in-session agent outputs `<promise>DONE</promise>` after verifying all acceptance criteria.
 
 4. **Decision Model (goal-tree node evaluation):** After each review phase, an optional Decision Model evaluates
    the current goal-tree node and returns one of three decisions:
@@ -263,29 +263,29 @@ To manually verify a running `streamable-http` server:
    - `REVISIT` - update the task; continue running the task updated with information from session/history.
    - `INDETERMINATE` - insufficient information to decide; child nodes are added to gather more information.
 
-   Configure via environment variables: `RALPH_GOAL_DECISION_MODEL`, `RALPH_GOAL_DECISION_PROVIDER`, `RALPH_GOAL_DECISION_AGENT`,
-   `RALPH_GOAL_DECISION_STRATEGY`. Exposed through the
-   `ralph_loop_decide` MCP tool and reflected in `ralph_loop_get_status` as `lastDecision`, `lastDecisionReasoning`,
+   Configure via environment variables: `HA_HA_GOAL_DECISION_MODEL`, `HA_HA_GOAL_DECISION_PROVIDER`, `HA_HA_GOAL_DECISION_AGENT`,
+   `HA_HA_GOAL_DECISION_STRATEGY`. Exposed through the
+   `ha_ha_decide` MCP tool and reflected in `ha_ha_get_status` as `lastDecision`, `lastDecisionReasoning`,
    `lastDecisionChildNodes`, and `lastDecisionIteration`.
 
 5. **Decision Provider Layer (typed Decisions APIs, optional):** A separate, optional provider layer wraps the existing
    review flow and can interrupt the Work and Review stages and inject hints. See section 5 below.
 
 ### MCP Tools Reference
-- `ralph_loop_initialize` - Initialize a new Ralph Loop session
-- `ralph_loop_get_task` - Retrieve the task for the worker phase
-- `ralph_loop_submit_work` - Submit worker implementation and summary
-- `ralph_loop_get_work` - Retrieve submitted work for the reviewer phase
-- `ralph_loop_submit_review` - Submit `SHIP` or `REVISE` review decision and feedback
-- `ralph_loop_get_feedback` - Retrieve reviewer feedback for the next iteration
-- `ralph_loop_get_status` - Inspect current session phase, iteration, and status
-- `ralph_loop_get_config` - Inspect worker, reviewer, and monitor model configuration
-- `ralph_loop_reset` - Reset and clean up session state
-- `ralph_loop_block` - Mark the current iteration as blocked with a reason
-- `ralph_loop_decide` - Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE
-- `ralph_loop_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
-- `ralph_loop_run` - Run the full automated multi-model loop
-- `ralph_harness_adapter_run` - Run the Ralph Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
+- `ha_ha_initialize` - Initialize a new HaHa Loop session
+- `ha_ha_get_task` - Retrieve the task for the worker phase
+- `ha_ha_submit_work` - Submit worker implementation and summary
+- `ha_ha_get_work` - Retrieve submitted work for the reviewer phase
+- `ha_ha_submit_review` - Submit `SHIP` or `REVISE` review decision and feedback
+- `ha_ha_get_feedback` - Retrieve reviewer feedback for the next iteration
+- `ha_ha_get_status` - Inspect current session phase, iteration, and status
+- `ha_ha_get_config` - Inspect worker, reviewer, and monitor model configuration
+- `ha_ha_reset` - Reset and clean up session state
+- `ha_ha_block` - Mark the current iteration as blocked with a reason
+- `ha_ha_decide` - Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE
+- `ha_ha_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
+- `ha_ha_run` - Run the full automated multi-model loop
+- `HA_HA_harness_adapter_run` - Run the HaHa Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
 
 ---
 
@@ -293,7 +293,7 @@ To manually verify a running `streamable-http` server:
 
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Use
 `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`) or the
-`ralph_loop_list_harnesses` / `ralph_loop_get_models` MCP tools to inspect the catalog at runtime.
+`ha_ha_list_harnesses` / `ha_ha_get_models` MCP tools to inspect the catalog at runtime.
 
 A **harness** comes in two shapes:
 
@@ -343,7 +343,7 @@ Adaptive tier switching is tier-aware: the strategy ladder is filtered down to t
 exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or up instead of stalling on a tier they
 do not have.
 
-**Provider catalog** (REST/CLI metadata, exposed as `providers` by `ralph_loop_list_harnesses`):
+**Provider catalog** (REST/CLI metadata, exposed as `providers` by `ha_ha_list_harnesses`):
 
 | Provider | API key env | Base URL | CLI | API family | Decisions endpoint | Decisions model |
 |---|---|---|---|---|---|---|
@@ -360,14 +360,14 @@ do not have.
 | `aisense` | - | `https://aisenseapi.com/services` | `jev-cli` | Decide | `https://aisenseapi.com/services/v1/decide` | - |
 
 Only the four providers wired into the typed Decisions layer in section 5 (`openai`, `azure-openai`, `gemini`,
-`microsoft-foundry`) are usable as `RALPH_DECISION_PROVIDER` values. The remaining entries are catalog metadata for
+`microsoft-foundry`) are usable as `HA_HA_DECISION_PROVIDER` values. The remaining entries are catalog metadata for
 REST/CLI access.
 
 ---
 
 ## 4.2 Headless Harness Adapter
 
-The **Headless Harness Adapter** (`ralph_harness_adapter_run` MCP tool) runs the Ralph Loop without requiring a TTY
+The **Headless Harness Adapter** (`HA_HA_harness_adapter_run` MCP tool) runs the HaHa Loop without requiring a TTY
 or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
 catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
 
@@ -375,7 +375,7 @@ catalog key, then executes the full Worker/Reviewer loop autonomously with autom
 
 ```json
 {
-  "name": "ralph_harness_adapter_run",
+  "name": "HA_HA_harness_adapter_run",
   "arguments": {
     "task": "Implement user authentication with JWT tokens",
     "harness": "bifrost/goose/nvidia",
@@ -403,8 +403,8 @@ catalog key, then executes the full Worker/Reviewer loop autonomously with autom
 ### How it works
 
 1. **Harness resolution**: The adapter looks up the harness key in the dynamic catalog to resolve worker/reviewer/monitor models, providers, and agent CLIs
-2. **Session initialization**: Creates a Ralph Loop session with the resolved configuration
-3. **Autonomous loop**: Runs Work → Review iterations, with the Monitor Stage able to interrupt and inject hints
+2. **Session initialization**: Creates a HaHa Loop session with the resolved configuration
+3. **Autonomous loop**: Runs Work â†’ Review iterations, with the Monitor Stage able to interrupt and inject hints
 4. **Interrupt resolution**: On interrupt, the adapter auto-resolves via adaptive tier switching, hint injection, and retry (up to `maxAutonomousRetries`)
 5. **Termination**: Returns `SHIP` when the reviewer approves, or `REVISE` with feedback for the next iteration
 
@@ -417,15 +417,15 @@ catalog key, then executes the full Worker/Reviewer loop autonomously with autom
 | `openrouter/pi/openrouter` | particle-1 | recursive/flint-v1.1 | liquid/lfm-3-1.7b |
 | `nvidia/codewhale/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
 
-Use `ralph_loop_list_harnesses` and `ralph_loop_get_models` to inspect available harnesses at runtime.
+Use `ha_ha_list_harnesses` and `ha_ha_get_models` to inspect available harnesses at runtime.
 
 ---
 
 ## 5. Decision Provider Layer (Typed Decisions APIs, Optional)
 
-A **separate, optional** provider layer wraps Ralph's existing review flow and the monitor stage. It never replaces the
+A **separate, optional** provider layer wraps HaHa's existing review flow and the monitor stage. It never replaces the
 generative reviewer: the Decisions APIs return typed judgments and probabilities, but not the actionable written feedback
-that Ralph requires when the result is `REVISE`.
+that HaHa requires when the result is `REVISE`.
 
 Implementation files:
 
@@ -433,11 +433,11 @@ Implementation files:
 |---|---|
 | `bin/decision-provider.psm1` | PowerShell provider adapters, normalized result schema, threshold gate |
 | `bin/decision-provider.sh` | Bash mirror of the same behaviour (parity-tested) |
-| `bin/ralph-wiggum-loop.ps1` / `bin/ralph-wiggum-loop.sh` | Review orchestration + monitor stage that call the layer |
+| `bin/ha-ha.ps1` / `bin/ha-ha.sh` | Review orchestration + monitor stage that call the layer |
 
 ### 5.1 Providers and roles
 
-| Provider | Endpoint | Model | Ralph role |
+| Provider | Endpoint | Model | HaHa role |
 |---|---|---|---|
 | `openai` | `POST /v1/decisions` | e.g. `gpt-6-luna` | Typed `SHIP`/`REVISE` judgment |
 | `azure-openai` | `POST /openai/v1/decisions` | Azure deployment name | Typed judgment, separate credentials |
@@ -458,12 +458,12 @@ One common semantic question is used for the review flow:
 | `revise` | Specific requirements remain incomplete or incorrect |
 | `insufficient_evidence` | Evidence is incomplete, truncated, contradictory, or unsuitable |
 
-A second question, `ralph_monitor` (`proceed` / `interrupt`), drives the monitor stage.
+A second question, `HA_HA_monitor` (`proceed` / `interrupt`), drives the monitor stage.
 
 The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
 It returns typed judgments and probabilities (not actionable written feedback). Configure with
-`RALPH_DECISION_PROVIDER`, `RALPH_DECISION_MODEL`, `RALPH_DECISION_SHIP_MIN_PROBABILITY`,
-`RALPH_DECISION_REVISE_MIN_PROBABILITY`, and `RALPH_DECISION_TIMEOUT_SECONDS`.
+`HA_HA_DECISION_PROVIDER`, `HA_HA_DECISION_MODEL`, `HA_HA_DECISION_SHIP_MIN_PROBABILITY`,
+`HA_HA_DECISION_REVISE_MIN_PROBABILITY`, and `HA_HA_DECISION_TIMEOUT_SECONDS`.
 
 The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
 for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
@@ -484,12 +484,12 @@ providers are never switched silently.
 ### 5.5 Configuration (non-secret)
 
 ```text
-RALPH_DECISION_MODE=off|shadow|hybrid
-RALPH_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry
-RALPH_DECISION_MODEL=<model-or-deployment>
-RALPH_DECISION_SHIP_MIN_PROBABILITY=0.95
-RALPH_DECISION_REVISE_MIN_PROBABILITY=0.80
-RALPH_DECISION_TIMEOUT_SECONDS=30
+HA_HA_DECISION_MODE=off|shadow|hybrid
+HA_HA_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry
+HA_HA_DECISION_MODEL=<model-or-deployment>
+HA_HA_DECISION_SHIP_MIN_PROBABILITY=0.95
+HA_HA_DECISION_REVISE_MIN_PROBABILITY=0.80
+HA_HA_DECISION_TIMEOUT_SECONDS=30
 ```
 
 Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-model`,
@@ -497,7 +497,7 @@ Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-mo
 Credentials stay in the environment (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`/`AZURE_OPENAI_TOKEN`, `GEMINI_API_KEY`,
 `MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`) and are never written to session state.
 
-Keep `RALPH_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
+Keep `HA_HA_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
 
 `OPENAI_BASE_URL` is honoured **only** by the native OpenAI adapter (default `https://api.openai.com/v1`). HTTPS is
 required except for localhost/loopback addresses, authorization is never forwarded across cross-origin redirects, and the
@@ -517,13 +517,13 @@ The monitor stage wraps both the **Work** and **Review** stages:
   with status `interrupted` (CLI exit code `2`, MCP result `interrupted: true`), and can be resumed by re-running the
   same session.
 - Hints are contextual constraints, preferences, or guidance injected into the reasoning of the next Work and Review
-  stages. Hints can be added manually with `ralph_loop_add_hint` or returned by the decision provider itself.
+  stages. Hints can be added manually with `ha_ha_add_hint` or returned by the decision provider itself.
 - Hints persist in `hints.json`; the monitor checkpoint persists in `monitor-checkpoint.json`; decision-service telemetry
   is written to `decision-service.json` and `decision-service-history.jsonl`.
 
 #### 5.6.1 Execution modes: interactive vs autonomous
 
-The Ralph Loop supports two execution modes for handling interrupts and hint injections:
+The HaHa Loop supports two execution modes for handling interrupts and hint injections:
 
 **Interactive mode (`-i`):** When the Monitor Stage requests an interrupt, the loop exits with CLI code `2` (or MCP
 result `interrupted: true`). The session state is persisted to `monitor-checkpoint.json`, and the user resumes later by
@@ -531,28 +531,28 @@ re-running with the same session ID.
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/ralph-wiggum-loop.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/ha-ha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Resume from the interrupted checkpoint
-./bin/ralph-wiggum-loop.sh "Implement feature X" --session-id ralph-20261207120000 -i
+./bin/ha-ha.sh "Implement feature X" --session-id HaHa-20261207120000 -i
 ```
 
-**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically — adaptive tier
-switch, guidance hint injection, and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop
+**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically â€” adaptive tier
+switch, guidance hint injection, and retry â€” up to `--max-autonomous-retries` times. If all attempts fail, the loop
 blocks.
 
 ```bash
 # Auto-resolve blockers up to 5 times (default mode, no -i flag)
-./bin/ralph-wiggum-loop.sh "Implement feature X" \
+./bin/ha-ha.sh "Implement feature X" \
   --profile nvidia/goose/nvidia|pro \
   --max-autonomous-retries 5
 ```
 
-MCP tools that support these modes: `ralph_loop_initialize`, `ralph_loop_run`, `ralph_loop_add_hint`, `ralph_loop_resume`.
+MCP tools that support these modes: `ha_ha_initialize`, `ha_ha_run`, `ha_ha_add_hint`, `ha_ha_resume`.
 
 ```json
 {
-  "name": "ralph_loop_add_hint",
+  "name": "ha_ha_add_hint",
   "arguments": {
     "sessionId": "default",
     "text": "Only modify files listed in the acceptance criteria.",
@@ -563,23 +563,23 @@ MCP tools that support these modes: `ralph_loop_initialize`, `ralph_loop_run`, `
 
 ### 5.7 MCP compatibility
 
-`ralph_loop_submit_review` is unchanged: `decision` is `SHIP` or `REVISE`, and `feedback` is mandatory and non-empty for
+`ha_ha_submit_review` is unchanged: `decision` is `SHIP` or `REVISE`, and `feedback` is mandatory and non-empty for
 `REVISE`. Manual reviewers never have to provide probabilities or provider metadata. The normalized provider result is
-exposed as optional metadata through `ralph_loop_get_status` (`lastDecisionService`, `pendingHints`,
-`monitorCheckpoint`) and `ralph_loop_get_config` (`decisionMode`, `decisionServiceProvider`, `decisionServiceModel`,
+exposed as optional metadata through `ha_ha_get_status` (`lastDecisionService`, `pendingHints`,
+`monitorCheckpoint`) and `ha_ha_get_config` (`decisionMode`, `decisionServiceProvider`, `decisionServiceModel`,
 `decisionShipMinProbability`, `decisionReviseMinProbability`, `decisionTimeoutSeconds`).
 
 ### 5.8 Tests
 
 ```bash
 bash tests/decision-provider/test-decision-provider.sh
-bash tests/decision-provider/test-ralph-layer.sh
+bash tests/decision-provider/test-HaHa-layer.sh
 bash tests/decision-provider/test-mcp-tools.sh
 ```
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-decision-provider.ps1
-pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-ralph-layer.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-HaHa-layer.ps1
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 ```
 
@@ -592,5 +592,6 @@ MCP manual-review compatibility. The Bash and PowerShell suites are twins and mu
 ## Bundled Resources
 - [references/spec-template.md](references/spec-template.md) - Specification template with acceptance criteria and testing backpressure checklist
 - [references/checklist.md](references/checklist.md) - Quality & review checklist for validating specifications and worker submissions
-- `scripts/setup-ralph-loop.sh` / `scripts/setup-ralph-loop.ps1` - Initialize an in-session stop-hook state file (`.agents/ralph-loop.local.md`)
+- `scripts/setup-HaHa-loop.sh` / `scripts/setup-HaHa-loop.ps1` - Initialize an in-session stop-hook state file (`.agents/HaHa-loop.local.md`)
 - `scripts/start-http-server.sh` / `scripts/start-http-server.ps1` - Start, check status, or stop the `streamable-http` MCP server (`http://127.0.0.1:8080/mcp`)
+
