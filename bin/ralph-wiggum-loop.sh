@@ -23,7 +23,7 @@ fi
 # =============================================================================
 # SOURCE THE GENERIC MCP SDK
 # =============================================================================
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MCP_SERVER_NAME="ralph-wiggum-loop"
 MCP_SERVER_VERSION="1.1.0"
 MCP_SDK_SOURCED="true"
@@ -3100,6 +3100,29 @@ handle_resume() {
     json_response "${_hr_id}" "${_hr_res}"
 }
 
+# Source the headless harness adapter module
+. "${SCRIPT_DIR}/ralph-harness-adapter.sh"
+
+handle_harness_adapter_run() {
+    _hdr_id="${1}"
+    _hdr_params="${2:-"{}"}"
+    _hdr_session=$(printf '%s\n' "${_hdr_params}" | jq -r '.sessionId // .session_id // ""')
+    _hdr_task=$(printf '%s\n' "${_hdr_params}" | jq -r '.task // empty')
+    _hdr_harness=$(printf '%s\n' "${_hdr_params}" | jq -r '.harness // "anthropic/claude-code"')
+    _hdr_max_iter=$(printf '%s\n' "${_hdr_params}" | jq -r '.maxIterations // 10')
+    _hdr_max_retries=$(printf '%s\n' "${_hdr_params}" | jq -r '.maxAutonomousRetries // 3')
+    _hdr_wg=$(printf '%s\n' "${_hdr_params}" | jq -r '.workGuidelines // ""')
+    _hdr_rg=$(printf '%s\n' "${_hdr_params}" | jq -r '.reviewGuidelines // ""')
+
+    if [ -z "${_hdr_task}" ]; then
+        json_response "${_hdr_id}" "" "$(mcp_error -32602 "task is required")"
+        return
+    fi
+
+    _hdr_result=$(invoke_ralph_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}")
+    json_response "${_hdr_id}" "${_hdr_result}"
+}
+
 handle_get_config() {
     _hgc_id="${1}"
     _hgc_params="${2:-"{}"}"
@@ -3769,6 +3792,23 @@ handle_tools_list() {
     }
   },
   {
+    "name": "ralph_harness_adapter_run",
+    "description": "Run the Ralph Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "description": "Session ID (default: auto-generated)" },
+        "task": { "type": "string", "description": "Task description to accomplish" },
+        "harness": { "type": "string", "description": "Harness key from the catalog (e.g. 'bifrost/goose/nvidia', 'anthropic/claude-code'). Defaults to 'anthropic/claude-code'" },
+        "maxIterations": { "type": "integer", "description": "Maximum number of iterations (default: 10)" },
+        "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts in autonomous mode (default: 3)" },
+        "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
+        "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" }
+      },
+      "required": ["task"]
+    }
+  },
+  {
     "name": "ralph_loop_get_status",
     "description": "Get current session status, phase, iteration, and configuration",
     "inputSchema": {
@@ -3894,6 +3934,9 @@ dispatch_ralph_tool() {
             ;;
         ralph_loop_resume|ralf_loop_resume)
             handle_resume "${_drt_id}" "${_drt_args}"
+            ;;
+        ralph_harness_adapter_run|ralf_harness_adapter_run)
+            handle_harness_adapter_run "${_drt_id}" "${_drt_args}"
             ;;
         ralph_loop_get_status|ralf_loop_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"

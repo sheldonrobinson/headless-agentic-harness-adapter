@@ -22,16 +22,13 @@ export PLUGIN_ROOT="${REPO_ROOT}"
 LIB_DIR="$(mktemp -d)"
 cp "${REPO_ROOT}/bin/ralph-wiggum-loop.sh" "${LIB_DIR}/ralph-loop-lib.sh"
 ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
+ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/decision-provider.sh" "${LIB_DIR}/decision-provider.sh"
+ln -s "${REPO_ROOT}/bin/ralph-harness-adapter.sh" "${LIB_DIR}/ralph-harness-adapter.sh"
 
-# $0 drives both the module lookup and the main entry point switch, so re-exec
-# with argv[0] pointing at the renamed copy and source this file from there.
-if [ "${RALPH_LAYER_TEST_REEXEC:-}" != "1" ]; then
-    export RALPH_LAYER_TEST_REEXEC=1
-    export RALPH_LAYER_TEST_SELF="${BASH_SOURCE[0]}"
-    exec -a "${LIB_DIR}/ralph-loop-lib.sh" bash -c 'source "$0"; source "$RALPH_LAYER_TEST_SELF"'
-fi
-
+# Source the Ralph Loop module directly. BASH_SOURCE[0] inside the script
+# resolves to the temp copy, so SCRIPT_DIR is correct for finding mcp-sdk.sh
+# and decision-provider.sh symlinks.
 # shellcheck source=/dev/null
 . "${LIB_DIR}/ralph-loop-lib.sh"
 

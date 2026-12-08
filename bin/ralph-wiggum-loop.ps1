@@ -2579,6 +2579,36 @@ function Handle-Resume {
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
 
+function Handle-HarnessAdapterRun {
+    param($Id, $Params)
+    $paramsObj = JsonToDict $Params
+    $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) ''
+    $task = Coalesce $paramsObj['task'] ''
+    $harness = Coalesce $paramsObj['harness'] $script:DefaultHarness
+    $maxIterations = [int](Coalesce $paramsObj['maxIterations'] 10)
+    $maxAutonomousRetries = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
+    $workGuidelines = Coalesce $paramsObj['workGuidelines'] ''
+    $reviewGuidelines = Coalesce $paramsObj['reviewGuidelines'] ''
+
+    if (-not $task) {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'task is required')
+    }
+
+    # Import the adapter module if not already loaded
+    $adapterPath = Join-Path $script:ScriptDir 'ralph-harness-adapter.ps1'
+    if (-not (Get-Module -Name RalphHarnessAdapter -ErrorAction SilentlyContinue)) {
+        if (Test-Path $adapterPath) {
+            . $adapterPath
+        }
+    }
+
+    $result = Invoke-RalphHarnessAdapterRun -Task $task -Harness $harness -MaxIterations $maxIterations `
+        -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
+        -SessionId $sessionId
+
+    return json-response -Id $Id -Result ([PSCustomObject]$result)
+}
+
 function Handle-GetConfig {
     param($Id, $Params)
     $paramsObj = JsonToDict $Params
@@ -3163,6 +3193,23 @@ function global:Handle-ListTools {
             }
         },
         @{
+            name        = 'ralph_harness_adapter_run'
+            description = 'Run the Ralph Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    sessionId = @{ type = 'string'; description = "Session ID (default: auto-generated)" }
+                    task      = @{ type = 'string'; description = 'Task description to accomplish' }
+                    harness   = @{ type = 'string'; description = "Harness key from the catalog (e.g. 'bifrost/goose/nvidia', 'anthropic/claude-code'). Defaults to 'anthropic/claude-code'" }
+                    maxIterations = @{ type = 'integer'; description = 'Maximum number of iterations (default: 10)' }
+                    maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
+                    workGuidelines = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
+                    reviewGuidelines = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
+                }
+                required   = @('task')
+            }
+        },
+        @{
             name        = 'ralph_loop_resume'
             description = 'Resume an interrupted Ralph loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
             inputSchema = @{
@@ -3336,6 +3383,7 @@ function Invoke-RalphToolDispatch {
         '^ral(ph|f)_loop_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
 '^ral(ph|f)_loop_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
+'^ral(ph|f)_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
 
         '^ral(ph|f)_loop_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
         '^ral(ph|f)_loop_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }

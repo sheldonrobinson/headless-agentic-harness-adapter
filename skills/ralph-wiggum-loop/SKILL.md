@@ -285,6 +285,7 @@ To manually verify a running `streamable-http` server:
 - `ralph_loop_decide` - Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE
 - `ralph_loop_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
 - `ralph_loop_run` - Run the full automated multi-model loop
+- `ralph_harness_adapter_run` - Run the Ralph Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
 
 ---
 
@@ -361,6 +362,62 @@ do not have.
 Only the four providers wired into the typed Decisions layer in section 5 (`openai`, `azure-openai`, `gemini`,
 `microsoft-foundry`) are usable as `RALPH_DECISION_PROVIDER` values. The remaining entries are catalog metadata for
 REST/CLI access.
+
+---
+
+## 4.2 Headless Harness Adapter
+
+The **Headless Harness Adapter** (`ralph_harness_adapter_run` MCP tool) runs the Ralph Loop without requiring a TTY
+or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
+catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
+
+### Usage
+
+```json
+{
+  "name": "ralph_harness_adapter_run",
+  "arguments": {
+    "task": "Implement user authentication with JWT tokens",
+    "harness": "bifrost/goose/nvidia",
+    "maxIterations": 10,
+    "maxAutonomousRetries": 3,
+    "workGuidelines": "",
+    "reviewGuidelines": "",
+    "sessionId": ""
+  }
+}
+```
+
+### Parameters
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `task` | string | Task description to accomplish (required) |
+| `harness` | string | Harness catalog key (e.g. `bifrost/goose/nvidia`, `anthropic/claude-code`). Defaults to `anthropic/claude-code` |
+| `maxIterations` | integer | Maximum number of iterations (default: 10) |
+| `maxAutonomousRetries` | integer | Max auto-resolution attempts for interrupts/rate limits (default: 3) |
+| `workGuidelines` | string | Path to work recipe or guidelines file |
+| `reviewGuidelines` | string | Path to review recipe or guidelines file |
+| `sessionId` | string | Session ID (default: auto-generated) |
+
+### How it works
+
+1. **Harness resolution**: The adapter looks up the harness key in the dynamic catalog to resolve worker/reviewer/monitor models, providers, and agent CLIs
+2. **Session initialization**: Creates a Ralph Loop session with the resolved configuration
+3. **Autonomous loop**: Runs Work → Review iterations, with the Monitor Stage able to interrupt and inject hints
+4. **Interrupt resolution**: On interrupt, the adapter auto-resolves via adaptive tier switching, hint injection, and retry (up to `maxAutonomousRetries`)
+5. **Termination**: Returns `SHIP` when the reviewer approves, or `REVISE` with feedback for the next iteration
+
+### Example harness keys
+
+| Harness | Worker | Reviewer | Monitor |
+|---------|--------|----------|---------|
+| `anthropic/claude-code` | claude-3-5-sonnet | claude-3-5-sonnet | claude-3-5-sonnet |
+| `bifrost/goose/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
+| `openrouter/pi/openrouter` | particle-1 | recursive/flint-v1.1 | liquid/lfm-3-1.7b |
+| `nvidia/codewhale/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
+
+Use `ralph_loop_list_harnesses` and `ralph_loop_get_models` to inspect available harnesses at runtime.
 
 ---
 

@@ -189,6 +189,7 @@ for rel in \
     "bin/ralph-wiggum-loop.sh" \
     "bin/mcp-sdk.sh" \
     "bin/decision-provider.sh" \
+    "bin/ralph-harness-adapter.sh" \
     "bin/script-runner" \
     "bin/script-runner.sh" \
     "skills/ralph-wiggum-loop/SKILL.md" \

@@ -230,6 +230,7 @@ try {
         "bin/ralph-wiggum-loop.ps1",
         "bin/mcp-sdk.psm1",
         "bin/decision-provider.psm1",
+        "bin/ralph-harness-adapter.ps1",
         "bin/script-runner",
         "bin/script-runner.ps1",
         "bin/script-runner.cmd",

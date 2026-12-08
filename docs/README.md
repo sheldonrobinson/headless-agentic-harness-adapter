@@ -89,6 +89,7 @@ ralph-wiggum-loop/
 | `ralph_loop_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
 | `ralph_loop_resume` | `sessionId`, `i`, `maxAutonomousRetries` | Resume an interrupted Ralph Loop session from its monitor checkpoint |
 | `ralph_loop_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `i`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
+| `ralph_harness_adapter_run` | `task`, `harness`, `i`, `maxAutonomousRetries` | Run headlessly using a harness catalog key; auto-resolves worker/reviewer/monitor models |
 
 ---
 
@@ -157,6 +158,20 @@ The Ralph Loop supports two execution modes for handling interrupts and hint inj
 
 MCP equivalents set `i` and `maxAutonomousRetries` on `ralph_loop_initialize` or `ralph_loop_run`, and `ralph_loop_resume`
 accepts `sessionId`, `i`, and `maxAutonomousRetries`.
+
+### Headless Harness Adapter
+
+The **Headless Harness Adapter** (`ralph_harness_adapter_run` MCP tool) runs the Ralph Loop without requiring a TTY
+or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
+catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
+
+```bash
+# Run headlessly with a harness catalog key
+./bin/ralph-wiggum-loop.sh "Implement user authentication" --profile bifrost/goose/nvidia --stdio
+
+# Or via MCP tool: ralph_harness_adapter_run
+# { "name": "ralph_harness_adapter_run", "arguments": { "task": "...", "harness": "bifrost/goose/nvidia", "maxAutonomousRetries": 3 } }
+```
 
 Parity test suites (Bash and PowerShell twins, same expectations):
 

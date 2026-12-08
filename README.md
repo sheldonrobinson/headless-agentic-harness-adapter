@@ -188,6 +188,27 @@ The loop includes two optional, independent decision layers:
 
 See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 5 for the full contract.
 
+## Headless Harness Adapter
+
+The **Headless Harness Adapter** runs the Ralph Loop without requiring a TTY or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
+
+```bash
+# Run headlessly with a harness catalog key
+./bin/ralph-wiggum-loop.sh "Implement user authentication" --profile bifrost/goose/nvidia --stdio
+
+# Or via MCP tool: ralph_harness_adapter_run
+# { "name": "ralph_harness_adapter_run", "arguments": { "task": "...", "harness": "bifrost/goose/nvidia", "maxAutonomousRetries": 3 } }
+```
+
+The adapter:
+1. Resolves the harness key from the dynamic catalog (e.g. `bifrost/goose/nvidia` → worker/reviewer/monitor models+providers+agents)
+2. Initializes a Ralph Loop session with the resolved configuration
+3. Runs Work → Review iterations autonomously
+4. Auto-resolves interrupts via adaptive tier switching, hint injection, and retry
+5. Returns `SHIP` when approved, or `REVISE` with feedback
+
+See [skills/ralph-wiggum-loop/SKILL.md](./skills/ralph-wiggum-loop/SKILL.md) section 4.2 for the full contract.
+
 ## Interactive vs Autonomous Mode
 
 The Ralph Loop supports two execution modes for handling interrupts and hint injections:
