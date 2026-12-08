@@ -54,7 +54,7 @@ $settings = Get-DecisionProviderSettings -Config @{ decisionMode = 'shadow' }
 Write-Host '== powershell decision provider parity =='
 
 # 1. OpenAI style ordered answers array, SHIP
-$n = ConvertTo-NormalizedDecision -Provider 'openai' -Model 'gpt-6-luna' -Question 'HA_HA_review' -Options $reviewOptions -Response (Get-Fixture 'openai-ship.json')
+$n = ConvertTo-NormalizedDecision -Provider 'openai' -Model 'gpt-6-luna' -Question 'Haha_review' -Options $reviewOptions -Response (Get-Fixture 'openai-ship.json')
 Assert-Eq 'openai-ship status' 'answered' $n.status
 Assert-Eq 'openai-ship selected' 'ship' $n.selected
 Assert-Eq 'openai-ship decision' 'SHIP' $n.decision
@@ -66,7 +66,7 @@ Assert-Eq 'openai-ship accepted' 'true' $v.accepted
 Assert-Eq 'openai-ship verdict' 'SHIP' $v.decision
 
 # 2. OpenAI style ordered answers array, REVISE
-$n = ConvertTo-NormalizedDecision -Provider 'openai' -Model 'gpt-6-luna' -Question 'HA_HA_review' -Options $reviewOptions -Response (Get-Fixture 'openai-revise.json')
+$n = ConvertTo-NormalizedDecision -Provider 'openai' -Model 'gpt-6-luna' -Question 'Haha_review' -Options $reviewOptions -Response (Get-Fixture 'openai-revise.json')
 Assert-Eq 'openai-revise decision' 'REVISE' $n.decision
 Assert-Eq 'openai-revise probabilities keyed by option id' '0.94' $n.probabilities.revise
 $v = Test-DecisionThresholds -Normalized $n -Settings $settings
@@ -74,7 +74,7 @@ Assert-Eq 'openai-revise accepted' 'true' $v.accepted
 Assert-Eq 'openai-revise verdict' 'REVISE' $v.decision
 
 # 3. Gemini style object map, insufficient_evidence always abstains
-$n = ConvertTo-NormalizedDecision -Provider 'gemini' -Model 'gemini-decision-1' -Question 'HA_HA_review' -Options $reviewOptions -Response (Get-Fixture 'gemini-insufficient-evidence.json')
+$n = ConvertTo-NormalizedDecision -Provider 'gemini' -Model 'gemini-decision-1' -Question 'Haha_review' -Options $reviewOptions -Response (Get-Fixture 'gemini-insufficient-evidence.json')
 Assert-Eq 'gemini-insufficient status' 'answered' $n.status
 Assert-Eq 'gemini-insufficient selected' 'insufficient_evidence' $n.selected
 Assert-Eq 'gemini-insufficient decision' $null $n.decision
@@ -83,7 +83,7 @@ Assert-Eq 'gemini-insufficient not accepted' 'false' $v.accepted
 Assert-Contains 'gemini-insufficient reason' 'insufficient_evidence' $v.reason
 
 # 4. Gemini object map, SHIP but low confidence -> abstains on confidence
-$n = ConvertTo-NormalizedDecision -Provider 'gemini' -Model 'gemini-decision-1' -Question 'HA_HA_review' -Options $reviewOptions -Response (Get-Fixture 'gemini-ship-low-confidence.json')
+$n = ConvertTo-NormalizedDecision -Provider 'gemini' -Model 'gemini-decision-1' -Question 'Haha_review' -Options $reviewOptions -Response (Get-Fixture 'gemini-ship-low-confidence.json')
 Assert-Eq 'gemini-low-confidence decision' 'SHIP' $n.decision
 Assert-Eq 'gemini-low-confidence confidence' '0.55' $n.confidence
 $v = Test-DecisionThresholds -Normalized $n -Settings $settings
@@ -91,21 +91,21 @@ Assert-Eq 'gemini-low-confidence not accepted' 'false' $v.accepted
 Assert-Contains 'gemini-low-confidence reason' 'confidence' $v.reason
 
 # 5. Refusal is treated as abstention, never as negative review evidence
-$n = ConvertTo-NormalizedDecision -Provider 'microsoft-foundry' -Model 'Microsoft-Decision-1.1' -Question 'HA_HA_review' -Options $reviewOptions -Response (Get-Fixture 'foundry-refusal.json')
+$n = ConvertTo-NormalizedDecision -Provider 'microsoft-foundry' -Model 'Microsoft-Decision-1.1' -Question 'Haha_review' -Options $reviewOptions -Response (Get-Fixture 'foundry-refusal.json')
 Assert-Eq 'foundry-refusal status' 'refused' $n.status
 Assert-Eq 'foundry-refusal decision' $null $n.decision
 $v = Test-DecisionThresholds -Normalized $n -Settings $settings
 Assert-Eq 'foundry-refusal not accepted' 'false' $v.accepted
 
 # 6. Unknown option names produce no decision
-$n = ConvertTo-NormalizedDecision -Provider 'openai' -Model 'gpt-6-luna' -Question 'HA_HA_review' -Options $reviewOptions -Response (Get-Fixture 'malformed-unknown-option.json')
+$n = ConvertTo-NormalizedDecision -Provider 'openai' -Model 'gpt-6-luna' -Question 'Haha_review' -Options $reviewOptions -Response (Get-Fixture 'malformed-unknown-option.json')
 Assert-Eq 'unknown-option status' 'abstained' $n.status
 Assert-Eq 'unknown-option selected' $null $n.selected
 $v = Test-DecisionThresholds -Normalized $n -Settings $settings
 Assert-Eq 'unknown-option not accepted' 'false' $v.accepted
 
 # 7. Monitor question maps the interrupt option to the INTERRUPT verdict
-$n = ConvertTo-NormalizedDecision -Provider 'gemini' -Model 'gemini-decision-1' -Question 'HA_HA_monitor' -Options $monitorOptions -Response (Get-Fixture 'gemini-monitor-interrupt.json')
+$n = ConvertTo-NormalizedDecision -Provider 'gemini' -Model 'gemini-decision-1' -Question 'Haha_monitor' -Options $monitorOptions -Response (Get-Fixture 'gemini-monitor-interrupt.json')
 Assert-Eq 'monitor selected' 'interrupt' $n.selected
 Assert-Eq 'monitor hints' 'Only modify files listed in the acceptance criteria.' @($n.hints)[0]
 $v = Test-DecisionThresholds -Normalized $n -Settings $settings
@@ -118,20 +118,20 @@ if (Test-DecisionBaseUrl -Url 'http://example.com/v1') { $script:Fail++; Write-H
 if (Test-DecisionBaseUrl -Url 'http://127.0.0.1:8080/v1') { $script:Pass++; Write-Host '  ok   loopback http base url accepted' } else { $script:Fail++; Write-Host '  FAIL loopback http base url rejected' }
 
 # 9. Request body shapes per provider
-$body = New-DecisionRequestBody -Provider 'openai' -Model 'gpt-6-luna' -Question 'HA_HA_review' -Options $reviewOptions -Evidence (@{ task = 't' })
+$body = New-DecisionRequestBody -Provider 'openai' -Model 'gpt-6-luna' -Question 'Haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
 Assert-Eq 'openai body has input' 't' (($body.input | ConvertFrom-Json).task)
 Assert-Eq 'openai body question type' 'choice' $body.questions[0].type
 Assert-Eq 'openai body choices count' '3' @($body.questions[0].choices).Count
-$body = New-DecisionRequestBody -Provider 'gemini' -Model 'gemini-decision-1' -Question 'HA_HA_review' -Options $reviewOptions -Evidence (@{ task = 't' })
-Assert-Eq 'gemini body question map' 'choice' $body.questions.HA_HA_review.type
-Assert-Eq 'gemini body criteria keys' '3' @($body.questions.HA_HA_review.criteria.Keys).Count
-$body = New-DecisionRequestBody -Provider 'microsoft-foundry' -Model 'Microsoft-Decision-1.1' -Question 'HA_HA_review' -Options $reviewOptions -Evidence (@{ task = 't' })
+$body = New-DecisionRequestBody -Provider 'gemini' -Model 'gemini-decision-1' -Question 'Haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
+Assert-Eq 'gemini body question map' 'choice' $body.questions.Haha_review.type
+Assert-Eq 'gemini body criteria keys' '3' @($body.questions.Haha_review.criteria.Keys).Count
+$body = New-DecisionRequestBody -Provider 'microsoft-foundry' -Model 'Microsoft-Decision-1.1' -Question 'Haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
 Assert-Eq 'foundry body uses state' 't' (($body.state | ConvertFrom-Json).task)
 
 # 10. Evidence envelope is bounded and flagged when truncated
 $ev = New-DecisionEvidence -Task 'task' -Work 'work' -Summary 'summary' -Feedback 'feedback' -Guidelines 'guidelines' -Stage 'review' -Iteration 1
 Assert-Eq 'evidence truncated flag' 'false' $ev.truncated
-Assert-Eq 'evidence question' 'HA_HA_review' $ev.question
+Assert-Eq 'evidence question' 'Haha_review' $ev.question
 $ev = New-DecisionEvidence -Task ('x' * 9000) -Work 'work' -Summary 'summary' -Feedback 'feedback' -Guidelines 'guidelines' -Stage 'review' -Iteration 1
 Assert-Eq 'long evidence truncated' 'true' $ev.truncated
 
@@ -211,4 +211,5 @@ Assert-Eq 'retry delay ignores garbage retry-after' '1' (Get-DecisionRetryDelay 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }
 exit 0
+
 

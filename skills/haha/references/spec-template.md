@@ -28,7 +28,7 @@
 
 ## Backpressure & Testing Requirements
 
-The Worker MUST verify all applicable items before submitting work (`ha_ha_submit_work`) or outputting the completion signal, and the Reviewer MUST verify them before issuing `SHIP` (`ha_ha_submit_review`):
+The Worker MUST verify all applicable items before submitting work (`Haha_submit_work`) or outputting the completion signal, and the Reviewer MUST verify them before issuing `SHIP` (`Haha_submit_review`):
 
 ### Code Quality
 - [ ] All existing unit and integration tests pass
@@ -45,12 +45,13 @@ The Worker MUST verify all applicable items before submitting work (`ha_ha_submi
 ## Iteration & Completion Protocol
 
 If ANY check fails during an iteration:
-1. Identify the root cause from test output or Reviewer feedback (`ha_ha_get_feedback`)
+1. Identify the root cause from test output or Reviewer feedback (`Haha_get_feedback`)
 2. Implement the fix
 3. Re-run the test suite and verification checks
-4. Submit updated work (`ha_ha_submit_work`)
+4. Submit updated work (`Haha_submit_work`)
 
 **Completion Signal:**
-- **MCP Reviewer Mode:** Reviewer submits `decision: "SHIP"` via `ha_ha_submit_review`
+- **MCP Reviewer Mode:** Reviewer submits `decision: "SHIP"` via `Haha_submit_review`
 - **In-Session Stop-Hook Mode:** Output `<promise>DONE</promise>` ONLY when every acceptance criterion and test requirement is 100% satisfied
+
 

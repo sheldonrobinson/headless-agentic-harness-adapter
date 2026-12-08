@@ -1,7 +1,7 @@
 ﻿<#>
 .SYNOPSIS
-    ha-ha.ps1 - HaHa Loop Agent Plugin (PowerShell: MCP Server + CLI Orchestration)
-    Cross-platform implementation of the HaHa Loop iterative development technique
+    Haha.ps1 - Haha Loop Agent Plugin (PowerShell: MCP Server + CLI Orchestration)
+    Cross-platform implementation of the Haha Loop iterative development technique
     Imports generic mcp-sdk.psm1 for shared MCP protocol utilities.
 #>
 
@@ -22,13 +22,13 @@ function Coalesce {
 # =============================================================================
 # IMPORT THE GENERIC MCP SDK MODULE
 # =============================================================================
-if ([string]::IsNullOrEmpty($env:MCP_TRANSPORT) -and -not [string]::IsNullOrEmpty($env:HA_HA_TRANSPORT)) {
-    $env:MCP_TRANSPORT = $env:HA_HA_TRANSPORT
+if ([string]::IsNullOrEmpty($env:MCP_TRANSPORT) -and -not [string]::IsNullOrEmpty($env:Haha_TRANSPORT)) {
+    $env:MCP_TRANSPORT = $env:Haha_TRANSPORT
 }
 $script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Import-Module (Join-Path $script:ScriptDir 'mcp-sdk.psm1') -Force -DisableNameChecking -WarningAction SilentlyContinue
 Import-Module (Join-Path $script:ScriptDir 'decision-provider.psm1') -Force -DisableNameChecking -WarningAction SilentlyContinue
-Set-McpServerInfo -Name 'ha-ha' -Version '1.1.0'
+Set-McpServerInfo -Name 'Haha' -Version '1.1.0'
 
 function JsonToDict {
     param($Json)
@@ -52,42 +52,42 @@ function JsonToDict {
 # =============================================================================
 $script:PluginRoot = if ($env:PLUGIN_ROOT) { $env:PLUGIN_ROOT } else { Split-Path -Parent $script:ScriptDir }
 $script:Workspace = if ($env:WORKSPACE) { $env:WORKSPACE } else { (Get-Location).Path }
-$script:RalphStateBase = if ($env:HA_HA_STATE_BASE) {
-    $env:HA_HA_STATE_BASE
+$script:RalphStateBase = if ($env:Haha_STATE_BASE) {
+    $env:Haha_STATE_BASE
 }
 elseif ($env:PLUGIN_DATA) {
     Join-Path $env:PLUGIN_DATA 'state'
 }
 else {
-    Join-Path $script:Workspace '.HaHa'
+    Join-Path $script:Workspace '.Haha'
 }
-$script:RalphRecipeDir = Coalesce $env:HA_HA_RECIPE_DIR (Join-Path $script:PluginRoot 'recipes')
+$script:RalphRecipeDir = Coalesce $env:Haha_RECIPE_DIR (Join-Path $script:PluginRoot 'recipes')
 $script:SafeCommands = @('ls', 'pwd', 'echo', 'date', 'cat', 'mkdir', 'rm', 'cp', 'mv', 'jq')
 $script:CmdTimeout = 30
 
 # Rate limit & retry configuration
-$script:MaxRetries = [int](Coalesce $env:HA_HA_MAX_RETRIES 3)
-$script:InitialBackoff = [int](Coalesce $env:HA_HA_INITIAL_BACKOFF 5)
-$script:ThrottleDelay = [int](Coalesce $env:HA_HA_THROTTLE_DELAY 0)
+$script:MaxRetries = [int](Coalesce $env:Haha_MAX_RETRIES 3)
+$script:InitialBackoff = [int](Coalesce $env:Haha_INITIAL_BACKOFF 5)
+$script:ThrottleDelay = [int](Coalesce $env:Haha_THROTTLE_DELAY 0)
 
 # =============================================================================
 # DECISION MODEL CONFIGURATION (goal tree node evaluation)
 # =============================================================================
 # The typed Decisions API provider layer (decision-provider.psm1) owns
-# HA_HA_DECISION_MODE / HA_HA_DECISION_PROVIDER / HA_HA_DECISION_MODEL. The goal
+# Haha_DECISION_MODE / Haha_DECISION_PROVIDER / Haha_DECISION_MODEL. The goal
 # tree decision model is configured independently through the dedicated
-# HA_HA_GOAL_DECISION_* variables and never reads the HA_HA_DECISION_* names.
-$script:DecisionServiceMode = Coalesce $env:HA_HA_DECISION_MODE 'off'
-$script:DecisionServiceProvider = Coalesce $env:HA_HA_DECISION_PROVIDER ''
-$script:DecisionServiceModel = Coalesce $env:HA_HA_DECISION_MODEL ''
-$script:DecisionShipMinProbability = Coalesce $env:HA_HA_DECISION_SHIP_MIN_PROBABILITY '0.95'
-$script:DecisionReviseMinProbability = Coalesce $env:HA_HA_DECISION_REVISE_MIN_PROBABILITY '0.80'
-$script:DecisionTimeoutSeconds = Coalesce $env:HA_HA_DECISION_TIMEOUT_SECONDS '30'
+# Haha_GOAL_DECISION_* variables and never reads the Haha_DECISION_* names.
+$script:DecisionServiceMode = Coalesce $env:Haha_DECISION_MODE 'off'
+$script:DecisionServiceProvider = Coalesce $env:Haha_DECISION_PROVIDER ''
+$script:DecisionServiceModel = Coalesce $env:Haha_DECISION_MODEL ''
+$script:DecisionShipMinProbability = Coalesce $env:Haha_DECISION_SHIP_MIN_PROBABILITY '0.95'
+$script:DecisionReviseMinProbability = Coalesce $env:Haha_DECISION_REVISE_MIN_PROBABILITY '0.80'
+$script:DecisionTimeoutSeconds = Coalesce $env:Haha_DECISION_TIMEOUT_SECONDS '30'
 
-$script:DecisionModel = Coalesce $env:HA_HA_GOAL_DECISION_MODEL ''
-$script:DecisionProvider = Coalesce $env:HA_HA_GOAL_DECISION_PROVIDER ''
-$script:DecisionAgent = Coalesce $env:HA_HA_GOAL_DECISION_AGENT 'goose'
-$script:DecisionStrategy = Coalesce $env:HA_HA_GOAL_DECISION_STRATEGY 'goal-tree'
+$script:DecisionModel = Coalesce $env:Haha_GOAL_DECISION_MODEL ''
+$script:DecisionProvider = Coalesce $env:Haha_GOAL_DECISION_PROVIDER ''
+$script:DecisionAgent = Coalesce $env:Haha_GOAL_DECISION_AGENT 'goose'
+$script:DecisionStrategy = Coalesce $env:Haha_GOAL_DECISION_STRATEGY 'goal-tree'
 
 # Decision model output options:
 #   COMPLETE        - the task has completed; loop terminates successfully
@@ -96,18 +96,18 @@ $script:DecisionStrategy = Coalesce $env:HA_HA_GOAL_DECISION_STRATEGY 'goal-tree
 $script:DecisionValidValues = @('COMPLETE', 'REVISIT', 'INDETERMINATE')
 
 # Environment variable defaults
-$script:WorkerModel = Coalesce $env:HA_HA_WORKER_MODEL ''
-$script:WorkerProvider = Coalesce $env:HA_HA_WORKER_PROVIDER ''
-$script:WorkerAgent = Coalesce $env:HA_HA_WORKER_AGENT 'goose'
-$script:ReviewerModel = Coalesce $env:HA_HA_REVIEWER_MODEL ''
-$script:ReviewerProvider = Coalesce $env:HA_HA_REVIEWER_PROVIDER ''
-$script:ReviewerAgent = Coalesce $env:HA_HA_REVIEWER_AGENT 'goose'
-$script:MaxIterations = [int](Coalesce $env:HA_HA_MAX_ITERATIONS 10)
-$script:WorkGuidelines = Coalesce $env:HA_HA_WORK_GUIDELINES (Join-Path $script:RalphRecipeDir 'HaHa-work.yaml')
-$script:ReviewGuidelines = Coalesce $env:HA_HA_REVIEW_GUIDELINES (Join-Path $script:RalphRecipeDir 'HaHa-review.yaml')
-$script:MonitorModel = Coalesce $env:HA_HA_MONITOR_MODEL ''
-$script:MonitorProvider = Coalesce $env:HA_HA_MONITOR_PROVIDER (Coalesce $env:HA_HA_MONITON_PROVIDER '')
-$script:MonitorAgent = Coalesce $env:HA_HA_MONITOR_AGENT 'goose'
+$script:WorkerModel = Coalesce $env:Haha_WORKER_MODEL ''
+$script:WorkerProvider = Coalesce $env:Haha_WORKER_PROVIDER ''
+$script:WorkerAgent = Coalesce $env:Haha_WORKER_AGENT 'goose'
+$script:ReviewerModel = Coalesce $env:Haha_REVIEWER_MODEL ''
+$script:ReviewerProvider = Coalesce $env:Haha_REVIEWER_PROVIDER ''
+$script:ReviewerAgent = Coalesce $env:Haha_REVIEWER_AGENT 'goose'
+$script:MaxIterations = [int](Coalesce $env:Haha_MAX_ITERATIONS 10)
+$script:WorkGuidelines = Coalesce $env:Haha_WORK_GUIDELINES (Join-Path $script:RalphRecipeDir 'Haha-work.yaml')
+$script:ReviewGuidelines = Coalesce $env:Haha_REVIEW_GUIDELINES (Join-Path $script:RalphRecipeDir 'Haha-review.yaml')
+$script:MonitorModel = Coalesce $env:Haha_MONITOR_MODEL ''
+$script:MonitorProvider = Coalesce $env:Haha_MONITOR_PROVIDER (Coalesce $env:Haha_MONITON_PROVIDER '')
+$script:MonitorAgent = Coalesce $env:Haha_MONITOR_AGENT 'goose'
 
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
 # Sourced from references/headless-agent-harness-adapter-list.md
@@ -361,8 +361,8 @@ $script:CLITask = ''
 $script:CLISessionId = ''
 
 # Profile support via environment variable - dynamic harness profiles only
-if ($env:HA_HA_PROFILE) {
-    $profileName = $env:HA_HA_PROFILE
+if ($env:Haha_PROFILE) {
+    $profileName = $env:Haha_PROFILE
 
     $harnessSpec = Resolve-ProfileSpec -ProfileValue $profileName
     if ($harnessSpec) {
@@ -376,8 +376,8 @@ if ($env:HA_HA_PROFILE) {
         $script:MonitorProvider = $harnessSpec.MonitorProvider
         $script:MonitorAgent = $harnessSpec.Agent
         $script:MaxIterations = 30
-        $script:WorkGuidelines = Join-Path $script:RalphRecipeDir 'HaHa-work.yaml'
-        $script:ReviewGuidelines = Join-Path $script:RalphRecipeDir 'HaHa-review.yaml'
+        $script:WorkGuidelines = Join-Path $script:RalphRecipeDir 'Haha-work.yaml'
+        $script:ReviewGuidelines = Join-Path $script:RalphRecipeDir 'Haha-review.yaml'
         $script:CurrentProfile = $harnessSpec.Spec
         Write-Host "[PROFILE] Loaded dynamic harness profile: $($harnessSpec.Spec) (model: $($script:WorkerModel), provider: $($script:WorkerProvider))" -ForegroundColor Cyan
     }
@@ -577,7 +577,7 @@ function Set-Task {
     }
     $json = ConvertTo-Json -InputObject $taskObj -Depth 10
     $json | Set-Content -Path $taskFile -Encoding UTF8
-    $blockedFile = Get-StateFile -SessionId $SessionId -FileName 'HaHa-BLOCKED.md'
+    $blockedFile = Get-StateFile -SessionId $SessionId -FileName 'Haha-BLOCKED.md'
     if (Test-Path $blockedFile) { Remove-Item $blockedFile -Force }
 }
 
@@ -681,7 +681,7 @@ function Get-Status {
     $reviewResult = Get-ReviewResult -SessionId $SessionId
     $feedback = Get-Feedback -SessionId $SessionId
     $config = Get-Config -SessionId $SessionId
-    $blocked = Test-Path (Get-StateFile -SessionId $SessionId -FileName 'HaHa-BLOCKED.md')
+    $blocked = Test-Path (Get-StateFile -SessionId $SessionId -FileName 'Haha-BLOCKED.md')
     $crossModelValidation = JsonToDict (Test-CrossModel -SessionId $SessionId)
     $phase = 'WORK'
     $status = 'running'
@@ -871,7 +871,7 @@ function Reset-Session {
 function Block-Iteration {
     param([string]$SessionId, [string]$Reason)
     Ensure-StateDir -SessionId $SessionId
-    $blockedFile = Get-StateFile -SessionId $SessionId -FileName 'HaHa-BLOCKED.md'
+    $blockedFile = Get-StateFile -SessionId $SessionId -FileName 'Haha-BLOCKED.md'
     $Reason | Set-Content -Path $blockedFile -Encoding UTF8
 }
 
@@ -880,7 +880,7 @@ function Block-Iteration {
 # =============================================================================
 function Call-WorkerLlm {
     param([string]$Task, [string]$Feedback, [int]$Iteration, [string]$SessionId, [string]$WorkerModel, [string]$WorkerProvider, [string]$WorkerAgent, [string]$WorkGuidelines, [bool]$IsExisting = $false, [string]$Hints = '')
-    $prompt = "You are the WORKER in a HaHa Loop iteration $Iteration.`n`nTask: $Task`n"
+    $prompt = "You are the WORKER in a Haha Loop iteration $Iteration.`n`nTask: $Task`n"
     if ($Hints) { $prompt += "HINTS (from the monitor stage - follow them):`n$Hints`n`n" }
     if ($Feedback) { $prompt += "Previous feedback from reviewer: $Feedback`nPlease revise your work based on this feedback.`n" }
     $prompt += "Provide your complete work output and a brief summary.`nOutput format:`nWORK:`n[your complete work here]`n`nSUMMARY:`n[brief summary of what you did]`n"
@@ -936,7 +936,7 @@ function Call-WorkerLlm {
 
 function Call-ReviewerLlm {
     param([string]$Task, [string]$Work, [string]$Summary, [int]$Iteration, [string]$SessionId, [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent, [string]$ReviewGuidelines, [bool]$IsExisting = $false, [string]$Hints = '', [string]$ForcedDecision = '')
-    $prompt = "You are the REVIEWER in a HaHa Loop iteration $Iteration.`n`nOriginal Task: $Task`n`nWorker's Work:`n$Work`n`nWorker's Summary: $Summary`n`n"
+    $prompt = "You are the REVIEWER in a Haha Loop iteration $Iteration.`n`nOriginal Task: $Task`n`nWorker's Work:`n$Work`n`nWorker's Summary: $Summary`n`n"
     if ($Hints) { $prompt += "HINTS (from the monitor stage - take them into account):`n$Hints`n`n" }
     if ($ForcedDecision -eq 'REVISE') {
         $prompt += "A typed decision provider determined that this work REQUIRES REVISION.`nYour job is to produce the actionable feedback the worker needs.`nYou MUST identify the concrete failed acceptance criteria and produce non-empty FEEDBACK.`n`nOutput format:`nDECISION: REVISE`nFEEDBACK: [specific, actionable feedback]`n"
@@ -1034,7 +1034,7 @@ function Call-MonitorLlm {
             'goose' {
                 $env:GOOSE_MODEL = $MonitorModel
                 $env:GOOSE_PROVIDER = $MonitorProvider
-                $tempFile = Join-Path $env:TEMP "HaHa-monitor-$([System.IO.Path]::GetRandomFileName()).txt"
+                $tempFile = Join-Path $env:TEMP "Haha-monitor-$([System.IO.Path]::GetRandomFileName()).txt"
                 try {
                     $Prompt | Out-File -FilePath $tempFile -Encoding UTF8
                     return goose run --no-session -i $tempFile 2>$null
@@ -1083,7 +1083,7 @@ function Call-DecisionModel {
         if (-not $DecisionAgent) { $DecisionAgent = $script:WorkerAgent }
     }
 
-    $prompt = "You are the DECISION MODEL in a HaHa Loop iteration $Iteration.`n`nTask: $Task`n"
+    $prompt = "You are the DECISION MODEL in a Haha Loop iteration $Iteration.`n`nTask: $Task`n"
     if ($Work) { $prompt += "Worker's Work:`n$Work`n`n" }
     if ($Summary) { $prompt += "Worker's Summary: $Summary`n`n" }
     if ($Feedback) { $prompt += "Previous Reviewer Feedback: $Feedback`n`n" }
@@ -1331,7 +1331,7 @@ function Parse-ReviewerOutput {
 # DECISION PROVIDER LAYER (typed Decisions API around the generative reviewer)
 # =============================================================================
 # The Decisions APIs return typed judgments and probabilities, never the
-# actionable written feedback HaHa requires on REVISE. The generative reviewer
+# actionable written feedback Haha requires on REVISE. The generative reviewer
 # therefore remains responsible for feedback, confirmation and fallback.
 #
 # Modes:
@@ -1505,7 +1505,7 @@ function Invoke-RalphMonitorStage {
     }
 
     $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $Guidelines -Stage 'monitor' -Iteration $Iteration -Hints $PendingHints
-    $normalized = Invoke-RalphDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'HA_HA_monitor' -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
+    $normalized = Invoke-RalphDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'Haha_monitor' -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
     $result.decision = $normalized
 
     $providerHints = @()
@@ -1747,31 +1747,31 @@ function Switch-AdaptiveProfile {
 function Run-Cli {
     $cliArgs = $script:ScriptArgs
     if ($cliArgs -contains '-h' -or $cliArgs -contains '--help') {
-        Write-Host "ha-ha.ps1 - PowerShell Implementation"
-        Write-Host "Usage: .\ha-ha.ps1 [options] `"task description`" or .\ha-ha.ps1 [options] path/to/task.md"
+        Write-Host "Haha.ps1 - PowerShell Implementation"
+        Write-Host "Usage: .\Haha.ps1 [options] `"task description`" or .\Haha.ps1 [options] path/to/task.md"
         Write-Host ""
         Write-Host "Modes:"
-        Write-Host "  MCP Server  : .\ha-ha.ps1 [--stdio | --http | --streamable-http] [--port PORT]"
-        Write-Host "  CLI Mode    : .\ha-ha.ps1 [options] `"task description`" [--profile nvidia/goose|pro]"
+        Write-Host "  MCP Server  : .\Haha.ps1 [--stdio | --http | --streamable-http] [--port PORT]"
+        Write-Host "  CLI Mode    : .\Haha.ps1 [options] `"task description`" [--profile nvidia/goose|pro]"
         Write-Host ""
         Write-Host "Options:"
         Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, plus, lite)"
-        Write-Host "  --worker-model MODEL         Worker model (default: `$env:HA_HA_WORKER_MODEL)"
-        Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:HA_HA_WORKER_PROVIDER)"
-        Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:HA_HA_WORKER_AGENT)"
-        Write-Host "  --reviewer-model MODEL       Reviewer model (default: `$env:HA_HA_REVIEWER_MODEL)"
-        Write-Host "  --reviewer-provider PROVIDER Reviewer provider (default: `$env:HA_HA_REVIEWER_PROVIDER)"
-        Write-Host "  --reviewer-agent AGENT       Reviewer agent (default: `$env:HA_HA_REVIEWER_AGENT)"
-        Write-Host "  --monitor-model MODEL        Monitor model (default: `$env:HA_HA_MONITOR_MODEL)"
-        Write-Host "  --monitor-provider PROVIDER  Monitor provider (default: `$env:HA_HA_MONITOR_PROVIDER)"
-        Write-Host "  --monitor-agent AGENT        Monitor agent (default: `$env:HA_HA_MONITOR_AGENT)"
-        Write-Host "  --decision-mode MODE         Decision provider layer: off, shadow or hybrid (default: `$env:HA_HA_DECISION_MODE)"
+        Write-Host "  --worker-model MODEL         Worker model (default: `$env:Haha_WORKER_MODEL)"
+        Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:Haha_WORKER_PROVIDER)"
+        Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:Haha_WORKER_AGENT)"
+        Write-Host "  --reviewer-model MODEL       Reviewer model (default: `$env:Haha_REVIEWER_MODEL)"
+        Write-Host "  --reviewer-provider PROVIDER Reviewer provider (default: `$env:Haha_REVIEWER_PROVIDER)"
+        Write-Host "  --reviewer-agent AGENT       Reviewer agent (default: `$env:Haha_REVIEWER_AGENT)"
+        Write-Host "  --monitor-model MODEL        Monitor model (default: `$env:Haha_MONITOR_MODEL)"
+        Write-Host "  --monitor-provider PROVIDER  Monitor provider (default: `$env:Haha_MONITOR_PROVIDER)"
+        Write-Host "  --monitor-agent AGENT        Monitor agent (default: `$env:Haha_MONITOR_AGENT)"
+        Write-Host "  --decision-mode MODE         Decision provider layer: off, shadow or hybrid (default: `$env:Haha_DECISION_MODE)"
         Write-Host "  --decision-provider NAME     Decision provider: openai, azure-openai, gemini or microsoft-foundry"
         Write-Host "  --decision-model MODEL       Decision model or deployment name"
         Write-Host "  --decision-ship-min-probability N     SHIP probability threshold (default: 0.95)"
         Write-Host "  --decision-revise-min-probability N   REVISE probability threshold (default: 0.80)"
         Write-Host "  --decision-timeout SECONDS   Decision provider timeout (default: 30)"
-        Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:HA_HA_MAX_ITERATIONS)"
+        Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:Haha_MAX_ITERATIONS)"
         Write-Host "  -i                           Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers."
         Write-Host "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
         Write-Host "  --work-guidelines FILE       Work guidelines/recipe file"
@@ -1857,7 +1857,7 @@ function Run-Cli {
     if ($workspace) {
         $resolvedWs = Resolve-Path -Path $workspace -ErrorAction SilentlyContinue
         $script:Workspace = if ($resolvedWs) { $resolvedWs.Path } else { $workspace }
-        $script:RalphStateBase = Join-Path $script:Workspace '.HaHa'
+        $script:RalphStateBase = Join-Path $script:Workspace '.Haha'
     }
 
     $taskInput = if ($positionalArgs.Count -gt 0) { $positionalArgs[-1] } else { '' }
@@ -1950,7 +1950,7 @@ function Run-Cli {
         if ($confirm -ne 'y' -and $confirm -ne 'Y') { exit 1 }
     }
 
-    $sessionId = Coalesce $script:CLISessionId "HaHa-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    $sessionId = Coalesce $script:CLISessionId "Haha-$(Get-Date -Format 'yyyyMMddHHmmss')"
     Write-Host "Session: $sessionId"
     Write-Host "Task: $task"
     Write-Host "Worker: $workerModel ($workerProvider) via $workerAgent"
@@ -2339,7 +2339,7 @@ function Handle-Initialize {
     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
     $result = [ordered]@{
         success          = $true
-        message          = "HaHa Loop initialized for session `"$sessionId`""
+        message          = "Haha Loop initialized for session `"$sessionId`""
         status           = $status
         crossModelReview = [ordered]@{
             enforced = $crossModelEnforced
@@ -2356,7 +2356,7 @@ function Handle-GetTask {
     $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) 'default'
     $task = Get-Task -SessionId $sessionId
     if (-not $task) {
-        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'No task found. Initialize the session first with ha_ha_initialize.')
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'No task found. Initialize the session first with Haha_initialize.')
     }
     $taskObj = JsonToDict $task
     $result = [ordered]@{
@@ -2595,7 +2595,7 @@ function Handle-HarnessAdapterRun {
     }
 
     # Import the adapter module if not already loaded
-    $adapterPath = Join-Path $script:ScriptDir 'HaHa-harness-adapter.ps1'
+    $adapterPath = Join-Path $script:ScriptDir 'Hahaharness-adapter.ps1'
     if (-not (Get-Module -Name RalphHarnessAdapter -ErrorAction SilentlyContinue)) {
         if (Test-Path $adapterPath) {
             . $adapterPath
@@ -2615,7 +2615,7 @@ function Handle-GetConfig {
     $sessionId = Coalesce (Coalesce $paramsObj['sessionId'] $paramsObj['session_id']) 'default'
     $config = Get-Config -SessionId $sessionId
     if (-not $config) {
-        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'No configuration found. Initialize the session first with ha_ha_initialize.')
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'No configuration found. Initialize the session first with Haha_initialize.')
     }
     $configObj = JsonToDict $config
     $validation = JsonToDict (Test-CrossModel -SessionId $sessionId)
@@ -3078,8 +3078,8 @@ function global:Handle-ListTools {
     param($Id)
     $tools = @(
         @{
-            name        = 'ha_ha_initialize'
-            description = 'Initialize a new HaHa Loop session with a task, model configuration, and guidelines'
+            name        = 'Haha_initialize'
+            description = 'Initialize a new Haha Loop session with a task, model configuration, and guidelines'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3105,7 +3105,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_get_task'
+            name        = 'Haha_get_task'
             description = 'Get the current task for the worker phase'
             inputSchema = @{
                 type       = 'object'
@@ -3115,7 +3115,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_submit_work'
+            name        = 'Haha_submit_work'
             description = 'Submit work results and summary from worker phase'
             inputSchema = @{
                 type       = 'object'
@@ -3129,7 +3129,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_get_work'
+            name        = 'Haha_get_work'
             description = "Get worker's submitted work for reviewer phase"
             inputSchema = @{
                 type       = 'object'
@@ -3139,7 +3139,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_submit_review'
+            name        = 'Haha_submit_review'
             description = 'Submit review decision (SHIP or REVISE) with feedback'
             inputSchema = @{
                 type       = 'object'
@@ -3153,7 +3153,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_get_feedback'
+            name        = 'Haha_get_feedback'
             description = 'Get reviewer feedback for next iteration'
             inputSchema = @{
                 type       = 'object'
@@ -3163,7 +3163,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_decide'
+            name        = 'Haha_decide'
             description = 'Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE'
             inputSchema = @{
                 type       = 'object'
@@ -3179,7 +3179,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_add_hint'
+            name        = 'Haha_add_hint'
             description = 'Add a hint to the session. Hints are injected into the next Work and Review stages (agentic workflows with interrupts and hints)'
             inputSchema = @{
                 type       = 'object'
@@ -3193,8 +3193,8 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'HA_HA_harness_adapter_run'
-            description = 'Run the HaHa Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.'
+            name        = 'Haha_harness_adapter_run'
+            description = 'Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3210,8 +3210,8 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_resume'
-            description = 'Resume an interrupted HaHa loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
+            name        = 'Haha_resume'
+            description = 'Resume an interrupted Haha loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3223,7 +3223,7 @@ function global:Handle-ListTools {
         },
 
         @{
-            name        = 'ha_ha_get_status'
+            name        = 'Haha_get_status'
             description = 'Get current session status, phase, iteration, and configuration'
             inputSchema = @{
                 type       = 'object'
@@ -3233,7 +3233,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_get_config'
+            name        = 'Haha_get_config'
             description = 'Get worker, reviewer, and monitor configuration for a session'
             inputSchema = @{
                 type       = 'object'
@@ -3243,7 +3243,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_reset'
+            name        = 'Haha_reset'
             description = 'Reset and clear all state and history for a session'
             inputSchema = @{
                 type       = 'object'
@@ -3253,7 +3253,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_block'
+            name        = 'Haha_block'
             description = 'Block the current iteration with a reason'
             inputSchema = @{
                 type       = 'object'
@@ -3265,8 +3265,8 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'ha_ha_run'
-            description = 'Run complete automated HaHa Loop (initialization -> orchestration -> execution -> state management)'
+            name        = 'Haha_run'
+            description = 'Run complete automated Haha Loop (initialization -> orchestration -> execution -> state management)'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3295,7 +3295,7 @@ function global:Handle-ListTools {
             }
         }
         @{
-            name        = 'ha_ha_list_harnesses'
+            name        = 'Haha_list_harnesses'
             description = 'List all AI harnesses available in the dynamic model catalog'
             inputSchema = @{
                 type       = 'object'
@@ -3303,7 +3303,7 @@ function global:Handle-ListTools {
             }
         }
         @{
-            name        = 'ha_ha_get_models'
+            name        = 'Haha_get_models'
             description = 'Get the available models for a given AI harness (model, provider and tier)'
             inputSchema = @{
                 type       = 'object'
@@ -3374,24 +3374,24 @@ function Handle-GetModels {
 function Invoke-RalphToolDispatch {
     param($Id, [string]$ToolName, $ToolArgs)
     switch -Regex ($ToolName) {
-        '^ha_ha_initialize$'    { return Handle-Initialize   -Id $Id -Params $ToolArgs }
-        '^ha_ha_get_task$'      { return Handle-GetTask      -Id $Id -Params $ToolArgs }
-        '^ha_ha_submit_work$'   { return Handle-SubmitWork   -Id $Id -Params $ToolArgs }
-        '^ha_ha_get_work$'      { return Handle-GetWork      -Id $Id -Params $ToolArgs }
-        '^ha_ha_submit_review$' { return Handle-SubmitReview -Id $Id -Params $ToolArgs }
-        '^ha_ha_get_feedback$'  { return Handle-GetFeedback  -Id $Id -Params $ToolArgs }
-        '^ha_ha_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
-        '^ha_ha_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
-'^ha_ha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
+        '^Haha_initialize$'    { return Handle-Initialize   -Id $Id -Params $ToolArgs }
+        '^Haha_get_task$'      { return Handle-GetTask      -Id $Id -Params $ToolArgs }
+        '^Haha_submit_work$'   { return Handle-SubmitWork   -Id $Id -Params $ToolArgs }
+        '^Haha_get_work$'      { return Handle-GetWork      -Id $Id -Params $ToolArgs }
+        '^Haha_submit_review$' { return Handle-SubmitReview -Id $Id -Params $ToolArgs }
+        '^Haha_get_feedback$'  { return Handle-GetFeedback  -Id $Id -Params $ToolArgs }
+        '^Haha_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
+        '^Haha_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
+'^Haha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
 '^ral(ph|f)_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
 
-        '^ha_ha_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
-        '^ha_ha_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }
-        '^ha_ha_reset$'         { return Handle-Reset        -Id $Id -Params $ToolArgs }
-        '^ha_ha_block$'         { return Handle-Block        -Id $Id -Params $ToolArgs }
-        '^ha_ha_run$'           { return Handle-Run          -Id $Id -Params $ToolArgs }
-        '^ha_ha_list_harnesses$' { return Handle-ListHarnesses -Id $Id -Params $ToolArgs }
-        '^ha_ha_get_models$'     { return Handle-GetModels     -Id $Id -Params $ToolArgs }
+        '^Haha_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
+        '^Haha_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }
+        '^Haha_reset$'         { return Handle-Reset        -Id $Id -Params $ToolArgs }
+        '^Haha_block$'         { return Handle-Block        -Id $Id -Params $ToolArgs }
+        '^Haha_run$'           { return Handle-Run          -Id $Id -Params $ToolArgs }
+        '^Haha_list_harnesses$' { return Handle-ListHarnesses -Id $Id -Params $ToolArgs }
+        '^Haha_get_models$'     { return Handle-GetModels     -Id $Id -Params $ToolArgs }
         default {
             return json-response -Id $Id -Error (mcp-error -Code -32601 -Message "Unknown tool: $ToolName")
         }
@@ -3412,7 +3412,7 @@ function global:Handle-ToolsCall {
 
 function global:Invoke-McpCustomMethod {
     param($Id, [string]$Method, [System.Collections.IDictionary]$Params = @{}, [bool]$IsNotification = $false)
-    if ($Method -match '^ha_ha_') {
+    if ($Method -match '^Haha_') {
         return Invoke-RalphToolDispatch -Id $Id -ToolName $Method -ToolArgs $Params
     }
     if (-not $IsNotification -and $null -ne $Id -and $Id -ne 'null' -and [string]$Id -ne '') {
@@ -3448,5 +3448,6 @@ else {
     Run-Cli
     exit 0
 }
+
 
 

@@ -1,19 +1,19 @@
 ﻿{
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "ha-ha",
+  "name": "Haha",
   "version": "1.2.3",
-  "description": "Multi-model iterative development agent plugin - HaHa Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
+  "description": "Multi-model iterative development agent plugin - Haha Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
   "author": {
     "name": "sheldonrobinson",
     "email": "sheldon.robinson@gmail.com",
     "url": "https://github.com/sheldonrobinson"
   },
-  "homepage": "https://sheldonrobinson.github.io/ha-ha",
-  "repository": "https://github.com/sheldonrobinson/ha-ha",
+  "homepage": "https://sheldonrobinson.github.io/Haha",
+  "repository": "https://github.com/sheldonrobinson/Haha",
   "license": "MIT",
   "keywords": [
-    "HaHa-loop",
-    "HaHa-wiggum",
+    "Haha-loop",
+    "Haha-wiggum",
     "multi-model",
     "iterative-development",
     "spec-driven-development",
@@ -25,14 +25,15 @@
     "self-improvement"
   ],
   "extensions": {
-    "io.github.sheldonrobinson.ha-ha": {
-      "hooks": "./io.github.sheldonrobinson.ha-ha/hooks/hooks.json",
+    "io.github.sheldonrobinson.Haha": {
+      "hooks": "./io.github.sheldonrobinson.Haha/hooks/hooks.json",
       "commands": [
-        "./io.github.sheldonrobinson.ha-ha/commands/HaHa-loop.md",
-        "./io.github.sheldonrobinson.ha-ha/commands/cancel-HaHa.md",
-        "./io.github.sheldonrobinson.ha-ha/commands/help.md"
+        "./io.github.sheldonrobinson.Haha/commands/Haha-loop.md",
+        "./io.github.sheldonrobinson.Haha/commands/cancel-Haha.md",
+        "./io.github.sheldonrobinson.Haha/commands/help.md"
       ]
     }
   }
 }
+
 

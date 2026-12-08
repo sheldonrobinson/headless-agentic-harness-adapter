@@ -1,4 +1,4 @@
-﻿# HaHa Wiggum Loop â€” Agentic Execution Path
+﻿# Haha Wiggum Loop â€” Agentic Execution Path
 
 ```mermaid
 flowchart TD
@@ -91,7 +91,7 @@ flowchart TD
     S --> S5{Interrupt?}
     S5 -- Yes --> S6[Save monitor-checkpoint.json]
     S5 -- No --> T
-    S6 --> S7[Await resume / hint via ha_ha_resume or ha_ha_add_hint]
+    S6 --> S7[Await resume / hint via Haha_resume or Haha_add_hint]
     S7 -- interactive --> S8[Exit code 2 / MCP interrupted result â€” user resumes]
     S7 -- autonomous --> S9[Auto-resolve: tier switch + hint + retry]
     S9 --> S10{Resolved?}
@@ -122,7 +122,7 @@ flowchart TD
 |-------|------|
 | **Profile resolution** | Alias chain (depth â‰¤ 8) â†’ canonical `provider/agent/family` catalog key â†’ worker/reviewer/monitor models |
 | **Mode selection** | `-i` = interactive (wait for user on interrupt); absent = autonomous (auto-resolve blockers via tier switch + hint + retry) |
-| **Monitor Stage** | Orchestration boundary that wraps **both** Worker and Reviewer stages; can interrupt processing and inject hints via `ha_ha_add_hint` |
+| **Monitor Stage** | Orchestration boundary that wraps **both** Worker and Reviewer stages; can interrupt processing and inject hints via `Haha_add_hint` |
 | **Resume support** | On restart with same session ID, reads `monitor-checkpoint.json` and continues from the interrupted stage/iteration |
 | **Worker Stage** | Worker LLM via the harness agent CLI; rate-limit retries with exponential backoff |
 | **Review Stage** | Generative reviewer produces DECISION (SHIP/REVISE) + FEEDBACK; REVISE requires non-empty feedback |
@@ -136,16 +136,16 @@ flowchart TD
 ### Interactive mode (`-i`)
 ```bash
 # Run interactively - exits on interrupt
-./bin/ha-ha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/Haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Resume from the interrupted checkpoint
-./bin/ha-ha.sh "Implement feature X" --session-id HaHa-20261207120000 -i
+./bin/Haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
 ```
 
 ### Autonomous mode (default, no `-i` flag)
 ```bash
 # Auto-resolve blockers up to 5 times
-./bin/ha-ha.sh "Implement feature X" \
+./bin/Haha.sh "Implement feature X" \
   --profile nvidia/goose/nvidia|pro \
   --max-autonomous-retries 5
 ```
@@ -154,15 +154,16 @@ flowchart TD
 
 | Tool | Purpose |
 |------|---------|
-| `ha_ha_initialize` | Create session with optional `i` and `maxAutonomousRetries` |
-| `ha_ha_run` | Run the loop; supports `i` and `maxAutonomousRetries` params |
-| `ha_ha_add_hint` | Inject a hint into the next Work/Review stages |
-| `ha_ha_resume` | Resume an interrupted session from its checkpoint |
-| `ha_ha_get_status` | Get session status, phase, iteration, configuration |
+| `Haha_initialize` | Create session with optional `i` and `maxAutonomousRetries` |
+| `Haha_run` | Run the loop; supports `i` and `maxAutonomousRetries` params |
+| `Haha_add_hint` | Inject a hint into the next Work/Review stages |
+| `Haha_resume` | Resume an interrupted session from its checkpoint |
+| `Haha_get_status` | Get session status, phase, iteration, configuration |
 
 ## Anthropic-inspired design notes
 
-- **Interrupts & hints**: The Monitor Stage persists `monitor-checkpoint.json` and accepts hints via `ha_ha_add_hint`, matching the HITL interrupt/checkpoint/resume pattern.
+- **Interrupts & hints**: The Monitor Stage persists `monitor-checkpoint.json` and accepts hints via `Haha_add_hint`, matching the HITL interrupt/checkpoint/resume pattern.
 - **Decision layer separation**: Typed Decisions APIs return judgments + probabilities only â€” they do not produce actionable written feedback, so the generative reviewer remains responsible for feedback, confirmation, and fallback. The decision layer is a standalone callable service, not gated by `off`/`shadow`/`hybrid` modes.
 - **Reviewer â†’ Worker feedback**: REVISE decisions carry reviewer feedback into the next Worker iteration via `task.json` and per-iteration history directories.
 - **Interactive vs autonomous**: Interactive mode (`-i`) exits on interrupt (code 2 / MCP `interrupted: true`) for human-in-the-loop resumption. Autonomous mode (default) attempts programmatic resolution via tier switching, hint injection, and retry.
+

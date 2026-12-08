@@ -1,15 +1,16 @@
 ﻿{
-  "name": "ha-ha",
+  "name": "Haha",
   "version": "1.1.0",
   "description": "Autonomous iterative AI development Agent Plugin, MCP server, and loop runner (Bash & PowerShell)",
-  "repo": "sheldonrobinson/ha-ha",
+  "repo": "sheldonrobinson/Haha",
   "scripts": [
-    "bin/ha-ha.sh",
+    "bin/Haha.sh",
     "bin/mcp-sdk.sh",
     "bin/script-runner",
     "bin/script-runner.sh",
     "bin/package-mcpb.sh"
   ],
-  "install": "mkdir -p \"${PREFIX:-${HOME}/.agents/ha-ha}\" \"${HOME}/.agents/skills/ha-ha\" && cp -r plugin.json mcp.json server.json bin skills io.github.sheldonrobinson.ha-ha \"${PREFIX:-${HOME}/.agents/ha-ha}/\" && cp -r skills/ha-ha/. \"${HOME}/.agents/skills/ha-ha/\" && cp -r bin io.github.sheldonrobinson.ha-ha \"${HOME}/.agents/skills/ha-ha/\""
+  "install": "mkdir -p \"${PREFIX:-${HOME}/.agents/Haha}\" \"${HOME}/.agents/skills/Haha\" && cp -r plugin.json mcp.json server.json bin skills io.github.sheldonrobinson.Haha \"${PREFIX:-${HOME}/.agents/Haha}/\" && cp -r skills/Haha/. \"${HOME}/.agents/skills/Haha/\" && cp -r bin io.github.sheldonrobinson.Haha \"${HOME}/.agents/skills/Haha/\""
 }
+
 

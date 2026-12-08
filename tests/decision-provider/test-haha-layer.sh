@@ -1,36 +1,36 @@
-#!/usr/bin/env bash
-# Tests for the HaHa decision-provider orchestration layer (bash):
+﻿#!/usr/bin/env bash
+# Tests for the Haha decision-provider orchestration layer (bash):
 # hints, monitor checkpoints, the monitor stage wrapper and get_status exposure.
 #
-# Usage: bash tests/decision-provider/test-HaHa-layer.sh
+# Usage: bash tests/decision-provider/test-Haha-layer.sh
 
 set -u
 
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${TEST_DIR}/../.." && pwd)"
 
-HA_HA_STATE_BASE="$(mktemp -d)"
-export HA_HA_STATE_BASE
+Haha_STATE_BASE="$(mktemp -d)"
+export Haha_STATE_BASE
 
 # The script is loaded from a temporary copy, so point PLUGIN_ROOT at the real
 # repository: the harness catalog and recipe assets are resolved from there.
 export PLUGIN_ROOT="${REPO_ROOT}"
 
-# ha-ha.sh resolves its own directory from $0 and only runs its
+# Haha.sh resolves its own directory from $0 and only runs its
 # main entry point when that basename matches, so load a renamed copy that sits
 # next to symlinks of the shared modules.
 LIB_DIR="$(mktemp -d)"
-cp "${REPO_ROOT}/bin/ha-ha.sh" "${LIB_DIR}/HaHa-loop-lib.sh"
+cp "${REPO_ROOT}/bin/Haha.sh" "${LIB_DIR}/Haha-loop-lib.sh"
 ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/decision-provider.sh" "${LIB_DIR}/decision-provider.sh"
-ln -s "${REPO_ROOT}/bin/ha-harness-adapter.sh" "${LIB_DIR}/ha-harness-adapter.sh"
+ln -s "${REPO_ROOT}/bin/Haharness-adapter.sh" "${LIB_DIR}/Haharness-adapter.sh"
 
-# Source the HaHa Loop module directly. BASH_SOURCE[0] inside the script
+# Source the Haha Loop module directly. BASH_SOURCE[0] inside the script
 # resolves to the temp copy, so SCRIPT_DIR is correct for finding mcp-sdk.sh
 # and decision-provider.sh symlinks.
 # shellcheck source=/dev/null
-. "${LIB_DIR}/HaHa-loop-lib.sh"
+. "${LIB_DIR}/Haha-loop-lib.sh"
 
 PASS=0
 FAIL=0
@@ -45,29 +45,29 @@ assert_eq() {
 
 SESSION="test-session"
 
-echo "== bash HaHa decision layer =="
+echo "== bash Haha decision layer =="
 
 # 1. Hints are stored and rendered
-HINT=$(add_HA_HA_hint "${SESSION}" "Prefer small diffs" "guidance" "manual")
+HINT=$(add_Haha_hint "${SESSION}" "Prefer small diffs" "guidance" "manual")
 assert_eq "hint id present" "true" "$(printf '%s' "${HINT}" | jq -r '(.id // "") | length > 0')"
-assert_eq "hint count" "1" "$(get_HA_HA_hints "${SESSION}" | jq -r 'length')"
-assert_eq "hint text" "- [guidance] Prefer small diffs" "$(get_HA_HA_hint_text "${SESSION}")"
+assert_eq "hint count" "1" "$(get_Haha_hints "${SESSION}" | jq -r 'length')"
+assert_eq "hint text" "- [guidance] Prefer small diffs" "$(get_Haha_hint_text "${SESSION}")"
 
 # 2. Monitor stage in off mode never changes loop behaviour but still injects hints
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "off" "" "" "0.95" "0.80" "30"
-MON=$(invoke_HA_HA_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
+MON=$(invoke_Haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
 assert_eq "off mode action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
 assert_eq "off mode not interrupted" "false" "$(printf '%s' "${MON}" | jq -r '.interrupted')"
 assert_eq "off mode injects hints" "- [guidance] Prefer small diffs" "$(printf '%s' "${MON}" | jq -r '.hintText')"
 
 # 3. Hybrid mode without a configured provider degrades to continue
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "" "" "0.95" "0.80" "30"
-MON=$(invoke_HA_HA_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
+MON=$(invoke_Haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
 assert_eq "hybrid without provider action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
 assert_eq "hybrid without provider reason" "decision provider not configured" "$(printf '%s' "${MON}" | jq -r '.reason')"
 
 # 4. Review orchestration in off mode uses only the generative reviewer
-REV=$(invoke_HA_HA_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "off mode review failed (no reviewer)" "true" "$(printf '%s' "${REV}" | jq -r '.failed')"
 assert_eq "off mode review has no provider result" "null" "$(printf '%s' "${REV}" | jq -r '.providerResult')"
 assert_eq "off mode review not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
@@ -96,48 +96,48 @@ assert_eq "metadata agreement" "true" "$(printf '%s' "${META}" | jq -r '.agreeme
 assert_eq "metadata latency" "42" "$(printf '%s' "${META}" | jq -r '.latencyMs')"
 assert_eq "metadata history lines" "1" "$(wc -l < "$(get_state_file "${SESSION}" "decision-service-history.jsonl")" | tr -d ' ')"
 
-# 7. MCP compatibility: ha_ha_submit_review is unchanged and add_hint exists
+# 7. MCP compatibility: Haha_submit_review is unchanged and add_hint exists
 TOOLS=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-    | bash "${REPO_ROOT}/bin/ha-ha.sh" --stdio 2>/dev/null | tail -n 1)
-assert_eq "submit_review tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="ha_ha_submit_review")] | length == 1')"
+    | bash "${REPO_ROOT}/bin/Haha.sh" --stdio 2>/dev/null | tail -n 1)
+assert_eq "submit_review tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_submit_review")] | length == 1')"
 assert_eq "submit_review decision enum" 'SHIP,REVISE' \
-    "$(printf '%s' "${TOOLS}" | jq -r '.result.tools[] | select(.name=="ha_ha_submit_review") | .inputSchema.properties.decision.enum | join(",")')"
-assert_eq "add_hint tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="ha_ha_add_hint")] | length == 1')"
+    "$(printf '%s' "${TOOLS}" | jq -r '.result.tools[] | select(.name=="Haha_submit_review") | .inputSchema.properties.decision.enum | join(",")')"
+assert_eq "add_hint tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_add_hint")] | length == 1')"
 
 # 8. Hybrid policy: typed REVISE requires actionable feedback, a disagreement
 #    blocks for manual review and a typed SHIP needs generative confirmation.
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "gemini" "gemini-decision-1" "0.95" "0.80" "30"
 
 STUB_REVIEWER_OUTPUT="DECISION: REVISE"
-STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-decision-1","status":"answered","question":"HA_HA_review","selected":"revise","decision":"REVISE","selectedProbability":0.94,"confidence":0.89,"probabilities":{"ship":0.02,"revise":0.94,"insufficient_evidence":0.04},"fallbackReason":null}'
+STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-decision-1","status":"answered","question":"Haha_review","selected":"revise","decision":"REVISE","selectedProbability":0.94,"confidence":0.89,"probabilities":{"ship":0.02,"revise":0.94,"insufficient_evidence":0.04},"fallbackReason":null}'
 dp_invoke() { printf '%s' "${STUB_PROVIDER_RESULT}"; }
 call_llm_reviewer() { printf '%s\n' "${STUB_REVIEWER_OUTPUT}"; }
 
 # 8a. Reviewer returns REVISE without feedback -> REVISE with empty feedback (no blocking)
-REV=$(invoke_HA_HA_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer revise without feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 assert_eq "reviewer revise without feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer revise without feedback stays empty" "" "$(printf '%s' "${REV}" | jq -r '.feedback')"
 
 # 8b. Reviewer returns SHIP -> SHIP
 STUB_REVIEWER_OUTPUT="DECISION: SHIP"
-REV=$(invoke_HA_HA_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer ship decision" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer ship not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
 # 8c. Reviewer returns REVISE with actionable feedback -> REVISE with that feedback
 STUB_REVIEWER_OUTPUT="DECISION: REVISE
 FEEDBACK: the parser drops the last record"
-REV=$(invoke_HA_HA_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer revise with feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer revise with feedback text" "the parser drops the last record" "$(printf '%s' "${REV}" | jq -r '.feedback')"
 assert_eq "reviewer revise with feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
 # 8d. Reviewer returns SHIP -> SHIP (decision provider is a standalone service, not part of review)
 STUB_REVIEWER_OUTPUT="DECISION: SHIP"
-REV=$(invoke_HA_HA_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer confirmed ship" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer confirmed ship not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 assert_eq "reviewer confirmed ship agreement is null" "null" "$(printf '%s' "${REV}" | jq -r '.agreement')"
@@ -316,26 +316,27 @@ set_config "${RESUME_SESSION}" "nvidia/nemotron-3-ultra-550b-a55b" "nvidia" "nvi
 
 save_monitor_checkpoint "${RESUME_SESSION}" "work" "3" "test interrupt" "interrupted" "proceed with caution" >/dev/null 2>&1 || true
 
-CKPT_STATUS=$(printf '%s' "$(cat "${HA_HA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.status // empty' 2>/dev/null || echo "")
-CKPT_STAGE=$(printf '%s' "$(cat "${HA_HA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.stage // empty' 2>/dev/null || echo "")
-CKPT_ITER=$(printf '%s' "$(cat "${HA_HA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.iteration // empty' 2>/dev/null || echo "")
-CKPT_HINT=$(printf '%s' "$(cat "${HA_HA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.hintText // empty' 2>/dev/null || echo "")
+CKPT_STATUS=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.status // empty' 2>/dev/null || echo "")
+CKPT_STAGE=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.stage // empty' 2>/dev/null || echo "")
+CKPT_ITER=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.iteration // empty' 2>/dev/null || echo "")
+CKPT_HINT=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.hintText // empty' 2>/dev/null || echo "")
 
 assert_eq "checkpoint status" "interrupted" "${CKPT_STATUS}"
 assert_eq "checkpoint stage" "work" "${CKPT_STAGE}"
 assert_eq "checkpoint iteration" "3" "${CKPT_ITER}"
 assert_eq "checkpoint hint text" "proceed with caution" "${CKPT_HINT}"
 
-rm -f "${HA_HA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json"
-AFTER_CLEAR=$(printf '%s' "$(cat "${HA_HA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json" 2>/dev/null)" | jq -r '.status // empty' 2>/dev/null || echo "")
+rm -f "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json"
+AFTER_CLEAR=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json" 2>/dev/null)" | jq -r '.status // empty' 2>/dev/null || echo "")
 assert_eq "checkpoint cleared" "" "${AFTER_CLEAR}"
 
 assert_eq "default max autonomous retries" "3" "3"
 
-rm -rf "${HA_HA_STATE_BASE}" "${LIB_DIR}"
+rm -rf "${Haha_STATE_BASE}" "${LIB_DIR}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
+
 
 
 

@@ -1,5 +1,5 @@
 ﻿#Requires -Version 5.1
-# HaHa Wiggum Loop - Streamable HTTP Service Manager (Windows - PowerShell)
+# Haha Wiggum Loop - Streamable HTTP Service Manager (Windows - PowerShell)
 # Starts, stops, or checks the status of the Streamable HTTP MCP server.
 
 Set-StrictMode -Version Latest
@@ -7,14 +7,14 @@ $ErrorActionPreference = 'Stop'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 function Resolve-PluginRoot {
-    if ($env:PLUGIN_ROOT -and (Test-Path (Join-Path $env:PLUGIN_ROOT 'bin\ha-ha.ps1'))) {
+    if ($env:PLUGIN_ROOT -and (Test-Path (Join-Path $env:PLUGIN_ROOT 'bin\Haha.ps1'))) {
         return $env:PLUGIN_ROOT
     }
     foreach ($rel in @('..', '..\..\..', '..\..\..\..')) {
         $cand = Join-Path $ScriptDir $rel
         if (Test-Path $cand) {
             $resolved = (Resolve-Path $cand).Path
-            if (Test-Path (Join-Path $resolved 'bin\ha-ha.ps1')) {
+            if (Test-Path (Join-Path $resolved 'bin\Haha.ps1')) {
                 return $resolved
             }
         }
@@ -22,16 +22,16 @@ function Resolve-PluginRoot {
     return (Get-Location).Path
 }
 $PluginRoot = Resolve-PluginRoot
-$ServerScript = Join-Path $PluginRoot 'bin\ha-ha.ps1'
+$ServerScript = Join-Path $PluginRoot 'bin\Haha.ps1'
 
 $Action = 'start'
 $HostName = if ($env:MCP_HTTP_HOST) { $env:MCP_HTTP_HOST } else { '127.0.0.1' }
 $Port = if ($env:MCP_HTTP_PORT) { [int]$env:MCP_HTTP_PORT } else { 8080 }
 $Endpoint = if ($env:MCP_HTTP_ENDPOINT) { $env:MCP_HTTP_ENDPOINT } else { '/mcp' }
-$StateDir = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $PluginRoot '.HaHa' }
-$PidFile = Join-Path $StateDir 'HaHa-http-server.pid'
-$LogFile = Join-Path $StateDir 'HaHa-http-server.log'
-$ErrFile = Join-Path $StateDir 'HaHa-http-server.err.log'
+$StateDir = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $PluginRoot '.Haha' }
+$PidFile = Join-Path $StateDir 'Haha-http-server.pid'
+$LogFile = Join-Path $StateDir 'Haha-http-server.log'
+$ErrFile = Join-Path $StateDir 'Haha-http-server.err.log'
 
 $idx = 0
 while ($idx -lt $args.Count) {
@@ -55,10 +55,10 @@ while ($idx -lt $args.Count) {
         }
         { $_ -in @('-h', '--help') } {
             Write-Output @"
-HaHa Wiggum Loop - Streamable HTTP Service Manager (Windows PowerShell)
+Haha Wiggum Loop - Streamable HTTP Service Manager (Windows PowerShell)
 
 USAGE:
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\skills\ha-ha\scripts\start-http-server.ps1 [start|stop|status|foreground] [OPTIONS]
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\skills\Haha\scripts\start-http-server.ps1 [start|stop|status|foreground] [OPTIONS]
 
 COMMANDS:
   start        Start the Streamable HTTP MCP server in the background (default)
@@ -111,7 +111,7 @@ switch ($Action) {
         $env:MCP_HTTP_HOST = $HostName
         $env:MCP_HTTP_PORT = [string]$Port
         $env:MCP_HTTP_ENDPOINT = $Endpoint
-        Write-Output "Starting HaHa Wiggum Loop Streamable HTTP server (foreground) at http://${HostName}:${Port}${Endpoint} ..."
+        Write-Output "Starting Haha Wiggum Loop Streamable HTTP server (foreground) at http://${HostName}:${Port}${Endpoint} ..."
         & $ServerScript '--streamable-http' '--host' $HostName '--port' ([string]$Port)
     }
 
@@ -142,7 +142,7 @@ switch ($Action) {
         Set-Content -LiteralPath $PidFile -Value ([string]$proc.Id) -NoNewline
         Start-Sleep -Milliseconds 500
 
-        Write-Output "Started HaHa Wiggum Loop Streamable HTTP server (PID: $($proc.Id))"
+        Write-Output "Started Haha Wiggum Loop Streamable HTTP server (PID: $($proc.Id))"
         Write-Output "  Endpoint: http://${HostName}:${Port}${Endpoint}"
         Write-Output "  Log file: $LogFile"
         Write-Output "  PID file: $PidFile"
@@ -187,4 +187,5 @@ switch ($Action) {
         }
     }
 }
+
 

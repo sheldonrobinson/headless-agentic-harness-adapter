@@ -1,6 +1,6 @@
 ﻿---
 layout: default
-title: Deployment Guide - ha-ha
+title: Deployment Guide - Haha
 permalink: /deploy/
 ---
 
@@ -9,9 +9,9 @@ permalink: /deploy/
 ## 1. Install from Source
 
 ```bash
-git clone https://github.com/sheldonrobinson/ha-ha
-cd ha-ha
-chmod +x bin/ha-ha.sh bin/script-runner.sh bin/script-runner
+git clone https://github.com/sheldonrobinson/Haha
+cd Haha
+chmod +x bin/Haha.sh bin/script-runner.sh bin/script-runner
 ```
 
 ### Windows: Install the Plugin and Agent Skill
@@ -25,8 +25,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 The default destinations are:
 
 ```text
-$HOME\.agents\ha-ha\          # Complete plugin
-$HOME\.agents\skills\ha-ha\  # Canonical Agent Skill
+$HOME\.agents\Haha\          # Complete plugin
+$HOME\.agents\skills\Haha\  # Canonical Agent Skill
 ```
 
 No deployment module is required. The installer validates the source manifests, copies the top-level plugin files, and mirrors `bin`, the embedded and canonical skills, and hooks/commands with native PowerShell file operations. Repeating the command updates changed files and removes stale content from those managed directories.
@@ -34,37 +34,37 @@ No deployment module is required. The installer validates the source manifests, 
 To stage or test an installation without touching your real `.agents` directory, choose a temporary base:
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -AgentsRoot C:\Temp\HaHa-agents
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -AgentsRoot C:\Temp\Haha-agents
 ```
 
-This creates `C:\Temp\HaHa-agents\ha-ha` and `C:\Temp\HaHa-agents\skills\ha-ha`. You can instead set `-PluginRoot` and `-SkillRoot` independently:
+This creates `C:\Temp\Haha-agents\Haha` and `C:\Temp\Haha-agents\skills\Haha`. You can instead set `-PluginRoot` and `-SkillRoot` independently:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
-  -PluginRoot D:\AgentPlugins\ha-ha `
-  -SkillRoot D:\AgentSkills\ha-ha
+  -PluginRoot D:\AgentPlugins\Haha `
+  -SkillRoot D:\AgentSkills\Haha
 ```
 
 Use the resulting plugin destination as `PLUGIN_ROOT` when configuring MCP. For example, the default installed Windows stdio launch is:
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agents\ha-ha\bin\script-runner.ps1" --use-pwsh ha-ha --stdio
+pwsh -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agents\Haha\bin\script-runner.ps1" --use-pwsh Haha --stdio
 ```
 
 ### Install Only the Agent Skill to `.agents/skills/`
 
-Per the [Agent Skills Specification](https://agentskills.io/specification), install just the skill to `.agents/skills/` (project-level `<project>/.agents/skills/ha-ha` or user-level `~/.agents/skills/ha-ha`):
+Per the [Agent Skills Specification](https://agentskills.io/specification), install just the skill to `.agents/skills/` (project-level `<project>/.agents/skills/Haha` or user-level `~/.agents/skills/Haha`):
 
 ```bash
 # Linux / macOS
 mkdir -p .agents/skills
-cp -R skills/ha-ha .agents/skills/ha-ha
+cp -R skills/Haha .agents/skills/Haha
 ```
 
 ```powershell
 # Windows (PowerShell)
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-Copy-Item -Recurse -Force skills/ha-ha .agents/skills/ha-ha
+Copy-Item -Recurse -Force skills/Haha .agents/skills/Haha
 ```
 
 ---
@@ -73,24 +73,24 @@ Copy-Item -Recurse -Force skills/ha-ha .agents/skills/ha-ha
 
 The plugin includes `mcp.json` conforming to the Agent Plugins v1.0.0 specification (`https://agent-plugins.org/schemas/1.0.0/mcp.schema.json`) using the polyglot `script-runner`:
 
-- **Universal (`stdio`):** `ha-ha` (`./bin/script-runner`)
-- **Linux / macOS (Bash `stdio`):** `ha-ha-sh` (`./bin/script-runner.sh --use-sh`)
-- **Windows (PowerShell 7+ `stdio`):** `ha-ha-pwsh` (`pwsh -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh`)
-- **Windows (Windows PowerShell 5.1 `stdio`):** `ha-ha-powershell` (`powershell.exe -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh`)
-- **Streamable HTTP (`http://127.0.0.1:8080/mcp`):** `ha-ha-http`
+- **Universal (`stdio`):** `Haha` (`./bin/script-runner`)
+- **Linux / macOS (Bash `stdio`):** `Haha-sh` (`./bin/script-runner.sh --use-sh`)
+- **Windows (PowerShell 7+ `stdio`):** `Haha-pwsh` (`pwsh -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh`)
+- **Windows (Windows PowerShell 5.1 `stdio`):** `Haha-powershell` (`powershell.exe -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh`)
+- **Streamable HTTP (`http://127.0.0.1:8080/mcp`):** `Haha-http`
 
 ### Linux / macOS (`stdio`)
 ```json
 {
   "mcpServers": {
-    "ha-ha-sh": {
+    "Haha-sh": {
       "type": "stdio",
       "command": "./bin/script-runner.sh",
-      "args": ["--use-sh", "ha-ha", "--stdio"],
+      "args": ["--use-sh", "Haha", "--stdio"],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
-        "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
+        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     }
   }
@@ -101,7 +101,7 @@ The plugin includes `mcp.json` conforming to the Agent Plugins v1.0.0 specificat
 ```json
 {
   "mcpServers": {
-    "ha-ha-pwsh": {
+    "Haha-pwsh": {
       "type": "stdio",
       "command": "pwsh",
       "args": [
@@ -111,13 +111,13 @@ The plugin includes `mcp.json` conforming to the Agent Plugins v1.0.0 specificat
         "-File",
         "${PLUGIN_ROOT}/bin/script-runner.ps1",
         "--use-pwsh",
-        "ha-ha",
+        "Haha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "HA_HA_STATE_BASE": "${PLUGIN_DATA}/state",
-        "HA_HA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
+        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     }
   }
@@ -129,7 +129,7 @@ The plugin includes `mcp.json` conforming to the Agent Plugins v1.0.0 specificat
 
 ## 3. Streamable HTTP Service (`streamable-http`)
 
-To use the `ha-ha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP service for your OS using `script-runner`:
+To use the `Haha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP service for your OS using `script-runner`:
 
 - **Linux / macOS (Bash Ã¢â‚¬â€ requires `jq` and `socat` or `nc`):**
   ```bash
@@ -157,21 +157,21 @@ To use the `ha-ha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP serv
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `HA_HA_WORKER_MODEL` | `-` | Worker LLM model name (e.g., `claude-3-5-sonnet`, `gpt-4o`) |
-| `HA_HA_WORKER_PROVIDER` | `-` | Worker provider (`anthropic`, `openai`, `google`, `copilot`, `goose`, `nvidia`) |
-| `HA_HA_WORKER_AGENT` | `goose` | Worker agent |
-| `HA_HA_REVIEWER_MODEL` | `-` | Reviewer LLM model name |
-| `HA_HA_REVIEWER_PROVIDER` | `-` | Reviewer provider |
-| `HA_HA_REVIEWER_AGENT` | `goose` | Reviewer agent |
-| `HA_HA_MAX_ITERATIONS` | `10` | Maximum iterations (`-1` for unlimited) |
-| `HA_HA_PROFILE` | `-` | Quality profile (`lite`, `plus`, `pro`, `super`, `ultra`) |
-| `HA_HA_MONITOR_MODEL` | `-` | Monitor model (fallback parser) |
-| `HA_HA_MONITOR_PROVIDER` | `-` | Monitor provider |
-| `HA_HA_MAX_RETRIES` | `3` | Max rate-limit retries |
-| `HA_HA_INITIAL_BACKOFF` | `5` | Initial retry backoff in seconds |
-| `HA_HA_THROTTLE_DELAY` | `0` | Proactive throttle delay in seconds |
-| `HA_HA_STATE_BASE` | `${PLUGIN_DATA}/state` or `.HaHa` | Session state directory |
-| `HA_HA_RECIPE_DIR` | `${PLUGIN_ROOT}/recipes` | Recipes directory |
+| `Haha_WORKER_MODEL` | `-` | Worker LLM model name (e.g., `claude-3-5-sonnet`, `gpt-4o`) |
+| `Haha_WORKER_PROVIDER` | `-` | Worker provider (`anthropic`, `openai`, `google`, `copilot`, `goose`, `nvidia`) |
+| `Haha_WORKER_AGENT` | `goose` | Worker agent |
+| `Haha_REVIEWER_MODEL` | `-` | Reviewer LLM model name |
+| `Haha_REVIEWER_PROVIDER` | `-` | Reviewer provider |
+| `Haha_REVIEWER_AGENT` | `goose` | Reviewer agent |
+| `Haha_MAX_ITERATIONS` | `10` | Maximum iterations (`-1` for unlimited) |
+| `Haha_PROFILE` | `-` | Quality profile (`lite`, `plus`, `pro`, `super`, `ultra`) |
+| `Haha_MONITOR_MODEL` | `-` | Monitor model (fallback parser) |
+| `Haha_MONITOR_PROVIDER` | `-` | Monitor provider |
+| `Haha_MAX_RETRIES` | `3` | Max rate-limit retries |
+| `Haha_INITIAL_BACKOFF` | `5` | Initial retry backoff in seconds |
+| `Haha_THROTTLE_DELAY` | `0` | Proactive throttle delay in seconds |
+| `Haha_STATE_BASE` | `${PLUGIN_DATA}/state` or `.Haha` | Session state directory |
+| `Haha_RECIPE_DIR` | `${PLUGIN_ROOT}/recipes` | Recipes directory |
 | `MCP_TRANSPORT` | `stdio` | MCP transport (`stdio` or `streamable-http`) |
 | `MCP_HTTP_HOST` | `127.0.0.1` | Streamable HTTP bind host |
 | `MCP_HTTP_PORT` | `8080` | Streamable HTTP TCP port |
@@ -184,7 +184,7 @@ To use the `ha-ha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP serv
 Profiles are resolved from the dynamic harness catalog (see
 [Available Harnesses and Providers](./README.md#available-harnesses-and-providers)). Select one with
 `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or set
-`HA_HA_PROFILE` to the same value.
+`Haha_PROFILE` to the same value.
 
 | Example | Meaning |
 |---------|---------|
@@ -232,62 +232,62 @@ harness actually exposes, so the three-tier model families still step down or up
 
 ```bash
 # Run automated Worker/Reviewer loop via CLI (Linux/macOS)
-./bin/script-runner.sh ha-ha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+./bin/script-runner.sh Haha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
-# Start in-session Stop-hook loop (.agents/HaHa-loop.local.md)
-./bin/script-runner.sh setup-HaHa-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
+# Start in-session Stop-hook loop (.agents/Haha-loop.local.md)
+./bin/script-runner.sh setup-Haha-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
 
 # Run as MCP server (stdio mode)
-./bin/script-runner.sh ha-ha --stdio
+./bin/script-runner.sh Haha --stdio
 ```
 
 ```powershell
 # Run automated Worker/Reviewer loop via CLI (Windows PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
 
-# Start in-session Stop-hook loop (.agents/HaHa-loop.local.md)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-HaHa-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
+# Start in-session Stop-hook loop (.agents/Haha-loop.local.md)
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-Haha-loop "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
 
 # Run as MCP server (stdio mode)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha --stdio
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha --stdio
 ```
 
 ### Interactive vs Autonomous mode
 
 ```bash
 # Interactive mode (-i): exits on interrupt, resume later with same session ID
-./bin/script-runner.sh ha-ha "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/script-runner.sh Haha "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Autonomous mode (default): auto-resolve blockers via tier switch + hint + retry, up to N times
-./bin/script-runner.sh ha-ha "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
+./bin/script-runner.sh Haha "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
 ```
 
 ```powershell
 # Interactive mode (-i)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Autonomous mode (default)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
 ```
 
-MCP tools that support these modes: `ha_ha_initialize`, `ha_ha_run`, `ha_ha_add_hint`, `ha_ha_resume`.
+MCP tools that support these modes: `Haha_initialize`, `Haha_run`, `Haha_add_hint`, `Haha_resume`.
 
 ---
 
 ## 9. State Storage
 
-Multi-model MCP session state is stored in `${HA_HA_STATE_BASE}/<sessionId>/` (defaults to `${PLUGIN_DATA}/state/<sessionId>/` or `<workspace>/.HaHa/<sessionId>/`), and in-session Stop-hook state is stored in `.agents/HaHa-loop.local.md`:
+Multi-model MCP session state is stored in `${Haha_STATE_BASE}/<sessionId>/` (defaults to `${PLUGIN_DATA}/state/<sessionId>/` or `<workspace>/.Haha/<sessionId>/`), and in-session Stop-hook state is stored in `.agents/Haha-loop.local.md`:
 
 ```text
-<workspace>/.HaHa/my-feature/
+<workspace>/.Haha/my-feature/
 +-- config.json          # Worker/reviewer/monitor config
 +-- task.json            # Original task
-+-- work.json            # Current work submission (ha_ha_submit_work)
-+-- review.json          # Current review (ha_ha_submit_review)
++-- work.json            # Current work submission (Haha_submit_work)
++-- review.json          # Current review (Haha_submit_review)
 +-- work-complete.txt    # Worker completion flag
 +-- review-result.txt    # SHIP/REVISE decision
 +-- review-feedback.txt  # Reviewer feedback
-+-- HaHa-BLOCKED.md     # Blocking reason (if any)
++-- Haha-BLOCKED.md     # Blocking reason (if any)
 +-- history/
     +-- iteration_1/
     |   +-- work.json
@@ -297,4 +297,5 @@ Multi-model MCP session state is stored in `${HA_HA_STATE_BASE}/<sessionId>/` (d
     +-- iteration_2/
         +-- ...
 ```
+
 

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     decision-provider.psm1 - Optional typed Decisions API provider layer for the Ralph Loop.
 
@@ -11,9 +11,9 @@
 
     Contents:
       * Normalized internal result schema (schemaVersion 1)
-      * One common semantic question "ha_ha_review" with options
+      * One common semantic question "haha_review" with options
         ship / revise / insufficient_evidence
-      * A monitor question "ha_ha_monitor" with options proceed / interrupt used by the
+      * A monitor question "haha_monitor" with options proceed / interrupt used by the
         monitor stage that wraps the Work and Review stages (interrupt + hints)
       * Adapters: openai, azure-openai, gemini, microsoft-foundry
       * Modes: off (default) / shadow / hybrid
@@ -29,9 +29,9 @@ Set-StrictMode -Version Latest
 # CONSTANTS
 # =============================================================================
 $script:SchemaVersion = 1
-$script:ReviewQuestion = 'ha_ha_review'
+$script:ReviewQuestion = 'haha_review'
 $script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
-$script:MonitorQuestion = 'ha_ha_monitor'
+$script:MonitorQuestion = 'haha_monitor'
 $script:MonitorOptions = @('proceed', 'interrupt')
 $script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry')
 $script:SupportedModes = @('off', 'shadow', 'hybrid')
@@ -1097,7 +1097,7 @@ function Invoke-RalphDecisionProvider {
     param(
         [string]$Provider,
         [string]$Model,
-        [string]$Question = 'ha_ha_review',
+        [string]$Question = 'haha_review',
         [string[]]$Options = @(),
         $Evidence = $null,
         $Settings = $null,
@@ -1226,3 +1226,5 @@ Export-ModuleMember -Function @(
     'Test-DecisionThresholds',
     'Invoke-RalphDecisionProvider'
 )
+
+

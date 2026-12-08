@@ -1,30 +1,30 @@
 ﻿---
 layout: default
-title: Documentation - ha-ha
+title: Documentation - Haha
 ---
 
-# ha-ha
+# Haha
 
-> **Multi-model iterative development agent plugin** â€” HaHa Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
+> **Multi-model iterative development agent plugin** â€” Haha Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
 [![Agent Skills](https://img.shields.io/badge/Agent--Skills-v1.0-green)](https://agentskills.io/specification)
-[![GitHub Pages](https://github.com/sheldonrobinson/ha-ha/actions/workflows/pages.yml/badge.svg)](https://sheldonrobinson.github.io/ha-ha)
+[![GitHub Pages](https://github.com/sheldonrobinson/Haha/actions/workflows/pages.yml/badge.svg)](https://sheldonrobinson.github.io/Haha)
 
 ## Overview
 
-The **HaHa Wiggum Loop** plugin implements an iterative development workflow combining:
+The **Haha Wiggum Loop** plugin implements an iterative development workflow combining:
 1. **Multi-Model Worker/Reviewer Architecture:** A **Worker** model implements changes while an independent **Reviewer** model (from a different LLM provider/family) evaluates the submission and renders a **`SHIP`** or **`REVISE`** verdict.
 2. **In-Session Self-Referential Stop Hooks:** A `Stop` hook intercepts session exit and re-feeds the prompt until `<promise>DONE</promise>` or `SHIP` is reached.
-3. **Cross-Platform Polyglot Execution:** Native Bash (`bin/ha-ha.sh` + `bin/mcp-sdk.sh`) for Linux/macOS and PowerShell (`bin/ha-ha.ps1` + `bin/mcp-sdk.psm1`) for Windows, unified behind the polyglot `bin/script-runner`.
+3. **Cross-Platform Polyglot Execution:** Native Bash (`bin/Haha.sh` + `bin/mcp-sdk.sh`) for Linux/macOS and PowerShell (`bin/Haha.ps1` + `bin/mcp-sdk.psm1`) for Windows, unified behind the polyglot `bin/script-runner`.
 
 ---
 
 ## Package Structure
 
 ```text
-ha-ha/
+Haha/
 +-- plugin.json                         # Agent Plugins v1.0.0 manifest
 +-- mcp.json                            # MCP Server configurations (stdio & streamable-http)
 +-- bin/
@@ -34,26 +34,26 @@ ha-ha/
 |   +-- script-runner.ps1               # Polyglot runner (.ps1 entry point)
 |   +-- mcp-sdk.sh                      # Generic Bash MCP SDK (stdio + streamable-http)
 |   +-- mcp-sdk.psm1                    # Generic PowerShell MCP SDK (stdio + streamable-http)
-|   +-- ha-ha.sh            # Bash MCP server & CLI loop runner
-|   +-- ha-ha.ps1           # PowerShell MCP server & CLI loop runner
+|   +-- Haha.sh            # Bash MCP server & CLI loop runner
+|   +-- Haha.ps1           # PowerShell MCP server & CLI loop runner
 |   +-- decision-provider.sh            # Bash typed Decisions API provider layer
 |   +-- decision-provider.psm1          # PowerShell typed Decisions API provider layer
-+-- .agents/skills/ha-ha/   # Canonical Agent Skills installation path
++-- .agents/skills/Haha/   # Canonical Agent Skills installation path
 |   +-- SKILL.md                        # Skill metadata & instructions
 |   +-- references/
 |   |   +-- spec-template.md            # Feature specification template
 |   |   +-- checklist.md                # Worker & Reviewer quality checklist
 |   +-- scripts/
-|       +-- setup-HaHa-loop.{sh,ps1}   # Initialize .agents/HaHa-loop.local.md
+|       +-- setup-Haha-loop.{sh,ps1}   # Initialize .agents/Haha-loop.local.md
 |       +-- start-http-server.{sh,ps1}  # Manage streamable-http MCP service
-+-- skills/ha-ha/           # Agent Plugins v1.0.0 fixed skill discovery mirror
-+-- io.github.sheldonrobinson.ha-ha/          # Client extension hooks & slash commands
++-- skills/Haha/           # Agent Plugins v1.0.0 fixed skill discovery mirror
++-- io.github.sheldonrobinson.Haha/          # Client extension hooks & slash commands
 |   +-- hooks/
 |   |   +-- hooks.json
 |   |   +-- stop-hook.{sh,ps1}
 |   +-- commands/
-|       +-- HaHa-loop.md
-|       +-- cancel-HaHa.md
+|       +-- Haha-loop.md
+|       +-- cancel-Haha.md
 |       +-- help.md
 ```
 
@@ -63,11 +63,11 @@ ha-ha/
 
 | Server Key | Platform / Runtime | Transport | Command / Endpoint |
 |---|---|---|---|
-| `ha-ha` | Cross-Platform (`script-runner`) | `stdio` | `./bin/script-runner ha-ha --stdio` |
-| `ha-ha-sh` | Linux / macOS (Bash) | `stdio` | `./bin/script-runner.sh --use-sh ha-ha --stdio` |
-| `ha-ha-pwsh` | Windows (PowerShell 7+) | `stdio` | `pwsh -NoProfile -ExecutionPolicy Bypass -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh ha-ha --stdio` |
-| `ha-ha-powershell` | Windows (PowerShell 5.1) | `stdio` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh ha-ha --stdio` |
-| `ha-ha-http` | Cross-Platform | `streamable-http` | `http://127.0.0.1:8080/mcp` |
+| `Haha` | Cross-Platform (`script-runner`) | `stdio` | `./bin/script-runner Haha --stdio` |
+| `Haha-sh` | Linux / macOS (Bash) | `stdio` | `./bin/script-runner.sh --use-sh Haha --stdio` |
+| `Haha-pwsh` | Windows (PowerShell 7+) | `stdio` | `pwsh -NoProfile -ExecutionPolicy Bypass -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh Haha --stdio` |
+| `Haha-powershell` | Windows (PowerShell 5.1) | `stdio` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${PLUGIN_ROOT}/bin/script-runner.ps1 --use-pwsh Haha --stdio` |
+| `Haha-http` | Cross-Platform | `streamable-http` | `http://127.0.0.1:8080/mcp` |
 
 ---
 
@@ -75,21 +75,21 @@ ha-ha/
 
 | Tool Name | Required Arguments | Description |
 |---|---|---|
-| `ha_ha_initialize` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider` | Initialize a new HaHa Loop session |
-| `ha_ha_get_task` | *(optional `sessionId`)* | Retrieve the task description and guidelines for the Worker phase |
-| `ha_ha_submit_work` | `work`, `summary`, `iteration` | Submit Worker implementation and summary, transitioning to `REVIEW` |
-| `ha_ha_get_work` | *(optional `sessionId`)* | Retrieve submitted Worker output and summary for the Reviewer phase |
-| `ha_ha_submit_review` | `decision` (`SHIP` \| `REVISE`), `iteration` *(+ `feedback` if `REVISE`)* | Submit Reviewer verdict (`SHIP` completes session; `REVISE` advances iteration) |
-| `ha_ha_get_feedback` | *(optional `sessionId`)* | Retrieve Reviewer feedback for the next Worker iteration |
-| `ha_ha_get_status` | *(optional `sessionId`)* | Inspect current iteration, phase (`WORK`, `REVIEW`, `COMPLETE`), and status |
-| `ha_ha_get_config` | *(optional `sessionId`)* | Inspect configured Worker, Reviewer, and Monitor models/providers |
-| `ha_ha_reset` | *(optional `sessionId`)* | Clean up and delete session state |
-| `ha_ha_block` | `reason` | Mark the current iteration as blocked (`HaHa-BLOCKED.md`) |
-| `ha_ha_decide` | `iteration` *(+ `task`, `work`, `summary`, `feedback`)* | Evaluate the goal-tree node: `COMPLETE`, `REVISIT`, or `INDETERMINATE` |
-| `ha_ha_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
-| `ha_ha_resume` | `sessionId`, `i`, `maxAutonomousRetries` | Resume an interrupted HaHa Loop session from its monitor checkpoint |
-| `ha_ha_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `i`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
-| `HA_HA_harness_adapter_run` | `task`, `harness`, `i`, `maxAutonomousRetries` | Run headlessly using a harness catalog key; auto-resolves worker/reviewer/monitor models |
+| `Haha_initialize` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider` | Initialize a new Haha Loop session |
+| `Haha_get_task` | *(optional `sessionId`)* | Retrieve the task description and guidelines for the Worker phase |
+| `Haha_submit_work` | `work`, `summary`, `iteration` | Submit Worker implementation and summary, transitioning to `REVIEW` |
+| `Haha_get_work` | *(optional `sessionId`)* | Retrieve submitted Worker output and summary for the Reviewer phase |
+| `Haha_submit_review` | `decision` (`SHIP` \| `REVISE`), `iteration` *(+ `feedback` if `REVISE`)* | Submit Reviewer verdict (`SHIP` completes session; `REVISE` advances iteration) |
+| `Haha_get_feedback` | *(optional `sessionId`)* | Retrieve Reviewer feedback for the next Worker iteration |
+| `Haha_get_status` | *(optional `sessionId`)* | Inspect current iteration, phase (`WORK`, `REVIEW`, `COMPLETE`), and status |
+| `Haha_get_config` | *(optional `sessionId`)* | Inspect configured Worker, Reviewer, and Monitor models/providers |
+| `Haha_reset` | *(optional `sessionId`)* | Clean up and delete session state |
+| `Haha_block` | `reason` | Mark the current iteration as blocked (`Haha-BLOCKED.md`) |
+| `Haha_decide` | `iteration` *(+ `task`, `work`, `summary`, `feedback`)* | Evaluate the goal-tree node: `COMPLETE`, `REVISIT`, or `INDETERMINATE` |
+| `Haha_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
+| `Haha_resume` | `sessionId`, `i`, `maxAutonomousRetries` | Resume an interrupted Haha Loop session from its monitor checkpoint |
+| `Haha_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `i`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
+| `Haha_harness_adapter_run` | `task`, `harness`, `i`, `maxAutonomousRetries` | Run headlessly using a harness catalog key; auto-resolves worker/reviewer/monitor models |
 
 ---
 
@@ -99,7 +99,7 @@ Two optional, independent decision layers sit on top of the Worker -> Reviewer l
 
 ### Goal-tree decision model
 
-`ha_ha_decide` evaluates the current goal-tree node and returns exactly one of:
+`Haha_decide` evaluates the current goal-tree node and returns exactly one of:
 
 | Decision | Meaning |
 |---|---|
@@ -107,8 +107,8 @@ Two optional, independent decision layers sit on top of the Worker -> Reviewer l
 | `REVISIT` | Update the task and continue running with information from the session/history |
 | `INDETERMINATE` | Insufficient information to decide; child nodes are added to gather more information |
 
-Configure with `HA_HA_GOAL_DECISION_MODEL`, `HA_HA_GOAL_DECISION_PROVIDER`, `HA_HA_GOAL_DECISION_AGENT`, and
-`HA_HA_GOAL_DECISION_STRATEGY`. The state is stored in `decision.json` (with `reasoning` and `childNodes`) and copied
+Configure with `Haha_GOAL_DECISION_MODEL`, `Haha_GOAL_DECISION_PROVIDER`, `Haha_GOAL_DECISION_AGENT`, and
+`Haha_GOAL_DECISION_STRATEGY`. The state is stored in `decision.json` (with `reasoning` and `childNodes`) and copied
 into `history/iteration_N/`.
 
 ### Typed Decisions API provider layer (optional)
@@ -124,8 +124,8 @@ A separate provider layer wraps the existing review flow with typed judgments fr
 
 The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
 It returns typed judgments and probabilities (not actionable written feedback). Configure with
-`HA_HA_DECISION_PROVIDER`, `HA_HA_DECISION_MODEL`, `HA_HA_DECISION_SHIP_MIN_PROBABILITY`,
-`HA_HA_DECISION_REVISE_MIN_PROBABILITY`, and `HA_HA_DECISION_TIMEOUT_SECONDS`.
+`Haha_DECISION_PROVIDER`, `Haha_DECISION_MODEL`, `Haha_DECISION_SHIP_MIN_PROBABILITY`,
+`Haha_DECISION_REVISE_MIN_PROBABILITY`, and `Haha_DECISION_TIMEOUT_SECONDS`.
 
 The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
 for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
@@ -139,51 +139,51 @@ thresholds are asymmetric (`SHIP` >= 0.95 probability / >= 0.90 confidence / >= 
 
 ### Execution modes: interactive vs autonomous
 
-The HaHa Loop supports two execution modes for handling interrupts and hint injections:
+The Haha Loop supports two execution modes for handling interrupts and hint injections:
 
 - **Interactive mode (`-i`):** When the Monitor Stage requests an interrupt, the loop exits (CLI code `2`, MCP result
   `interrupted: true`). The session state is checkpointed to `monitor-checkpoint.json`, and the user resumes later via
-  `ha_ha_resume` or by re-running with the same session ID and `-i`.
+  `Haha_resume` or by re-running with the same session ID and `-i`.
 - **Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically â€” adaptive tier
   switch, guidance hint injection, and retry â€” up to `--max-autonomous-retries` times. If all attempts fail, the loop
   blocks.
 
 ```bash
 # Interactive
-./bin/ha-ha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/Haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Autonomous (default, no -i flag)
-./bin/ha-ha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
+./bin/Haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
 ```
 
-MCP equivalents set `i` and `maxAutonomousRetries` on `ha_ha_initialize` or `ha_ha_run`, and `ha_ha_resume`
+MCP equivalents set `i` and `maxAutonomousRetries` on `Haha_initialize` or `Haha_run`, and `Haha_resume`
 accepts `sessionId`, `i`, and `maxAutonomousRetries`.
 
 ### Headless Harness Adapter
 
-The **Headless Harness Adapter** (`HA_HA_harness_adapter_run` MCP tool) runs the HaHa Loop without requiring a TTY
+The **Headless Harness Adapter** (`Haha_harness_adapter_run` MCP tool) runs the Haha Loop without requiring a TTY
 or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
 catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
 
 ```bash
 # Run headlessly with a harness catalog key
-./bin/ha-ha.sh "Implement user authentication" --profile bifrost/goose/nvidia --stdio
+./bin/Haha.sh "Implement user authentication" --profile bifrost/goose/nvidia --stdio
 
-# Or via MCP tool: HA_HA_harness_adapter_run
-# { "name": "HA_HA_harness_adapter_run", "arguments": { "task": "...", "harness": "bifrost/goose/nvidia", "maxAutonomousRetries": 3 } }
+# Or via MCP tool: Haha_harness_adapter_run
+# { "name": "Haha_harness_adapter_run", "arguments": { "task": "...", "harness": "bifrost/goose/nvidia", "maxAutonomousRetries": 3 } }
 ```
 
 Parity test suites (Bash and PowerShell twins, same expectations):
 
 ```bash
 bash tests/decision-provider/test-decision-provider.sh
-bash tests/decision-provider/test-HaHa-layer.sh
+bash tests/decision-provider/test-Haha-layer.sh
 bash tests/decision-provider/test-mcp-tools.sh
 ```
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-decision-provider.ps1
-pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-HaHa-layer.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-Haha-layer.ps1
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 ```
 
@@ -191,7 +191,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-t
 
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Select a harness
 with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or inspect it at
-runtime with the `ha_ha_list_harnesses` and `ha_ha_get_models` MCP tools.
+runtime with the `Haha_list_harnesses` and `Haha_get_models` MCP tools.
 
 Harness keys come in two shapes:
 
@@ -237,7 +237,7 @@ Adaptive tier switching is tier-aware: the strategy ladder is filtered down to t
 exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or up instead of stalling on a tier they
 do not have.
 
-`ha_ha_list_harnesses` returns the canonical harness list, the legacy alias map and the provider catalog
+`Haha_list_harnesses` returns the canonical harness list, the legacy alias map and the provider catalog
 (api key env, base URL, CLI, API family, Decisions endpoint and Decisions model per provider).
 
 ## Polyglot Script Runner (`bin/script-runner`)
@@ -246,16 +246,16 @@ Both `bin/script-runner.sh` and `bin/script-runner.ps1` (and `bin/script-runner`
 
 ```bash
 # Run on Linux/macOS (or Git Bash):
-./bin/script-runner.sh ha-ha --stdio
-./bin/script-runner.sh setup-HaHa-loop "Implement feature X" --max-iterations 10
+./bin/script-runner.sh Haha --stdio
+./bin/script-runner.sh setup-Haha-loop "Implement feature X" --max-iterations 10
 ./bin/script-runner.sh start-http-server start --host 127.0.0.1 --port 8080
 ./bin/script-runner.sh stop-hook
 ```
 
 ```powershell
 # Run on Windows PowerShell:
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha --stdio
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-HaHa-loop "Implement feature X" --max-iterations 10
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha --stdio
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-Haha-loop "Implement feature X" --max-iterations 10
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http-server start --host 127.0.0.1 --port 8080
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook
 ```
@@ -263,8 +263,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook
 ## Links
 
 - [Deployment Guide](./deploy.md) â€” Full installation, MCP configuration, and Streamable HTTP service guide
-- [Source Repository](https://github.com/sheldonrobinson/ha-ha)
+- [Source Repository](https://github.com/sheldonrobinson/Haha)
 - [Agent Plugins Specification](https://agent-plugins.org)
 - [Agent Skills Specification](https://agentskills.io/specification)
 - [Model Context Protocol Specification](https://modelcontextprotocol.io)
+
 

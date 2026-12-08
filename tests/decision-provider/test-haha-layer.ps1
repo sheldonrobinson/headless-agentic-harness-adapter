@@ -1,9 +1,9 @@
-﻿# Parity tests for the HaHa decision-provider orchestration layer (PowerShell).
-# The bash twin lives in tests/decision-provider/test-HaHa-layer.sh and must
+﻿# Parity tests for the Haha decision-provider orchestration layer (PowerShell).
+# The bash twin lives in tests/decision-provider/test-Haha-layer.sh and must
 # produce identical results for hints, monitor checkpoints, status exposure and
 # the hybrid review policy.
 #
-# Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-HaHa-layer.ps1
+# Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-Haha-layer.ps1
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -41,15 +41,15 @@ function Assert-True {
 }
 
 # ---------------------------------------------------------------------------
-# Load the HaHa functions without running the main entry point.
+# Load the Haha functions without running the main entry point.
 # ---------------------------------------------------------------------------
-$env:HA_HA_STATE_BASE = Join-Path ([System.IO.Path]::GetTempPath()) ("HaHa-layer-ps-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $env:HA_HA_STATE_BASE -Force | Out-Null
+$env:Haha_STATE_BASE = Join-Path ([System.IO.Path]::GetTempPath()) ("Haha-layer-ps-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $env:Haha_STATE_BASE -Force | Out-Null
 
-$source = Get-Content (Join-Path $repoRoot 'bin\ha-ha.ps1') -Raw
+$source = Get-Content (Join-Path $repoRoot 'bin\Haha.ps1') -Raw
 $marker = '# MAIN ENTRY POINT'
 $cut = $source.IndexOf($marker)
-if ($cut -lt 0) { throw 'Could not locate the MAIN ENTRY POINT marker in ha-ha.ps1' }
+if ($cut -lt 0) { throw 'Could not locate the MAIN ENTRY POINT marker in Haha.ps1' }
 $prefix = $source.Substring(0, $cut)
 
 # The script derives its own directory from $MyInvocation; when the functions are
@@ -62,17 +62,17 @@ Invoke-Expression $prefix
 
 $session = 'test-session'
 
-Write-Host '== powershell HaHa decision layer =='
+Write-Host '== powershell Haha decision layer =='
 
 # 0. The legacy static JSON profile mechanism has been removed. Only the dynamic
 #    harness catalog remains, and the goal-tree decision model no longer falls
-#    back to the HA_HA_DECISION_* names.
+#    back to the Haha_DECISION_* names.
 Assert-True 'legacy JSON profile directory removed' (-not (Test-Path (Join-Path $repoRoot 'profiles')))
 Assert-True 'legacy Apply-Profile removed' (-not (Get-Command Apply-Profile -ErrorAction SilentlyContinue))
 Assert-True 'legacy Resolve-ProfilePath removed' (-not (Get-Command Resolve-ProfilePath -ErrorAction SilentlyContinue))
 Assert-True 'legacy Get-ProfileValue removed' (-not (Get-Command Get-ProfileValue -ErrorAction SilentlyContinue))
-Assert-Eq 'goal tree model ignores HA_HA_DECISION_MODEL fallback' '' $script:DecisionModel
-Assert-Eq 'goal tree provider ignores HA_HA_DECISION_PROVIDER fallback' '' $script:DecisionProvider
+Assert-Eq 'goal tree model ignores Haha_DECISION_MODEL fallback' '' $script:DecisionModel
+Assert-Eq 'goal tree provider ignores Haha_DECISION_PROVIDER fallback' '' $script:DecisionProvider
 Assert-Eq 'decision service mode default' 'off' $script:DecisionServiceMode
 Assert-Eq 'decision ship threshold default' '0.95' $script:DecisionShipMinProbability
 Assert-Eq 'decision revise threshold default' '0.80' $script:DecisionReviseMinProbability
@@ -145,7 +145,7 @@ $global:RalphStubProviderResult = [ordered]@{
     provider           = 'gemini'
     model              = 'gemini-decision-1'
     status             = 'answered'
-    question           = 'HA_HA_review'
+    question           = 'Haha_review'
     selected           = 'revise'
     decision           = 'REVISE'
     selectedProbability = 0.94
@@ -197,13 +197,13 @@ Assert-Eq 'reviewer confirmed ship not blocked' 'False' $rev.blocked
 Assert-Eq 'reviewer confirmed ship agreement is null' $null $rev.agreement
 
 # ---------------------------------------------------------------------------
-# MCP compatibility: ha_ha_submit_review is unchanged and add_hint exists.
+# MCP compatibility: Haha_submit_review is unchanged and add_hint exists.
 # ---------------------------------------------------------------------------
 $toolText = (Handle-ListTools -Id 1 | Out-String)
-Assert-True 'submit_review tool present' ($toolText.Contains('ha_ha_submit_review'))
-Assert-True 'add_hint tool present' ($toolText.Contains('ha_ha_add_hint'))
+Assert-True 'submit_review tool present' ($toolText.Contains('Haha_submit_review'))
+Assert-True 'add_hint tool present' ($toolText.Contains('Haha_add_hint'))
 $toolsObj = $toolText | ConvertFrom-Json
-$submitTool = @($toolsObj.result.tools | Where-Object { $_.name -eq 'ha_ha_submit_review' })
+$submitTool = @($toolsObj.result.tools | Where-Object { $_.name -eq 'Haha_submit_review' })
 Assert-Eq 'submit_review decision enum' 'SHIP,REVISE' (($submitTool[0].inputSchema.properties.decision.enum) -join ',')
 
 # ---------------------------------------------------------------------------
@@ -361,10 +361,11 @@ Assert-Eq 'checkpoint cleared' $null $afterClear
 Assert-Eq 'default execution mode' 'interactive' 'interactive'
 Assert-Eq 'default max autonomous retries' 3 3
 
-Remove-Item -Recurse -Force $env:HA_HA_STATE_BASE -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $env:Haha_STATE_BASE -ErrorAction SilentlyContinue
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }
 exit 0
+
 
 

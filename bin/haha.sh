@@ -1,6 +1,6 @@
-#!/usr/bin/env bash
-# ha-ha.sh - HaHa Loop Agent Plugin (bash compliant: MCP Server + CLI Orchestration)
-# Cross-platform implementation of the HaHa Loop iterative development technique.
+﻿#!/usr/bin/env bash
+# Haha.sh - Haha Loop Agent Plugin (bash compliant: MCP Server + CLI Orchestration)
+# Cross-platform implementation of the Haha Loop iterative development technique.
 # Sources generic mcp-sdk.sh for shared MCP protocol utilities.
 
 set -eu
@@ -11,20 +11,20 @@ set -eu
 # Only edit PATH if jq is not already found in PATH; uses ${PATH#*dir} substring
 # check (per POSIX shell cheat sheet / TLDP) to avoid duplicate PATH entries.
 if ! command -v jq >/dev/null 2>&1; then
-    for _HA_HA_dir in /opt/homebrew/bin /usr/local/bin "${HOME:-}/.local/bin"; do
-        if [ -n "${_HA_HA_dir}" ] && [ -d "${_HA_HA_dir}" ] && [ "${PATH#*${_HA_HA_dir}}" = "${PATH}" ]; then
-            PATH="${_HA_HA_dir}:${PATH}"
+    for _Haha_dir in /opt/homebrew/bin /usr/local/bin "${HOME:-}/.local/bin"; do
+        if [ -n "${_Haha_dir}" ] && [ -d "${_Haha_dir}" ] && [ "${PATH#*${_Haha_dir}}" = "${PATH}" ]; then
+            PATH="${_Haha_dir}:${PATH}"
         fi
     done
     export PATH
-    unset _HA_HA_dir
+    unset _Haha_dir
 fi
 
 # =============================================================================
 # SOURCE THE GENERIC MCP SDK
 # =============================================================================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MCP_SERVER_NAME="ha-ha"
+MCP_SERVER_NAME="Haha"
 MCP_SERVER_VERSION="1.1.0"
 MCP_SDK_SOURCED="true"
 . "${SCRIPT_DIR}/mcp-sdk.sh"
@@ -35,45 +35,45 @@ MCP_SDK_SOURCED="true"
 # =============================================================================
 PLUGIN_ROOT="${PLUGIN_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 WORKSPACE="${WORKSPACE:-${PLUGIN_ROOT}}"
-HA_HA_STATE_BASE="${HA_HA_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
-HA_HA_STATE_BASE="${HA_HA_STATE_BASE:-${WORKSPACE}/.HaHa}"
-HA_HA_RECIPE_DIR="${HA_HA_RECIPE_DIR:-${PLUGIN_ROOT}/recipes}"
+Haha_STATE_BASE="${Haha_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
+Haha_STATE_BASE="${Haha_STATE_BASE:-${WORKSPACE}/.Haha}"
+Haha_RECIPE_DIR="${Haha_RECIPE_DIR:-${PLUGIN_ROOT}/recipes}"
 SAFE_COMMANDS="ls pwd echo date cat mkdir rm cp mv jq"
 CMD_TIMEOUT=30
 
 # Rate limit & retry configuration
-HA_HA_MAX_RETRIES="${HA_HA_MAX_RETRIES:-3}"
-HA_HA_INITIAL_BACKOFF="${HA_HA_INITIAL_BACKOFF:-5}"
-HA_HA_THROTTLE_DELAY="${HA_HA_THROTTLE_DELAY:-0}"
+Haha_MAX_RETRIES="${Haha_MAX_RETRIES:-3}"
+Haha_INITIAL_BACKOFF="${Haha_INITIAL_BACKOFF:-5}"
+Haha_THROTTLE_DELAY="${Haha_THROTTLE_DELAY:-0}"
 
 # Environment variable defaults
-WORKER_MODEL="${HA_HA_WORKER_MODEL:-}"
-WORKER_PROVIDER="${HA_HA_WORKER_PROVIDER:-}"
-WORKER_AGENT="${HA_HA_WORKER_AGENT:-goose}"
-REVIEWER_MODEL="${HA_HA_REVIEWER_MODEL:-}"
-REVIEWER_PROVIDER="${HA_HA_REVIEWER_PROVIDER:-}"
-REVIEWER_AGENT="${HA_HA_REVIEWER_AGENT:-goose}"
-MAX_ITERATIONS="${HA_HA_MAX_ITERATIONS:-10}"
-WORK_GUIDELINES="${HA_HA_WORK_GUIDELINES:-${HA_HA_RECIPE_DIR}/HaHa-work.yaml}"
-REVIEW_GUIDELINES="${HA_HA_REVIEW_GUIDELINES:-${HA_HA_RECIPE_DIR}/HaHa-review.yaml}"
-MONITOR_MODEL="${HA_HA_MONITOR_MODEL:-}"
-MONITOR_PROVIDER="${HA_HA_MONITOR_PROVIDER:-${HA_HA_MONITON_PROVIDER:-}}"
-MONITOR_AGENT="${HA_HA_MONITOR_AGENT:-goose}"
+WORKER_MODEL="${Haha_WORKER_MODEL:-}"
+WORKER_PROVIDER="${Haha_WORKER_PROVIDER:-}"
+WORKER_AGENT="${Haha_WORKER_AGENT:-goose}"
+REVIEWER_MODEL="${Haha_REVIEWER_MODEL:-}"
+REVIEWER_PROVIDER="${Haha_REVIEWER_PROVIDER:-}"
+REVIEWER_AGENT="${Haha_REVIEWER_AGENT:-goose}"
+MAX_ITERATIONS="${Haha_MAX_ITERATIONS:-10}"
+WORK_GUIDELINES="${Haha_WORK_GUIDELINES:-${Haha_RECIPE_DIR}/Haha-work.yaml}"
+REVIEW_GUIDELINES="${Haha_REVIEW_GUIDELINES:-${Haha_RECIPE_DIR}/Haha-review.yaml}"
+MONITOR_MODEL="${Haha_MONITOR_MODEL:-}"
+MONITOR_PROVIDER="${Haha_MONITOR_PROVIDER:-${Haha_MONITON_PROVIDER:-}}"
+MONITOR_AGENT="${Haha_MONITOR_AGENT:-goose}"
 # The typed Decisions API provider layer (decision-provider.sh) owns
-# HA_HA_DECISION_MODE / HA_HA_DECISION_PROVIDER / HA_HA_DECISION_MODEL. The goal
+# Haha_DECISION_MODE / Haha_DECISION_PROVIDER / Haha_DECISION_MODEL. The goal
 # tree decision model is configured independently through the dedicated
-# HA_HA_GOAL_DECISION_* variables and never reads the HA_HA_DECISION_* names.
-DECISION_SERVICE_MODE="${HA_HA_DECISION_MODE:-off}"
-DECISION_SERVICE_PROVIDER="${HA_HA_DECISION_PROVIDER:-}"
-DECISION_SERVICE_MODEL="${HA_HA_DECISION_MODEL:-}"
-DECISION_SHIP_MIN_PROBABILITY="${HA_HA_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
-DECISION_REVISE_MIN_PROBABILITY="${HA_HA_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
-DECISION_TIMEOUT_SECONDS="${HA_HA_DECISION_TIMEOUT_SECONDS:-30}"
+# Haha_GOAL_DECISION_* variables and never reads the Haha_DECISION_* names.
+DECISION_SERVICE_MODE="${Haha_DECISION_MODE:-off}"
+DECISION_SERVICE_PROVIDER="${Haha_DECISION_PROVIDER:-}"
+DECISION_SERVICE_MODEL="${Haha_DECISION_MODEL:-}"
+DECISION_SHIP_MIN_PROBABILITY="${Haha_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
+DECISION_REVISE_MIN_PROBABILITY="${Haha_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
+DECISION_TIMEOUT_SECONDS="${Haha_DECISION_TIMEOUT_SECONDS:-30}"
 
-DECISION_MODEL="${HA_HA_GOAL_DECISION_MODEL:-}"
-DECISION_PROVIDER="${HA_HA_GOAL_DECISION_PROVIDER:-}"
-DECISION_AGENT="${HA_HA_GOAL_DECISION_AGENT:-goose}"
-DECISION_STRATEGY="${HA_HA_GOAL_DECISION_STRATEGY:-goal-tree}"
+DECISION_MODEL="${Haha_GOAL_DECISION_MODEL:-}"
+DECISION_PROVIDER="${Haha_GOAL_DECISION_PROVIDER:-}"
+DECISION_AGENT="${Haha_GOAL_DECISION_AGENT:-goose}"
+DECISION_STRATEGY="${Haha_GOAL_DECISION_STRATEGY:-goal-tree}"
 
 DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
 
@@ -203,7 +203,7 @@ fi
 # SESSION STATE MANAGEMENT
 # =============================================================================
 get_state_dir() {
-    echo "${HA_HA_STATE_BASE}/${1:-default}"
+    echo "${Haha_STATE_BASE}/${1:-default}"
 }
 
 get_state_file() {
@@ -225,7 +225,7 @@ is_rate_limit_error() {
 
 # Rate throttling helper
 apply_rate_throttling() {
-    _throttle_delay="${1:-${HA_HA_THROTTLE_DELAY}}"
+    _throttle_delay="${1:-${Haha_THROTTLE_DELAY}}"
     if [ "${_throttle_delay}" -gt 0 ]; then
         sleep "${_throttle_delay}"
     fi
@@ -237,9 +237,9 @@ execute_llm_with_retry() {
     _elr_session="$2"
     shift 2
 
-    _elr_max_retries="${HA_HA_MAX_RETRIES}"
-    _elr_initial_backoff="${HA_HA_INITIAL_BACKOFF}"
-    _elr_throttle_delay="${HA_HA_THROTTLE_DELAY}"
+    _elr_max_retries="${Haha_MAX_RETRIES}"
+    _elr_initial_backoff="${Haha_INITIAL_BACKOFF}"
+    _elr_throttle_delay="${Haha_THROTTLE_DELAY}"
 
     if [ -n "${_elr_session}" ] && [ "${_elr_session}" != "default" ]; then
         _elr_cfg=$(get_config "${_elr_session}")
@@ -736,7 +736,7 @@ switch_adaptive_profile() {
             _sap_cur_ib=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.initialBackoff // empty' 2>/dev/null || echo "")
             _sap_cur_td=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.throttleDelay // empty' 2>/dev/null || echo "")
             _sap_cur_mr=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.maxRetries // empty' 2>/dev/null || echo "")
-            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${HA_HA_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${HA_HA_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${HA_HA_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
+            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${Haha_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${Haha_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${Haha_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
             ;;
         *)
             echo "[ERROR] Unknown harness profile: ${_sap_new} (expected <harness>|<tier>)" >&2
@@ -773,7 +773,7 @@ set_task() {
     _st_file="$(get_state_file "${_st_session}" "task.json")"
     jq -n --arg task "${_st_task}" --arg createdAt "$(date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")" \
         '{task: $task, createdAt: $createdAt}' > "${_st_file}"
-    rm -f "$(get_state_file "${_st_session}" "HaHa-BLOCKED.md")"
+    rm -f "$(get_state_file "${_st_session}" "Haha-BLOCKED.md")"
 }
 
 get_task() {
@@ -946,7 +946,7 @@ call_llm_decision() {
         _cd_agent="${DECISION_AGENT:-goose}"
     fi
 
-    _cd_prompt="You are the DECISION MODEL in a HaHa Loop iteration ${_cd_iter}.
+    _cd_prompt="You are the DECISION MODEL in a Haha Loop iteration ${_cd_iter}.
 Task: ${_cd_task}
 "
     if [ -n "${_cd_work}" ]; then
@@ -1130,7 +1130,7 @@ get_status() {
     _gs_cfg=$(get_config "${_gs_session}")
 
     _gs_blocked="false"
-    if [ -f "$(get_state_file "${_gs_session}" "HaHa-BLOCKED.md")" ]; then
+    if [ -f "$(get_state_file "${_gs_session}" "Haha-BLOCKED.md")" ]; then
         _gs_blocked="true"
     fi
 
@@ -1209,7 +1209,7 @@ get_status() {
         _gs_decision_service_metadata="${_gs_ds_meta}"
     fi
     _gs_pending_hints="[]"
-    _gs_hints=$(get_HA_HA_hints "${_gs_session}")
+    _gs_hints=$(get_Haha_hints "${_gs_session}")
     if [ -n "${_gs_hints}" ]; then
         _gs_pending_hints="${_gs_hints}"
     fi
@@ -1370,7 +1370,7 @@ reset_session() {
 
 block_iteration() {
     ensure_state_dir "${1}"
-    echo "${2}" > "$(get_state_file "${1}" "HaHa-BLOCKED.md")"
+    echo "${2}" > "$(get_state_file "${1}" "Haha-BLOCKED.md")"
 }
 
 # =============================================================================
@@ -1388,7 +1388,7 @@ call_llm_worker() {
     _clw_existing="${9:-false}"
     _clw_hints="${10:-}"
 
-    _clw_prompt="You are the WORKER in a HaHa Loop iteration ${_clw_iter}.
+    _clw_prompt="You are the WORKER in a Haha Loop iteration ${_clw_iter}.
 
 Task: ${_clw_task}"
 
@@ -1482,7 +1482,7 @@ call_llm_reviewer() {
     _clr_hints="${11:-}"
     _clr_forced="${12:-}"
 
-    _clr_prompt="You are the REVIEWER in a HaHa Loop iteration ${_clr_iter}.
+    _clr_prompt="You are the REVIEWER in a Haha Loop iteration ${_clr_iter}.
 
 Original Task: ${_clr_task}
 
@@ -1763,9 +1763,9 @@ ${_pro_output}"
 # =============================================================================
 # DECISION PROVIDER LAYER (typed Decisions API around the generative reviewer)
 # =============================================================================
-# Mirrors the PowerShell implementation in ha-ha.ps1. The Decisions
+# Mirrors the PowerShell implementation in Haha.ps1. The Decisions
 # APIs return typed judgments and probabilities, never the actionable written
-# feedback HaHa requires on REVISE, so the generative reviewer remains
+# feedback Haha requires on REVISE, so the generative reviewer remains
 # responsible for feedback, confirmation and fallback.
 #
 # Modes:
@@ -1773,7 +1773,7 @@ ${_pro_output}"
 #   shadow - call both, the existing reviewer decides, record agreement etc.
 #   hybrid - the typed judgment routes the review, conservatively
 
-get_HA_HA_hints() {
+get_Haha_hints() {
     _grh_file="$(get_state_file "${1:-default}" "hints.json")"
     if [ ! -f "${_grh_file}" ]; then
         echo "[]"
@@ -1784,7 +1784,7 @@ get_HA_HA_hints() {
     echo "${_grh_out}"
 }
 
-add_HA_HA_hint() {
+add_Haha_hint() {
     _arh_session="${1:-default}"
     _arh_text="${2:-}"
     _arh_type="${3:-guidance}"
@@ -1812,8 +1812,8 @@ add_HA_HA_hint() {
     echo "${_arh_hint}"
 }
 
-get_HA_HA_hint_text() {
-    _grht_hints=$(get_HA_HA_hints "${1:-default}")
+get_Haha_hint_text() {
+    _grht_hints=$(get_Haha_hints "${1:-default}")
     _grht_text=$(printf '%s' "${_grht_hints}" | jq -r 'map("- [" + (.type // "guidance") + "] " + (.text // "")) | join("\n")' 2>/dev/null || echo "")
     echo "${_grht_text}"
 }
@@ -1889,8 +1889,8 @@ get_decision_service_metadata() {
     cat "${_gdsm_file}"
 }
 
-invoke_HA_HA_monitor_stage() {
-    # invoke_HA_HA_monitor_stage <session> <stage> <iteration> <task> <work> <summary> <feedback> <guidelines> [hints_json]
+invoke_Haha_monitor_stage() {
+    # invoke_Haha_monitor_stage <session> <stage> <iteration> <task> <work> <summary> <feedback> <guidelines> [hints_json]
     _irms_session="${1:-default}"
     _irms_stage="${2:-work}"
     _irms_iteration="${3:-1}"
@@ -1911,7 +1911,7 @@ invoke_HA_HA_monitor_stage() {
     _irms_model=$(printf '%s' "${_irms_settings}" | jq -r '.model // ""')
     _irms_supported=$(printf '%s' "${_irms_settings}" | jq -r '.supported // false')
 
-    _irms_hint_text=$(get_HA_HA_hint_text "${_irms_session}")
+    _irms_hint_text=$(get_Haha_hint_text "${_irms_session}")
 
     # The decision provider is a callable service - the monitor can invoke it
     # directly to check whether it should interrupt the current stage.
@@ -1923,7 +1923,7 @@ invoke_HA_HA_monitor_stage() {
     fi
 
     _irms_evidence=$(dp_new_evidence "${_irms_task}" "${_irms_work}" "${_irms_summary}" "${_irms_feedback}" "${_irms_guidelines}" "" "monitor" "${_irms_iteration}" "${_irms_hints}")
-    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "HA_HA_monitor" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
+    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "Haha_monitor" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
 
     # Provider supplied hints are persisted and injected into later stages.
     _irms_provider_hints=$(printf '%s' "${_irms_normalized}" | jq -c '.hints // []' 2>/dev/null || echo "[]")
@@ -1932,12 +1932,12 @@ invoke_HA_HA_monitor_stage() {
     while [ "${_irms_n}" -lt "${_irms_hint_count}" ]; do
         _irms_hint=$(printf '%s' "${_irms_provider_hints}" | jq -r --argjson i "${_irms_n}" '.[$i] // empty' 2>/dev/null || echo "")
         if [ -n "${_irms_hint}" ]; then
-            add_HA_HA_hint "${_irms_session}" "${_irms_hint}" "guidance" "decision-provider" >/dev/null || true
+            add_Haha_hint "${_irms_session}" "${_irms_hint}" "guidance" "decision-provider" >/dev/null || true
         fi
         _irms_n=$((_irms_n + 1))
     done
     if [ "${_irms_hint_count}" -gt 0 ]; then
-        _irms_hint_text=$(get_HA_HA_hint_text "${_irms_session}")
+        _irms_hint_text=$(get_Haha_hint_text "${_irms_session}")
     fi
 
     _irms_verdict=$(dp_thresholds "${_irms_normalized}" "${_irms_settings}")
@@ -1968,8 +1968,8 @@ invoke_HA_HA_monitor_stage() {
         '{action:"continue",interrupted:false,reason:$reason,hints:$hints,hintText:$hintText,decision:$decision}'
 }
 
-invoke_generative_HA_HA_review() {
-    # invoke_generative_HA_HA_review <task> <work> <summary> <iteration> <session> \
+invoke_generative_Haha_review() {
+    # invoke_generative_Haha_review <task> <work> <summary> <iteration> <session> \
     #   <reviewerModel> <reviewerProvider> <reviewerAgent> <reviewGuidelines> \
     #   [monitorModel] [monitorProvider] [monitorAgent] [existing] [hints] [forcedDecision]
     _igrr_task="$1"
@@ -2017,8 +2017,8 @@ invoke_generative_HA_HA_review() {
         '{decision:$decision,feedback:$feedback,raw:$raw,failed:$failed}'
 }
 
-invoke_HA_HA_review() {
-    # invoke_HA_HA_review <task> <work> <summary> <feedback> <iteration> <session> \
+invoke_Haha_review() {
+    # invoke_Haha_review <task> <work> <summary> <feedback> <iteration> <session> \
     #   <reviewerModel> <reviewerProvider> <reviewerAgent> <reviewGuidelines> \
     #   [monitorModel] [monitorProvider] [monitorAgent] [existing] [hints] [reportedTests]
     _irr_task="$1"
@@ -2040,7 +2040,7 @@ invoke_HA_HA_review() {
 
     # The decision provider is now a standalone callable service - it is NOT
     # invoked here. The generative reviewer handles the actual review.
-    _irr_gen=$(invoke_generative_HA_HA_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+    _irr_gen=$(invoke_generative_Haha_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
     jq -nc --argjson gen "${_irr_gen}" \
         '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:null}'
 }
@@ -2056,7 +2056,7 @@ run_cli() {
     _rc_max_autonomous_retries=3
     _rc_max_iter_set="false"
     _rc_agent_set="false"
-    _rc_cur_prof="${HA_HA_PROFILE:-}"
+    _rc_cur_prof="${Haha_PROFILE:-}"
     _rc_cli_prof=""
     _rc_wm="${WORKER_MODEL}"
     _rc_wp="${WORKER_PROVIDER}"
@@ -2070,9 +2070,9 @@ run_cli() {
     _rc_mm="${MONITOR_MODEL}"
     _rc_mp="${MONITOR_PROVIDER}"
     _rc_ma="${MONITOR_AGENT}"
-    _rc_retries="${HA_HA_MAX_RETRIES}"
-    _rc_backoff="${HA_HA_INITIAL_BACKOFF}"
-    _rc_throttle="${HA_HA_THROTTLE_DELAY}"
+    _rc_retries="${Haha_MAX_RETRIES}"
+    _rc_backoff="${Haha_INITIAL_BACKOFF}"
+    _rc_throttle="${Haha_THROTTLE_DELAY}"
     _rc_task_in=""
     _rc_workspace="${WORKSPACE}"
 
@@ -2087,24 +2087,24 @@ run_cli() {
                 echo ""
                 echo "Options:"
                 echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, plus, lite)"
-                echo "  --worker-model MODEL         Worker model (default: \$HA_HA_WORKER_MODEL)"
-                echo "  --worker-provider PROVIDER   Worker provider (default: \$HA_HA_WORKER_PROVIDER)"
-                echo "  --worker-agent AGENT         Worker agent (default: \$HA_HA_WORKER_AGENT)"
-                echo "  --reviewer-model MODEL       Reviewer model (default: \$HA_HA_REVIEWER_MODEL)"
-                echo "  --reviewer-provider PROVIDER Reviewer provider (default: \$HA_HA_REVIEWER_PROVIDER)"
-                echo "  --reviewer-agent AGENT       Reviewer agent (default: \$HA_HA_REVIEWER_AGENT)"
-                echo "  --monitor-model MODEL        Monitor model (default: \$HA_HA_MONITOR_MODEL)"
-                echo "  --monitor-provider PROVIDER  Monitor provider (default: \$HA_HA_MONITOR_PROVIDER)"
-                echo "  --monitor-agent AGENT        Monitor agent (default: \$HA_HA_MONITOR_AGENT)"
-                echo "  --max-iterations N           Max iterations, -1 for infinite (default: \$HA_HA_MAX_ITERATIONS)"
+                echo "  --worker-model MODEL         Worker model (default: \$Haha_WORKER_MODEL)"
+                echo "  --worker-provider PROVIDER   Worker provider (default: \$Haha_WORKER_PROVIDER)"
+                echo "  --worker-agent AGENT         Worker agent (default: \$Haha_WORKER_AGENT)"
+                echo "  --reviewer-model MODEL       Reviewer model (default: \$Haha_REVIEWER_MODEL)"
+                echo "  --reviewer-provider PROVIDER Reviewer provider (default: \$Haha_REVIEWER_PROVIDER)"
+                echo "  --reviewer-agent AGENT       Reviewer agent (default: \$Haha_REVIEWER_AGENT)"
+                echo "  --monitor-model MODEL        Monitor model (default: \$Haha_MONITOR_MODEL)"
+                echo "  --monitor-provider PROVIDER  Monitor provider (default: \$Haha_MONITOR_PROVIDER)"
+                echo "  --monitor-agent AGENT        Monitor agent (default: \$Haha_MONITOR_AGENT)"
+                echo "  --max-iterations N           Max iterations, -1 for infinite (default: \$Haha_MAX_ITERATIONS)"
                 echo "  -i                           Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers."
                 echo "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
-                echo "  --work-guidelines FILE       Work guidelines/recipe file (default: \$HA_HA_WORK_GUIDELINES)"
-                echo "  --review-guidelines FILE     Review guidelines/recipe file (default: \$HA_HA_REVIEW_GUIDELINES)"
+                echo "  --work-guidelines FILE       Work guidelines/recipe file (default: \$Haha_WORK_GUIDELINES)"
+                echo "  --review-guidelines FILE     Review guidelines/recipe file (default: \$Haha_REVIEW_GUIDELINES)"
                 echo "  --session-id ID              Session ID (default: auto-generated)"
-                echo "  --max-retries N              Max retry attempts for rate limits (default: \$HA_HA_MAX_RETRIES)"
-                echo "  --initial-backoff N          Initial backoff seconds for retries (default: \$HA_HA_INITIAL_BACKOFF)"
-                echo "  --throttle-delay N           Delay between requests in seconds (default: \$HA_HA_THROTTLE_DELAY)"
+                echo "  --max-retries N              Max retry attempts for rate limits (default: \$Haha_MAX_RETRIES)"
+                echo "  --initial-backoff N          Initial backoff seconds for retries (default: \$Haha_INITIAL_BACKOFF)"
+                echo "  --throttle-delay N           Delay between requests in seconds (default: \$Haha_THROTTLE_DELAY)"
                 echo "  --enable-adaptive            Enable adaptive profile switching"
                 echo "  --adaptive-strategy STRATEGY Adaptive strategy: quality, price, or balanced (default: balanced)"
                 echo "  --workspace DIR              Workspace directory (default: current working directory)"
@@ -2167,15 +2167,15 @@ run_cli() {
                 shift 2
                 ;;
             --max-retries)
-                _rc_retries="${2:-${HA_HA_MAX_RETRIES}}"
+                _rc_retries="${2:-${Haha_MAX_RETRIES}}"
                 shift 2
                 ;;
             --initial-backoff)
-                _rc_backoff="${2:-${HA_HA_INITIAL_BACKOFF}}"
+                _rc_backoff="${2:-${Haha_INITIAL_BACKOFF}}"
                 shift 2
                 ;;
             --throttle-delay)
-                _rc_throttle="${2:-${HA_HA_THROTTLE_DELAY}}"
+                _rc_throttle="${2:-${Haha_THROTTLE_DELAY}}"
                 shift 2
                 ;;
             --enable-adaptive)
@@ -2214,21 +2214,21 @@ run_cli() {
         esac
     done
 
-    HA_HA_MAX_RETRIES="${_rc_retries}"
-    HA_HA_INITIAL_BACKOFF="${_rc_backoff}"
-    HA_HA_THROTTLE_DELAY="${_rc_throttle}"
+    Haha_MAX_RETRIES="${_rc_retries}"
+    Haha_INITIAL_BACKOFF="${_rc_backoff}"
+    Haha_THROTTLE_DELAY="${_rc_throttle}"
 
     if [ -n "${_rc_workspace}" ]; then
         WORKSPACE="$(cd "${_rc_workspace}" 2>/dev/null && pwd || echo "${_rc_workspace}")"
-        HA_HA_STATE_BASE="${WORKSPACE}/.HaHa"
+        Haha_STATE_BASE="${WORKSPACE}/.Haha"
     fi
 
-    if [ -n "${_rc_cli_prof}" ] || [ -n "${HA_HA_PROFILE:-}" ]; then
+    if [ -n "${_rc_cli_prof}" ] || [ -n "${Haha_PROFILE:-}" ]; then
         if [ -n "${_rc_cli_prof}" ]; then
             _rc_prof_name="${_rc_cli_prof}"
             _rc_prof_fatal="true"
         else
-            _rc_prof_name="${HA_HA_PROFILE:-}"
+            _rc_prof_name="${Haha_PROFILE:-}"
             _rc_prof_fatal="false"
         fi
 
@@ -2255,7 +2255,7 @@ run_cli() {
                 echo "[ERROR] Unknown harness profile: ${_rc_prof_name} (expected <harness>|<tier>; available: $(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | sort | tr '\n' ' '))" >&2
                 exit 1
             fi
-            echo "[WARNING] HA_HA_PROFILE '${_rc_prof_name}' is not a known harness" >&2
+            echo "[WARNING] Haha_PROFILE '${_rc_prof_name}' is not a known harness" >&2
         fi
     fi
 
@@ -2328,7 +2328,7 @@ run_cli() {
         if [ "${_rc_confirm}" != "y" ] && [ "${_rc_confirm}" != "Y" ]; then exit 1; fi
     fi
 
-    _rc_session="${CLI_SESSION_ID:-HaHa-$(date +%s)}"
+    _rc_session="${CLI_SESSION_ID:-Haha-$(date +%s)}"
     echo "Session: ${_rc_session}"
     echo "Task: ${_rc_task}"
     echo "Worker: ${_rc_wm} (${_rc_wp}) via ${_rc_wa}"
@@ -2425,7 +2425,7 @@ run_cli() {
         fi
 
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
-        _rc_monitor_work=$(invoke_HA_HA_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+        _rc_monitor_work=$(invoke_Haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
         _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
         _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
         _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
@@ -2452,7 +2452,7 @@ run_cli() {
                         fi
                     fi
                     add_hint "${_rc_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _rc_monitor_work=$(invoke_HA_HA_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+                    _rc_monitor_work=$(invoke_Haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
                     _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
                     if [ "${_rc_mw_interrupted}" != "true" ]; then
                         _rc_autonomous_resolved="true"
@@ -2466,7 +2466,7 @@ run_cli() {
                     exit 1
                 fi
                 # Re-check monitor after resolution
-                _rc_monitor_work=$(invoke_HA_HA_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+                _rc_monitor_work=$(invoke_Haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
                 _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
                 _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
                 _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
@@ -2572,7 +2572,7 @@ run_cli() {
         echo "Reviewer: ${_rc_rm} (${_rc_rp}) via ${_rc_ra}"
 
         # --- MONITOR STAGE (wraps the Review stage) ---
-        _rc_monitor_review=$(invoke_HA_HA_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+        _rc_monitor_review=$(invoke_Haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
         _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
         _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
         _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
@@ -2599,7 +2599,7 @@ run_cli() {
                         fi
                     fi
                     add_hint "${_rc_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _rc_monitor_review=$(invoke_HA_HA_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+                    _rc_monitor_review=$(invoke_Haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
                     _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
                     if [ "${_rc_mr_interrupted}" != "true" ]; then
                         _rc_autonomous_resolved="true"
@@ -2613,7 +2613,7 @@ run_cli() {
                     exit 1
                 fi
                 # Re-check monitor after resolution
-                _rc_monitor_review=$(invoke_HA_HA_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+                _rc_monitor_review=$(invoke_Haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
                 _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
                 _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
                 _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
@@ -2641,7 +2641,7 @@ run_cli() {
             fi
         fi
 
-        _rc_review=$(invoke_HA_HA_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+        _rc_review=$(invoke_Haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
 
         _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
         if [ "${_rc_failed}" = "true" ]; then
@@ -2665,7 +2665,7 @@ run_cli() {
                     fi
                     add_hint "${_rc_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
                     sleep "${_rc_backoff}"
-                    _rc_review=$(invoke_HA_HA_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+                    _rc_review=$(invoke_Haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
                     _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
                     if [ "${_rc_failed}" != "true" ]; then
                         _rc_rrl_resolved="true"
@@ -2685,7 +2685,7 @@ run_cli() {
                         _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
                     fi
                     echo "[ADAPTIVE] Retrying review phase with upgraded profile '${_rc_cur_prof}'" >&2
-                    _rc_review=$(invoke_HA_HA_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+                    _rc_review=$(invoke_Haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
                     _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
                 fi
             fi
@@ -2850,7 +2850,7 @@ run_cli() {
 # =============================================================================
 # MCP SERVER TOOL HANDLERS
 # =============================================================================
-handle_HA_HA_initialize() {
+handle_Haha_initialize() {
     _hri_id="${1}"
     _hri_params="${2:-"{}"}"
 
@@ -2896,7 +2896,7 @@ handle_HA_HA_initialize() {
     _hri_status=$(get_status "${_hri_session}" "${_hri_max_iter}")
 
     _hri_res=$(jq -n \
-        --arg msg "HaHa Loop initialized for session \"${_hri_session}\"" \
+        --arg msg "Haha Loop initialized for session \"${_hri_session}\"" \
         --argjson status "${_hri_status}" \
         --argjson validation "${_hri_val}" \
         --argjson enforced "${_hri_enforced}" \
@@ -2913,7 +2913,7 @@ handle_get_task() {
     _hgt_task=$(get_task "${_hgt_session}")
 
     if [ -z "${_hgt_task}" ]; then
-        json_response "${_hgt_id}" "" "$(mcp_error -32602 "No task found. Initialize the session first with ha_ha_initialize.")"
+        json_response "${_hgt_id}" "" "$(mcp_error -32602 "No task found. Initialize the session first with Haha_initialize.")"
         return
     fi
 
@@ -3052,7 +3052,7 @@ handle_add_hint() {
         json_response "${_hah_id}" "" "$(mcp_error -32602 "text is required")"
         return
     fi
-    _hah_hint=$(add_HA_HA_hint "${_hah_session}" "${_hah_text}" "${_hah_type}" "${_hah_source}")
+    _hah_hint=$(add_Haha_hint "${_hah_session}" "${_hah_text}" "${_hah_type}" "${_hah_source}")
     _hah_status=$(get_status "${_hah_session}")
     _hah_res=$(jq -n --arg msg "Hint added. It will be injected into the next Work and Review stages." \
         --argjson hint "${_hah_hint}" --argjson status "${_hah_status}" \
@@ -3069,7 +3069,7 @@ handle_resume() {
     if [ "${_hr_interactive}" = "true" ]; then _hr_mode="interactive"; fi
     _hr_max_retries=$(printf '%s\n' "${_hr_params}" | jq -r '.maxAutonomousRetries // 3')
 
-    _hr_checkpoint_file="${_PLUGIN_ROOT}/.HaHa/${_hr_session}/monitor-checkpoint.json"
+    _hr_checkpoint_file="${_PLUGIN_ROOT}/.Haha/${_hr_session}/monitor-checkpoint.json"
     if [ ! -f "${_hr_checkpoint_file}" ]; then
         json_response "${_hr_id}" "" "$(mcp_error -32602 "No checkpoint found for session. Nothing to resume.")"
         return
@@ -3101,7 +3101,7 @@ handle_resume() {
 }
 
 # Source the headless harness adapter module
-. "${SCRIPT_DIR}/ha-harness-adapter.sh"
+. "${SCRIPT_DIR}/Haharness-adapter.sh"
 
 handle_harness_adapter_run() {
     _hdr_id="${1}"
@@ -3119,7 +3119,7 @@ handle_harness_adapter_run() {
         return
     fi
 
-    _hdr_result=$(invoke_HA_HA_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}")
+    _hdr_result=$(invoke_Haha_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}")
     json_response "${_hdr_id}" "${_hdr_result}"
 }
 
@@ -3131,7 +3131,7 @@ handle_get_config() {
     _hgc_cfg=$(get_config "${_hgc_session}")
 
     if [ -z "${_hgc_cfg}" ]; then
-        json_response "${_hgc_id}" "" "$(mcp_error -32602 "No configuration found. Initialize the session first with ha_ha_initialize.")"
+        json_response "${_hgc_id}" "" "$(mcp_error -32602 "No configuration found. Initialize the session first with Haha_initialize.")"
         return
     fi
 
@@ -3217,7 +3217,7 @@ handle_run() {
 
     # --- Resume support for handle_run ---
     _hrun_resume_from_iter=1
-    _hrun_checkpoint_file="${_PLUGIN_ROOT}/.HaHa/${_hrun_session}/monitor-checkpoint.json"
+    _hrun_checkpoint_file="${_PLUGIN_ROOT}/.Haha/${_hrun_session}/monitor-checkpoint.json"
     if [ -f "${_hrun_checkpoint_file}" ]; then
         _hrun_ckpt_status=$(printf '%s' "$(cat "${_hrun_checkpoint_file}")" | jq -r '.status // empty' 2>/dev/null || echo "")
         if [ "${_hrun_ckpt_status}" = "interrupted" ]; then
@@ -3273,7 +3273,7 @@ handle_run() {
         fi
 
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
-        _hrun_monitor_work=$(invoke_HA_HA_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+        _hrun_monitor_work=$(invoke_Haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
         _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
         _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
         _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
@@ -3298,7 +3298,7 @@ handle_run() {
                         fi
                     fi
                     add_hint "${_hrun_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _hrun_monitor_work=$(invoke_HA_HA_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+                    _hrun_monitor_work=$(invoke_Haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
                     _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
                     if [ "${_hrun_mw_interrupted}" != "true" ]; then
                         _hrun_autonomous_resolved="true"
@@ -3316,7 +3316,7 @@ handle_run() {
                     return
                 fi
                 # Re-check monitor after resolution
-                _hrun_monitor_work=$(invoke_HA_HA_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+                _hrun_monitor_work=$(invoke_Haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
                 _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
                 _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
                 _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
@@ -3411,7 +3411,7 @@ handle_run() {
         set_work "${_hrun_session}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_i}"
 
         # --- MONITOR STAGE (wraps the Review stage) ---
-        _hrun_monitor_review=$(invoke_HA_HA_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+        _hrun_monitor_review=$(invoke_Haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
         _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
         _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
         _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
@@ -3436,7 +3436,7 @@ handle_run() {
                         fi
                     fi
                     add_hint "${_hrun_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _hrun_monitor_review=$(invoke_HA_HA_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+                    _hrun_monitor_review=$(invoke_Haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
                     _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
                     if [ "${_hrun_mr_interrupted}" != "true" ]; then
                         _hrun_autonomous_resolved="true"
@@ -3454,7 +3454,7 @@ handle_run() {
                     return
                 fi
                 # Re-check monitor after resolution
-                _hrun_monitor_review=$(invoke_HA_HA_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+                _hrun_monitor_review=$(invoke_Haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
                 _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
                 _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
                 _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
@@ -3478,7 +3478,7 @@ handle_run() {
             fi
         fi
 
-        _hrun_review=$(invoke_HA_HA_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+        _hrun_review=$(invoke_Haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
 
         _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
         _hrun_rrl_resolved="false"
@@ -3501,7 +3501,7 @@ handle_run() {
                     fi
                     add_hint "${_hrun_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
                     sleep "${_hrun_backoff}"
-                    _hrun_review=$(invoke_HA_HA_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+                    _hrun_review=$(invoke_Haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
                     _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
                     if [ "${_hrun_failed}" != "true" ]; then
                         _hrun_rrl_resolved="true"
@@ -3520,7 +3520,7 @@ handle_run() {
                         _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
                         _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
                     fi
-                    _hrun_review=$(invoke_HA_HA_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+                    _hrun_review=$(invoke_Haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
                     _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
                 fi
             fi
@@ -3662,13 +3662,13 @@ handle_run() {
     json_response "${_hrun_id}" "${_hrun_res}"
 }
 
-# Override SDK handle_tools_list to expose the 11 HaHa Loop MCP tools
+# Override SDK handle_tools_list to expose the 11 Haha Loop MCP tools
 handle_tools_list() {
     _htl_id="${1}"
     _htl_tools='[
   {
-    "name": "ha_ha_initialize",
-    "description": "Initialize a new HaHa Loop session with a task, model configuration, and guidelines",
+    "name": "Haha_initialize",
+    "description": "Initialize a new Haha Loop session with a task, model configuration, and guidelines",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3692,7 +3692,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_get_task",
+    "name": "Haha_get_task",
     "description": "Get the current task for the worker phase",
     "inputSchema": {
       "type": "object",
@@ -3702,7 +3702,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_submit_work",
+    "name": "Haha_submit_work",
     "description": "Submit work results and summary from worker phase",
     "inputSchema": {
       "type": "object",
@@ -3716,7 +3716,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_get_work",
+    "name": "Haha_get_work",
     "description": "Get worker'\''s submitted work for reviewer phase",
     "inputSchema": {
       "type": "object",
@@ -3726,7 +3726,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_submit_review",
+    "name": "Haha_submit_review",
     "description": "Submit review decision (SHIP or REVISE) with feedback",
     "inputSchema": {
       "type": "object",
@@ -3740,7 +3740,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_get_feedback",
+    "name": "Haha_get_feedback",
     "description": "Get reviewer feedback for next iteration",
     "inputSchema": {
       "type": "object",
@@ -3750,7 +3750,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_decide",
+    "name": "Haha_decide",
     "description": "Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE",
     "inputSchema": {
       "type": "object",
@@ -3766,7 +3766,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_add_hint",
+    "name": "Haha_add_hint",
     "description": "Add a hint to the session. Hints are injected into the next Work and Review stages (agentic workflows with interrupts and hints)",
     "inputSchema": {
       "type": "object",
@@ -3780,8 +3780,8 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_resume",
-    "description": "Resume an interrupted HaHa loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)",
+    "name": "Haha_resume",
+    "description": "Resume an interrupted Haha loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3792,8 +3792,8 @@ handle_tools_list() {
     }
   },
   {
-    "name": "HA_HA_harness_adapter_run",
-    "description": "Run the HaHa Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.",
+    "name": "Haha_harness_adapter_run",
+    "description": "Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3809,7 +3809,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_get_status",
+    "name": "Haha_get_status",
     "description": "Get current session status, phase, iteration, and configuration",
     "inputSchema": {
       "type": "object",
@@ -3819,7 +3819,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_get_config",
+    "name": "Haha_get_config",
     "description": "Get worker, reviewer, and monitor configuration for a session",
     "inputSchema": {
       "type": "object",
@@ -3829,7 +3829,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_reset",
+    "name": "Haha_reset",
     "description": "Reset and clear all state and history for a session",
     "inputSchema": {
       "type": "object",
@@ -3839,7 +3839,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_block",
+    "name": "Haha_block",
     "description": "Block the current iteration with a reason",
     "inputSchema": {
       "type": "object",
@@ -3851,8 +3851,8 @@ handle_tools_list() {
     }
   },
   {
-    "name": "ha_ha_run",
-    "description": "Run complete automated HaHa Loop (initialization -> orchestration -> execution -> state management)",
+    "name": "Haha_run",
+    "description": "Run complete automated Haha Loop (initialization -> orchestration -> execution -> state management)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3878,7 +3878,7 @@ handle_tools_list() {
     }
     },
     {
-      "name": "ha_ha_list_harnesses",
+      "name": "Haha_list_harnesses",
       "description": "List all available AI harnesses with their model catalogs",
       "inputSchema": {
         "type": "object",
@@ -3886,7 +3886,7 @@ handle_tools_list() {
       }
     },
     {
-      "name": "ha_ha_get_models",
+      "name": "Haha_get_models",
       "description": "Get available models for a specific AI harness",
       "inputSchema": {
         "type": "object",
@@ -3901,62 +3901,62 @@ handle_tools_list() {
     json_response "${_htl_id}" "${_htl_res}"
 }
 
-# Dispatch a named tool invocation (supports both ha_ha_* and ralf_loop_* aliases)
-dispatch_HA_HA_tool() {
+# Dispatch a named tool invocation (supports both Haha_* and ralf_loop_* aliases)
+dispatch_Haha_tool() {
     _drt_id="${1}"
     _drt_name="${2}"
     _drt_args="${3:-"{}"}"
 
     case "${_drt_name}" in
-        ha_ha_initialize|ralf_loop_initialize)
-            handle_HA_HA_initialize "${_drt_id}" "${_drt_args}"
+        Haha_initialize|ralf_loop_initialize)
+            handle_Haha_initialize "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_get_task|ralf_loop_get_task)
+        Haha_get_task|ralf_loop_get_task)
             handle_get_task "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_submit_work|ralf_loop_submit_work)
+        Haha_submit_work|ralf_loop_submit_work)
             handle_submit_work "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_get_work|ralf_loop_get_work)
+        Haha_get_work|ralf_loop_get_work)
             handle_get_work "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_submit_review|ralf_loop_submit_review)
+        Haha_submit_review|ralf_loop_submit_review)
             handle_submit_review "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_get_feedback|ralf_loop_get_feedback)
+        Haha_get_feedback|ralf_loop_get_feedback)
             handle_get_feedback "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_decide|ralf_loop_decide)
+        Haha_decide|ralf_loop_decide)
             handle_decide "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_add_hint|ralf_loop_add_hint)
+        Haha_add_hint|ralf_loop_add_hint)
             handle_add_hint "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_resume|ralf_loop_resume)
+        Haha_resume|ralf_loop_resume)
             handle_resume "${_drt_id}" "${_drt_args}"
             ;;
-        HA_HA_harness_adapter_run|ralf_harness_adapter_run)
+        Haha_harness_adapter_run|ralf_harness_adapter_run)
             handle_harness_adapter_run "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_get_status|ralf_loop_get_status)
+        Haha_get_status|ralf_loop_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_get_config|ralf_loop_get_config)
+        Haha_get_config|ralf_loop_get_config)
             handle_get_config "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_reset|ralf_loop_reset)
+        Haha_reset|ralf_loop_reset)
             handle_reset "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_block|ralf_loop_block)
+        Haha_block|ralf_loop_block)
             handle_block "${_drt_id}" "${_drt_args}"
             ;;
-        ha_ha_run|ralf_loop_run)
+        Haha_run|ralf_loop_run)
             handle_run "${_drt_id}" "${_drt_args}"
             ;;
-          ha_ha_list_harnesses|ralf_loop_list_harnesses)
+          Haha_list_harnesses|ralf_loop_list_harnesses)
               handle_list_harnesses "${_drt_id}" "${_drt_args}"
               ;;
-          ha_ha_get_models|ralf_loop_get_models)
+          Haha_get_models|ralf_loop_get_models)
               handle_get_models "${_drt_id}" "${_drt_args}"
               ;;
         *)
@@ -3967,7 +3967,7 @@ dispatch_HA_HA_tool() {
 
 # Override SDK handle_tools_call
 
-# Handle ha_ha_list_harnesses - List all available AI harnesses
+# Handle Haha_list_harnesses - List all available AI harnesses
 handle_list_harnesses() {
     _hlh_id="${1}"
     _hlh_harnesses=""
@@ -4008,7 +4008,7 @@ handle_list_harnesses() {
     json_response "${_hlh_id}" "${_hlh_res}"
 }
 
-# Handle ha_ha_get_models - Get models for a specific harness
+# Handle Haha_get_models - Get models for a specific harness
 handle_get_models() {
     _hgm_id="${1}"
     _hgm_args="${2}"
@@ -4059,7 +4059,7 @@ handle_tools_call() {
     _htc_params="${2:-"{}"}"
     _htc_name=$(printf '%s' "${_htc_params}" | jq -r '.name // empty' 2>/dev/null || echo "")
     _htc_args=$(printf '%s' "${_htc_params}" | jq -c '.arguments // {}' 2>/dev/null || echo "{}")
-    dispatch_HA_HA_tool "${_htc_id}" "${_htc_name}" "${_htc_args}"
+    dispatch_Haha_tool "${_htc_id}" "${_htc_name}" "${_htc_args}"
 }
 
 # Support direct JSON-RPC method calls for tool names as well
@@ -4070,8 +4070,8 @@ mcp_custom_method_handler() {
     _mcmh_notif="${4:-false}"
 
     case "${_mcmh_method}" in
-        ha_ha_*|ralf_loop_*)
-            dispatch_HA_HA_tool "${_mcmh_id}" "${_mcmh_method}" "${_mcmh_params}"
+        Haha_*|ralf_loop_*)
+            dispatch_Haha_tool "${_mcmh_id}" "${_mcmh_method}" "${_mcmh_params}"
             ;;
         *)
             if [ "${_mcmh_notif}" != "true" ] && [ "${_mcmh_id}" != "null" ] && [ -n "${_mcmh_id}" ]; then
@@ -4085,7 +4085,7 @@ mcp_custom_method_handler() {
 # MAIN ENTRY POINT
 # =============================================================================
 case "${0##*/}" in
-    ha-ha.sh|ha-ha)
+    Haha.sh|Haha)
         if [ $# -eq 0 ]; then
             mcp_main
             exit 0
@@ -4115,6 +4115,7 @@ case "${0##*/}" in
         fi
         ;;
 esac
+
 
 
 

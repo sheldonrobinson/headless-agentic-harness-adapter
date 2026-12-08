@@ -1,8 +1,8 @@
 ﻿<#>
 .SYNOPSIS
-    HaHa-harness-adapter.ps1 - HaHa Loop Headless Agentic Harness Adapter (PowerShell)
+    Hahaharness-adapter.ps1 - Haha Loop Headless Agentic Harness Adapter (PowerShell)
 .DESCRIPTION
-    A headless agentic harness adapter that wraps the HaHa Loop with harness catalog
+    A headless agentic harness adapter that wraps the Haha Loop with harness catalog
     integration. Instead of specifying individual worker/reviewer/monitor model+provider+agent
     parameters, you specify a single harness key (e.g. 'bifrost/goose/nvidia') and the adapter
     resolves everything from the dynamic harness catalog.
@@ -14,7 +14,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:AdapterName = 'HaHa-harness-adapter'
+$script:AdapterName = 'Hahaharness-adapter'
 $script:AdapterVersion = '1.0.0'
 
 # --- ADAPTER CONFIG -----------------------------------------------------------
@@ -54,7 +54,7 @@ function Resolve-HarnessSettings {
     }
 }
 
-# --- ADAPTER RUN: Headless HaHa Loop ----------------------------------------
+# --- ADAPTER RUN: Headless Haha Loop ----------------------------------------
 function Invoke-RalphHarnessAdapterRun {
     param(
         [string]$Task,
@@ -71,14 +71,14 @@ function Invoke-RalphHarnessAdapterRun {
         return @{ success = $false; error = "Unknown harness: $Harness" }
     }
 
-    if (-not $SessionId) { $SessionId = "HaHa-adapter-$(Get-Date -Format 'yyyyMMddHHmmss')" }
+    if (-not $SessionId) { $SessionId = "Haha-adapter-$(Get-Date -Format 'yyyyMMddHHmmss')" }
 
     Write-Host "[ADAPTER] Harness: $($settings.Harness) | Tier: $($settings.Tier) | Agent: $($settings.Agent)" -ForegroundColor Cyan
     Write-Host "[ADAPTER] Worker: $($settings.WorkerModel) via $($settings.WorkerProvider)/$($settings.Agent)" -ForegroundColor Cyan
     Write-Host "[ADAPTER] Reviewer: $($settings.ReviewerModel) via $($settings.ReviewerProvider)" -ForegroundColor Cyan
     Write-Host "[ADAPTER] Session: $SessionId" -ForegroundColor Cyan
 
-    # Initialize the HaHa session
+    # Initialize the Haha session
     Set-Task -SessionId $SessionId -Task $Task
     Set-Config -SessionId $SessionId `
         -WorkerModel $settings.WorkerModel -WorkerProvider $settings.WorkerProvider -WorkerAgent $settings.Agent `
@@ -219,4 +219,5 @@ function Invoke-RalphHarnessAdapterRun {
 
 # --- EXPORT -----------------------------------------------------------------
 Export-ModuleMember -Function Invoke-RalphHarnessAdapterRun, Resolve-HarnessSettings
+
 
