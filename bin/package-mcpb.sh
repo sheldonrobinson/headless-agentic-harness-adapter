@@ -98,10 +98,10 @@ render_platform_mcp_json() {
 
     if [ "${target_platform}" = "sh" ]; then
         cmd="bash"
-        args_json='["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec bash \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/Haha.sh", "--stdio"]'
+        args_json='["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec bash \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/haha.sh", "--stdio"]'
     else
         cmd="pwsh"
-        args_json='["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/Haha.ps1", "--stdio"]'
+        args_json='["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/haha.ps1", "--stdio"]'
     fi
 
     rendered="$(sed 's/{{MCP_STDIO_ARGS_JSON}}/[]/g' "${template_path}" | jq \
@@ -113,7 +113,7 @@ render_platform_mcp_json() {
         printf '%s\n' "${rendered}" | jq '.mcpServers["Haha-powershell"] = {
             "type": "stdio",
             "command": "powershell.exe",
-            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/Haha.ps1", "--stdio"],
+            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/haha.ps1", "--stdio"],
             "cwd": "${PLUGIN_ROOT}",
             "env": {
                 "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
@@ -186,10 +186,10 @@ fi
 render_platform_mcp_json "${MCP_TEMPLATE_PATH}" "${STAGE_SH}/mcp.json" "sh"
 
 for rel in \
-    "bin/Haha.sh" \
+    "bin/haha.sh" \
     "bin/mcp-sdk.sh" \
     "bin/decision-provider.sh" \
-    "bin/Hahaharness-adapter.sh" \
+    "bin/haha-harness-adapter.sh" \
     "bin/script-runner" \
     "bin/script-runner.sh" \
     "skills/Haha/SKILL.md" \
@@ -208,7 +208,7 @@ for rel in \
 do
     copy_rel_file "${REPO_ROOT}" "${STAGE_SH}" "${rel}"
 done
-chmod +x "${STAGE_SH}/bin/Haha.sh" "${STAGE_SH}/bin/mcp-sdk.sh" "${STAGE_SH}/bin/script-runner" "${STAGE_SH}/bin/script-runner.sh"
+chmod +x "${STAGE_SH}/bin/haha.sh" "${STAGE_SH}/bin/mcp-sdk.sh" "${STAGE_SH}/bin/script-runner" "${STAGE_SH}/bin/script-runner.sh"
 
 MCPB_SH_PATH="${OUT_DIR}/Haha.sh.mcpb"
 create_mcpb_archive "${STAGE_SH}" "${MCPB_SH_PATH}"
@@ -229,7 +229,7 @@ fi
 render_platform_mcp_json "${MCP_TEMPLATE_PATH}" "${STAGE_PWSH}/mcp.json" "pwsh"
 
 for rel in \
-    "bin/Haha.ps1" \
+    "bin/haha.ps1" \
     "bin/mcp-sdk.psm1" \
     "bin/decision-provider.psm1" \
     "bin/script-runner" \

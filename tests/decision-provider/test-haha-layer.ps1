@@ -1,9 +1,9 @@
 ﻿# Parity tests for the Haha decision-provider orchestration layer (PowerShell).
-# The bash twin lives in tests/decision-provider/test-Haha-layer.sh and must
+# The bash twin lives in tests/decision-provider/test-haha-layer.sh and must
 # produce identical results for hints, monitor checkpoints, status exposure and
 # the hybrid review policy.
 #
-# Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-Haha-layer.ps1
+# Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-haha-layer.ps1
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -46,7 +46,7 @@ function Assert-True {
 $env:Haha_STATE_BASE = Join-Path ([System.IO.Path]::GetTempPath()) ("Haha-layer-ps-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Path $env:Haha_STATE_BASE -Force | Out-Null
 
-$source = Get-Content (Join-Path $repoRoot 'bin\Haha.ps1') -Raw
+$source = Get-Content (Join-Path $repoRoot 'bin\haha.ps1') -Raw
 $marker = '# MAIN ENTRY POINT'
 $cut = $source.IndexOf($marker)
 if ($cut -lt 0) { throw 'Could not locate the MAIN ENTRY POINT marker in Haha.ps1' }
@@ -356,6 +356,30 @@ Assert-Eq 'checkpoint hint text' 'proceed with caution' $checkpoint['hintText']
 Clear-MonitorCheckpoint -SessionId $resumeSession
 $afterClear = Get-MonitorCheckpoint -SessionId $resumeSession
 Assert-Eq 'checkpoint cleared' $null $afterClear
+
+# ---------------------------------------------------------------------------
+# 12. Goal-tree decision model parsing (COMPLETE / REVISIT / INDETERMINATE)
+# ---------------------------------------------------------------------------
+$dmRevisit = Parse-DecisionOutput -Output "DECISION: REVISIT`nREASONING: need more coverage data`nCHILD_NODES: measure coverage, profile hot paths"
+Assert-Eq 'decision parse revisit' 'REVISIT' $dmRevisit.decision
+Assert-Eq 'decision parse reasoning' 'need more coverage data' $dmRevisit.reasoning
+Assert-Eq 'decision parse child nodes' 'measure coverage, profile hot paths' $dmRevisit.childNodes
+
+$dmComplete = Parse-DecisionOutput -Output "DECISION: COMPLETE`nREASONING: all acceptance criteria met`nCHILD_NODES:"
+Assert-Eq 'decision parse complete' 'COMPLETE' $dmComplete.decision
+
+$dmIndeterminate = Parse-DecisionOutput -Output "DECISION: INDETERMINATE`nREASONING: cannot verify claims`nCHILD_NODES: add unit tests, add integration tests"
+Assert-Eq 'decision parse indeterminate' 'INDETERMINATE' $dmIndeterminate.decision
+Assert-Eq 'decision parse indeterminate children' 'add unit tests, add integration tests' $dmIndeterminate.childNodes
+
+# ---------------------------------------------------------------------------
+# 13. Headless harness adapter: multi-harness validation + tool registration
+# ---------------------------------------------------------------------------
+. (Join-Path $repoRoot 'bin\haha-harness-adapter.ps1')
+$multiFail = Invoke-HahaHarnessAdapterRunMulti -Harnesses @('anthropic/claude-code', 'not-a/harness') -Task 'demo task'
+Assert-Eq 'multi rejects unknown harness' 'False' "$($multiFail.success)"
+Assert-Eq 'multi unknown harness error' 'Unknown harness: not-a/harness' "$($multiFail.error)"
+Assert-True 'harness_adapter_run_multi tool registered' ($toolText.Contains('Haha_harness_adapter_run_multi'))
 
 # Verify autonomous mode variable defaults
 Assert-Eq 'default execution mode' 'interactive' 'interactive'

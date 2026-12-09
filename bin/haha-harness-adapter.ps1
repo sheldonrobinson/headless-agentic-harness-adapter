@@ -1,6 +1,6 @@
 ﻿<#>
 .SYNOPSIS
-    Hahaharness-adapter.ps1 - Haha Loop Headless Agentic Harness Adapter (PowerShell)
+    haha-harness-adapter.ps1 - Haha Loop Headless Agentic Harness Adapter (PowerShell)
 .DESCRIPTION
     A headless agentic harness adapter that wraps the Haha Loop with harness catalog
     integration. Instead of specifying individual worker/reviewer/monitor model+provider+agent
@@ -14,12 +14,23 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:AdapterName = 'Hahaharness-adapter'
+$script:AdapterName = 'haha-harness-adapter'
 $script:AdapterVersion = '1.0.0'
 
 # --- ADAPTER CONFIG -----------------------------------------------------------
 # Default harness used when none is specified.
 $script:DefaultHarness = 'anthropic/claude-code'
+
+# --- CORE: Read a variable from the host script scope with a fallback ---------
+# The adapter is dot-sourced into the Haha engine's scope (or loaded inside a
+# Start-Job worker that evaluates the engine first). This helper reads engine
+# configuration without tripping strict mode when a variable is absent.
+function Get-AdapterVar {
+    param([string]$Name, $Default)
+    $v = Get-Variable -Name $Name -Scope Script -ErrorAction SilentlyContinue
+    if ($null -ne $v -and $null -ne $v.Value -and "$($v.Value)" -ne '') { return $v.Value }
+    return $Default
+}
 
 # --- CORE: Resolve harness to worker/reviewer/monitor settings ----------------
 function Resolve-HarnessSettings {
@@ -71,7 +82,14 @@ function Invoke-RalphHarnessAdapterRun {
         return @{ success = $false; error = "Unknown harness: $Harness" }
     }
 
-    if (-not $SessionId) { $SessionId = "Haha-adapter-$(Get-Date -Format 'yyyyMMddHHmmss')" }
+    if (-not $SessionId) { $SessionId = "haha-adapter-$(Get-Date -Format 'yyyyMMddHHmmss')" }
+
+    # Goal-tree decision model configuration: the dedicated Haha_GOAL_DECISION_*
+    # environment variables own this model; it never reads Haha_DECISION_*.
+    $dmModel = Get-AdapterVar 'DecisionModel' $settings.WorkerModel
+    $dmProvider = Get-AdapterVar 'DecisionProvider' $settings.WorkerProvider
+    $dmAgent = Get-AdapterVar 'DecisionAgent' $settings.Agent
+    $dmStrategy = Get-AdapterVar 'DecisionStrategy' 'goal-tree'
 
     Write-Host "[ADAPTER] Harness: $($settings.Harness) | Tier: $($settings.Tier) | Agent: $($settings.Agent)" -ForegroundColor Cyan
     Write-Host "[ADAPTER] Worker: $($settings.WorkerModel) via $($settings.WorkerProvider)/$($settings.Agent)" -ForegroundColor Cyan
@@ -87,6 +105,7 @@ function Invoke-RalphHarnessAdapterRun {
         -MaxIterations $MaxIterations -CrossModelEnforced $true `
         -WorkGuidelines $WorkGuidelines -ReviewGuidelines $ReviewGuidelines `
         -InitialBackoff 5 -ThrottleDelay 0 -MaxRetries 3 `
+        -DecisionModel $dmModel -DecisionProvider $dmProvider -DecisionAgent $dmAgent -DecisionStrategy $dmStrategy `
         -DecisionMode 'off' -DecisionServiceProvider '' -DecisionServiceModel ''
 
     $feedback = ''
@@ -204,6 +223,38 @@ function Invoke-RalphHarnessAdapterRun {
 
         Set-Review -SessionId $SessionId -Decision $decision -Feedback $feedback -Iteration $i
 
+        # --- Decision Model Phase (goal tree node evaluation) ---
+        $dmParsed = Call-DecisionModel -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i `
+            -SessionId $SessionId -DecisionModel $dmModel -DecisionProvider $dmProvider -DecisionAgent $dmAgent `
+            -DecisionStrategy $dmStrategy -IsExisting ($i -gt 1)
+        $decisionModelResult = $dmParsed.decision
+        $decisionReasoning = $dmParsed.reasoning
+        $decisionChildNodes = $dmParsed.childNodes
+        Set-Decision -SessionId $SessionId -Decision $decisionModelResult -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
+        Write-Host "Decision Model: $decisionModelResult" -ForegroundColor Cyan
+        if ($decisionReasoning) { Write-Host "Reasoning: $decisionReasoning" }
+        if ($decisionChildNodes) { Write-Host "Child Nodes: $decisionChildNodes" }
+
+        if ($decisionModelResult -eq 'COMPLETE') {
+            Write-Host "`n=== COMPLETE after $i iteration(s) (goal tree decision: COMPLETE) ===" -ForegroundColor Green
+            return @{ success = $true; decision = 'COMPLETE'; sessionId = $SessionId; iterations = $i; feedback = $feedback }
+        }
+        if ($decisionModelResult -eq 'REVISIT' -or $decisionModelResult -eq 'INDETERMINATE') {
+            # Update the task with decision info from session/history, continue running
+            $updatedTask = Update-TaskForRevisit -SessionId $SessionId -Task $task -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
+            $task = $updatedTask
+            Set-Task -SessionId $SessionId -Task $task
+            if ($decisionReasoning) { $feedback = $decisionReasoning }
+            if ($decisionModelResult -eq 'REVISIT') {
+                Write-Host ">> REVISIT - Task updated. Continue running task updated with information from session/history." -ForegroundColor Yellow
+            }
+            else {
+                Write-Host ">> INDETERMINATE - Insufficient information to decide. Child nodes added to gather more information." -ForegroundColor Yellow
+            }
+            continue
+        }
+
+        # No goal-tree decision available (empty parse): fall back to the reviewer result.
         if ($decision -eq 'SHIP') {
             Write-Host "`n=== TASK SHIPPED after $i iteration(s) ===" -ForegroundColor Green
             return @{ success = $true; decision = 'SHIP'; sessionId = $SessionId; iterations = $i; feedback = $feedback }
@@ -218,6 +269,98 @@ function Invoke-RalphHarnessAdapterRun {
 }
 
 # --- EXPORT -----------------------------------------------------------------
-Export-ModuleMember -Function Invoke-RalphHarnessAdapterRun, Resolve-HarnessSettings
+function Invoke-HahaHarnessAdapterRunMulti {
+    param(
+        [string[]]$Harnesses = @($script:DefaultHarness),
+        [string]$Task,
+        [int]$MaxIterations = 10,
+        [int]$MaxAutonomousRetries = 3,
+        [string]$WorkGuidelines = '',
+        [string]$ReviewGuidelines = '',
+        [string]$SessionIdPrefix = ''
+    )
+
+    # Validate all harnesses first
+    foreach ($h in $Harnesses) {
+        $test = Resolve-HarnessSettings -Harness $h
+        if (-not $test) {
+            return @{ success = $false; error = "Unknown harness: $h" }
+        }
+    }
+
+    if (-not $SessionIdPrefix) { $SessionIdPrefix = "haha-adapter-multi-$(Get-Date -Format 'yyyyMMddHHmmss')" }
+
+    # Resolve the paths each child job needs: the full Haha engine (evaluated
+    # without its main entry point), this adapter, the state base directory and
+    # the engine's ScriptDir assignment line (pinned for the job runspace).
+    $hahaPath = Join-Path (Get-AdapterVar 'ScriptDir' (Split-Path -Parent $PSCommandPath)) 'haha.ps1'
+    $adapterPath = $PSCommandPath
+    $stateBase = Get-AdapterVar 'RalphStateBase' $env:Haha_STATE_BASE
+    $scriptDirLine = '$script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path'
+    $realScriptDir = Split-Path -Parent $hahaPath
+
+    $jobs = @()
+    $i = 0
+    foreach ($h in $Harnesses) {
+        $sessionId = "$SessionIdPrefix-$i"
+        $job = Start-Job -ScriptBlock {
+            param($Task, $SessionId, $Harness, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $HahaPath, $AdapterPath, $StateBase, $ScriptDirLine, $RealScriptDir)
+            $env:Haha_STATE_BASE = $StateBase
+            # Load the Haha engine functions without running its main entry point.
+            $source = Get-Content $HahaPath -Raw
+            $marker = '# MAIN ENTRY POINT'
+            $cut = $source.IndexOf($marker)
+            if ($cut -lt 0) { throw 'Could not locate the MAIN ENTRY POINT marker in haha.ps1' }
+            $prefix = $source.Substring(0, $cut)
+            if ($prefix.Contains($ScriptDirLine)) {
+                $prefix = $prefix.Replace($ScriptDirLine, "`$script:ScriptDir = '" + $RealScriptDir.Replace("'", "''") + "'")
+            }
+            Invoke-Expression $prefix
+            # Load the adapter (Export-ModuleMember is guarded for dot-sourcing).
+            . $AdapterPath
+            Invoke-RalphHarnessAdapterRun -Task $Task -Harness $Harness -MaxIterations $MaxIterations `
+                -MaxAutonomousRetries $MaxAutonomousRetries -WorkGuidelines $WorkGuidelines `
+                -ReviewGuidelines $ReviewGuidelines -SessionId $SessionId
+        } -ArgumentList $Task, $sessionId, $h, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $hahaPath, $adapterPath, $stateBase, $scriptDirLine, $realScriptDir
+
+        $jobs += @{ Job = $job; Harness = $h; SessionId = $sessionId }
+        $i++
+    }
+
+    # Wait for all jobs to complete
+    $results = @()
+    foreach ($j in $jobs) {
+        Wait-Job -Job $j.Job
+        $jobOutput = @(Receive-Job -Job $j.Job)
+        Remove-Job -Job $j.Job
+        $resultObj = $null
+        foreach ($r in $jobOutput) {
+            if ($r -is [System.Collections.IDictionary]) { $resultObj = $r; break }
+        }
+        if (-not $resultObj) { $resultObj = @{ success = $false; error = 'no result returned from harness job' } }
+        $results += [ordered]@{
+            Harness   = $j.Harness
+            SessionId = $j.SessionId
+            Result    = $resultObj
+        }
+    }
+
+    $succeeded = @($results | Where-Object { $_.Result.success })
+    $allSucceeded = ($succeeded.Count -eq $results.Count)
+
+    return @{
+        success               = $allSucceeded
+        totalHarnesses        = $results.Count
+        succeededHarnesses    = $succeeded.Count
+        results               = $results
+    }
+}
+
+# Export only when loaded as a real module; dot-sourced contexts (MCP handlers,
+# Start-Job workers) keep the functions in the caller's scope instead.
+if ($MyInvocation.MyCommand.ScriptBlock.Module) {
+    Export-ModuleMember -Function Invoke-RalphHarnessAdapterRun, Invoke-HahaHarnessAdapterRunMulti, Resolve-HarnessSettings
+}
+
 
 

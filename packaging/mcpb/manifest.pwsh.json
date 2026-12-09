@@ -1,9 +1,9 @@
-﻿{
+{
   "manifest_version": "0.3",
-  "name": "ha-ha.pwsh",
-  "display_name": "HaHa Wiggum Loop (PowerShell)",
+  "name": "haha.pwsh",
+  "display_name": "Haha Wiggum Loop (PowerShell)",
   "version": "1.2.3",
-  "description": "Autonomous iterative AI development MCP server (PowerShell edition for Windows) with spec-driven worker/reviewer SHIP/REVISE loops.",
+  "description": "Autonomous iterative AI development MCP server (PowerShell edition for Windows) with spec-driven worker/reviewer SHIP/REVISE loops and the goal-tree decision model (COMPLETE / REVISIT / INDETERMINATE).",
   "author": {
     "name": "sheldonrobinson",
     "email": "sheldon.robinson@gmail.com",
@@ -11,14 +11,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/sheldonrobinson/ha-ha.git"
+    "url": "https://github.com/sheldonrobinson/Haha.git"
   },
-  "homepage": "https://sheldonrobinson.github.io/ha-ha",
-  "documentation": "https://sheldonrobinson.github.io/ha-ha/deploy.html",
+  "homepage": "https://sheldonrobinson.github.io/Haha",
+  "documentation": "https://sheldonrobinson.github.io/Haha/deploy.html",
   "license": "MIT",
   "keywords": [
-    "HaHa-loop",
-    "HaHa-wiggum",
+    "Haha-loop",
+    "Haha-wiggum",
     "powershell",
     "pwsh",
     "mcp",
@@ -26,6 +26,7 @@
     "spec-driven-development",
     "code-review",
     "cross-model-review",
+    "goal-tree-decision-model",
     "self-improvement"
   ],
   "compatibility": {
@@ -35,7 +36,7 @@
   },
   "server": {
     "type": "binary",
-    "entry_point": "bin/ha-ha.ps1",
+    "entry_point": "bin/haha.ps1",
     "mcp_config": {
       "command": "pwsh",
       "args": [
@@ -45,68 +46,87 @@
         "-File",
         "${__dirname}/bin/script-runner.ps1",
         "--use-pwsh",
-        "ha-ha",
+        "haha",
         "--stdio"
       ],
       "env": {
-        "HA_HA_STATE_BASE": "${__dirname}/.agents/state",
-        "HA_HA_RECIPE_DIR": "${__dirname}/recipes"
+        "Haha_STATE_BASE": "${__dirname}/.agents/state",
+        "Haha_RECIPE_DIR": "${__dirname}/recipes"
       }
     }
   },
   "tools": [
     {
-      "name": "ha_ha_initialize",
-      "description": "Initialize a new HaHa Loop session with a task specification and optional model/profile overrides."
+      "name": "Haha_initialize",
+      "description": "Initialize a new Haha Loop session with a task specification and optional model/profile overrides."
     },
     {
-      "name": "ha_ha_get_task",
+      "name": "Haha_get_task",
       "description": "Retrieve the current task description and iteration context."
     },
     {
-      "name": "ha_ha_submit_work",
+      "name": "Haha_submit_work",
       "description": "Submit worker iteration output, summary of changes, and files modified for reviewer evaluation."
     },
     {
-      "name": "ha_ha_get_work",
+      "name": "Haha_get_work",
       "description": "Retrieve the latest worker submission for review."
     },
     {
-      "name": "ha_ha_submit_review",
+      "name": "Haha_submit_review",
       "description": "Submit reviewer evaluation with SHIP or REVISE decision, structured feedback, and issue list."
     },
     {
-      "name": "ha_ha_get_feedback",
+      "name": "Haha_get_feedback",
       "description": "Retrieve the latest reviewer decision, feedback, and issues."
     },
     {
-      "name": "ha_ha_get_status",
-      "description": "Inspect the current loop state, iteration counter, phase, and history."
+      "name": "Haha_decide",
+      "description": "Evaluate the current goal-tree node using the decision model: COMPLETE (task completed), REVISIT (update the task and continue with information from session/history), or INDETERMINATE (insufficient information - add child nodes to gather more)."
     },
     {
-      "name": "ha_ha_get_config",
-      "description": "Retrieve the active session configuration, worker/reviewer models, and profile settings."
+      "name": "Haha_add_hint",
+      "description": "Add a hint (contextual guidance) that is injected into the next Work and Review stages."
     },
     {
-      "name": "ha_ha_reset",
-      "description": "Cancel or reset the active HaHa Loop session."
+      "name": "Haha_resume",
+      "description": "Resume an interrupted Haha loop session from the persisted monitor checkpoint (agentic workflows with interrupts and hints)."
     },
     {
-      "name": "ha_ha_block",
+      "name": "Haha_harness_adapter_run",
+      "description": "Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously."
+    },
+    {
+      "name": "Haha_harness_adapter_run_multi",
+      "description": "Run the Haha Loop headlessly using multiple harness catalog keys concurrently and aggregate the per-harness results."
+    },
+    {
+      "name": "Haha_get_status",
+      "description": "Inspect the current loop state, iteration counter, phase, goal-tree decision, and history."
+    },
+    {
+      "name": "Haha_get_config",
+      "description": "Retrieve the active session configuration, worker/reviewer models, decision model, and profile settings."
+    },
+    {
+      "name": "Haha_reset",
+      "description": "Cancel or reset the active Haha Loop session."
+    },
+    {
+      "name": "Haha_block",
       "description": "Mark the loop as blocked when human intervention or external clarification is required."
     },
     {
-      "name": "ha_ha_run",
-      "description": "Execute a full automated Worker/Reviewer HaHa Loop run for a task."
+      "name": "Haha_run",
+      "description": "Execute a full automated Worker/Reviewer Haha Loop run for a task, including the goal-tree decision model phase."
     },
     {
-      "name": "ha_ha_list_harnesses",
+      "name": "Haha_list_harnesses",
       "description": "List all available AI harnesses. Single-family harnesses: anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode. The goose, codewhale and pi agents each serve all 7 model families (groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open) through the providers listed in the adapter list, addressed as provider/agent/family."
     },
     {
-      "name": "ha_ha_get_models",
+      "name": "Haha_get_models",
       "description": "Get available models (model, provider, tier) for a given harness."
     }
   ]
 }
-

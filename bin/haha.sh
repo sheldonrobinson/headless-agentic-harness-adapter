@@ -1028,8 +1028,8 @@ parse_decision_output() {
         *) _pd_decision="" ;;
     esac
 
-    _pd_reasoning=$(printf '%s\n' "${_pd_out}" | sed -n '/^REASONING:/,/^CHILD_NODES:/p' | sed 's/^REASONING://' | sed '$d' | sed '/^$/d' | head -n1)
-    _pd_child_nodes=$(printf '%s\n' "${_pd_out}" | sed -n '/^CHILD_NODES:/,$p' | sed 's/^CHILD_NODES://' | sed '/^$/d')
+    _pd_reasoning=$(printf '%s\n' "${_pd_out}" | sed -n '/^REASONING:/,/^CHILD_NODES:/p' | sed 's/^REASONING://' | sed '$d' | sed '/^$/d' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | head -n1)
+    _pd_child_nodes=$(printf '%s\n' "${_pd_out}" | sed -n '/^CHILD_NODES:/,$p' | sed 's/^CHILD_NODES://' | sed '/^$/d' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | tr '\n' ';' | sed 's/;$//')
 
     printf '%s|%s|%s\n' "${_pd_decision}" "${_pd_reasoning}" "${_pd_child_nodes}"
 }
@@ -3101,7 +3101,7 @@ handle_resume() {
 }
 
 # Source the headless harness adapter module
-. "${SCRIPT_DIR}/Haharness-adapter.sh"
+. "${SCRIPT_DIR}/haha-harness-adapter.sh"
 
 handle_harness_adapter_run() {
     _hdr_id="${1}"
@@ -3119,8 +3119,28 @@ handle_harness_adapter_run() {
         return
     fi
 
-    _hdr_result=$(invoke_Haha_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}")
+    _hdr_result=$(invoke_haha_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}")
     json_response "${_hdr_id}" "${_hdr_result}"
+}
+
+handle_harness_adapter_run_multi() {
+    _hmrm_id="${1}"
+    _hmrm_params="${2:-"{}"}"
+    _hmrm_prefix=$(printf '%s\n' "${_hmrm_params}" | jq -r '.sessionIdPrefix // .session_id_prefix // ""')
+    _hmrm_task=$(printf '%s\n' "${_hmrm_params}" | jq -r '.task // empty')
+    _hmrm_harnesses=$(printf '%s\n' "${_hmrm_params}" | jq -r 'if (.harnesses | type) == "array" then (.harnesses | join(" ")) else (.harnesses // "anthropic/claude-code") end')
+    _hmrm_max_iter=$(printf '%s\n' "${_hmrm_params}" | jq -r '.maxIterations // 10')
+    _hmrm_max_retries=$(printf '%s\n' "${_hmrm_params}" | jq -r '.maxAutonomousRetries // 3')
+    _hmrm_wg=$(printf '%s\n' "${_hmrm_params}" | jq -r '.workGuidelines // ""')
+    _hmrm_rg=$(printf '%s\n' "${_hmrm_params}" | jq -r '.reviewGuidelines // ""')
+
+    if [ -z "${_hmrm_task}" ]; then
+        json_response "${_hmrm_id}" "" "$(mcp_error -32602 "task is required")"
+        return
+    fi
+
+    _hmrm_result=$(invoke_haha_harness_adapter_run_multi "${_hmrm_harnesses}" "${_hmrm_task}" "${_hmrm_max_iter}" "${_hmrm_max_retries}" "${_hmrm_wg}" "${_hmrm_rg}" "${_hmrm_prefix}")
+    json_response "${_hmrm_id}" "${_hmrm_result}"
 }
 
 handle_get_config() {
@@ -3809,6 +3829,23 @@ handle_tools_list() {
     }
   },
   {
+    "name": "Haha_harness_adapter_run_multi",
+    "description": "Run the Haha Loop headlessly using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "sessionIdPrefix": { "type": "string", "description": "Session ID prefix (default: auto-generated)" },
+        "task": { "type": "string", "description": "Task description to accomplish" },
+        "harnesses": { "type": "array", "items": { "type": "string" }, "description": "Array of harness keys (e.g. [\"bifrost/goose/enterprise-closed\", \"bifrost/codewhale/openrouter\", \"google/antigravity\"])" },
+        "maxIterations": { "type": "integer", "description": "Maximum number of iterations per harness (default: 10)" },
+        "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts per harness (default: 3)" },
+        "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
+        "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" }
+      },
+      "required": ["task", "harnesses"]
+    }
+  },
+  {
     "name": "Haha_get_status",
     "description": "Get current session status, phase, iteration, and configuration",
     "inputSchema": {
@@ -3937,6 +3974,9 @@ dispatch_Haha_tool() {
             ;;
         Haha_harness_adapter_run|ralf_harness_adapter_run)
             handle_harness_adapter_run "${_drt_id}" "${_drt_args}"
+            ;;
+        Haha_harness_adapter_run_multi)
+            handle_harness_adapter_run_multi "${_drt_id}" "${_drt_args}"
             ;;
         Haha_get_status|ralf_loop_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"
@@ -4085,7 +4125,7 @@ mcp_custom_method_handler() {
 # MAIN ENTRY POINT
 # =============================================================================
 case "${0##*/}" in
-    Haha.sh|Haha)
+    haha.sh|haha|Haha.sh|Haha)
         if [ $# -eq 0 ]; then
             mcp_main
             exit 0

@@ -1,5 +1,5 @@
-﻿#!/usr/bin/env bash
-# Haharness-adapter.sh - Haha Loop Headless Agentic Harness Adapter (Bash)
+#!/usr/bin/env bash
+# haha-harness-adapter.sh - Haha Loop Headless Agentic Harness Adapter (Bash)
 #
 # A headless agentic harness adapter that wraps the Haha Loop with harness catalog
 # integration. Instead of specifying individual worker/reviewer/monitor model+provider+agent
@@ -12,7 +12,7 @@ set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="${PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
-Haha_STATE_BASE="${Haha_STATE_BASE:-${PLUGIN_ROOT}/.Haha}"
+Haha_STATE_BASE="${Haha_STATE_BASE:-${PLUGIN_ROOT}/.haha}"
 
 DEFAULT_HARNESS="anthropic/claude-code"
 
@@ -43,7 +43,7 @@ resolve_harness_settings() {
 }
 
 # --- ADAPTER RUN: Headless Haha Loop ----------------------------------------
-invoke_Haha_harness_adapter_run() {
+invoke_haha_harness_adapter_run() {
     local _ra_task="${1}"
     local _ra_harness="${2:-$DEFAULT_HARNESS}"
     local _ra_max_iter="${3:-10}"
@@ -54,7 +54,7 @@ invoke_Haha_harness_adapter_run() {
     local _ra_feedback=""
 
     if [ -z "$_ra_session" ]; then
-        _ra_session="Haha-adapter-$(date +%s)"
+        _ra_session="haha-adapter-$(date +%s)"
     fi
 
     # Resolve harness settings
@@ -80,52 +80,59 @@ invoke_Haha_harness_adapter_run() {
     echo "[ADAPTER] Reviewer: ${_ra_rm} via ${_ra_rp}" >&2
     echo "[ADAPTER] Session: ${_ra_session}" >&2
 
-    # Initialize the Haha session
+    # Decision model (goal tree) + decision service configuration, mirroring the
+    # main loop defaults. The goal-tree decision model reads the dedicated
+    # Haha_GOAL_DECISION_* variables and never the Haha_DECISION_* names.
+    local _ra_backoff="${Haha_INITIAL_BACKOFF:-5}"
+    local _ra_throttle="${Haha_THROTTLE_DELAY:-0}"
+    local _ra_retries="${Haha_MAX_RETRIES:-3}"
+    local _ra_dm="${Haha_GOAL_DECISION_MODEL:-}"
+    local _ra_dp="${Haha_GOAL_DECISION_PROVIDER:-}"
+    local _ra_da="${Haha_GOAL_DECISION_AGENT:-goose}"
+    local _ra_ds="${Haha_GOAL_DECISION_STRATEGY:-goal-tree}"
+    local _ra_ds_mode="${Haha_DECISION_MODE:-off}"
+    local _ra_ds_provider="${Haha_DECISION_PROVIDER:-}"
+    local _ra_ds_model="${Haha_DECISION_MODEL:-}"
+    local _ra_ds_ship="${Haha_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
+    local _ra_ds_revise="${Haha_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
+    local _ra_ds_timeout="${Haha_DECISION_TIMEOUT_SECONDS:-30}"
+
+    # Initialize the haha session
     set_task "${_ra_session}" "${_ra_task}" >/dev/null 2>&1 || true
     set_config "${_ra_session}" "${_ra_wm}" "${_ra_wp}" "${_ra_rm}" "${_ra_rp}" "${_ra_max_iter}" "true" \
         "${_ra_agent}" "${_ra_agent}" "${_ra_wg}" "${_ra_rg}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" \
-        "5" "0" "3" "" "" "" "" "goal-tree" "off" "" "" "0.95" "0.80" "30" >/dev/null 2>&1 || true
+        "${_ra_backoff}" "${_ra_throttle}" "${_ra_retries}" "${_ra_dm}" "${_ra_dp}" "${_ra_da}" "${_ra_ds}" \
+        "${_ra_ds_mode}" "${_ra_ds_provider}" "${_ra_ds_model}" "${_ra_ds_ship}" "${_ra_ds_revise}" \
+        "${_ra_ds_timeout}" >/dev/null 2>&1 || true
 
+    local _ra_feedback=""
     local _ra_i=1
+
     while [ "${_ra_i}" -le "${_ra_max_iter}" ]; do
         echo "=== Iteration ${_ra_i} / ${_ra_max_iter} ===" >&2
 
         # Monitor Work stage
         local _ra_monitor_work
-        _ra_monitor_work=$(invoke_Haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
+        _ra_monitor_work=$(invoke_haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
         local _ra_mw_interrupted
         _ra_mw_interrupted=$(printf '%s' "${_ra_monitor_work}" | jq -r '.interrupted // false')
 
         if [ "${_ra_mw_interrupted}" = "true" ]; then
-            local _ra_mw_reason
-            _ra_mw_reason=$(printf '%s' "${_ra_monitor_work}" | jq -r '.reason // ""')
-            echo "[ADAPTER] INTERRUPTED at WORK stage: ${_ra_mw_reason}" >&2
-
-            local _ra_resolved="false"
-            local _ra_attempt=1
-            while [ "${_ra_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
-                echo "[ADAPTER] Auto-resolve attempt ${_ra_attempt}/${_ra_max_autonomous_retries}" >&2
+            local _ra_mw_resolved="false"
+            local _ra_mw_attempt=1
+            while [ "${_ra_mw_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
                 add_hint "${_ra_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                _ra_monitor_work=$(invoke_Haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
+                _ra_monitor_work=$(invoke_haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
                 _ra_mw_interrupted=$(printf '%s' "${_ra_monitor_work}" | jq -r '.interrupted // false')
                 if [ "${_ra_mw_interrupted}" != "true" ]; then
-                    _ra_resolved="true"
+                    _ra_mw_resolved="true"
                     break
                 fi
-                _ra_attempt=$((_ra_attempt + 1))
+                _ra_mw_attempt=$((_ra_mw_attempt + 1))
             done
 
-            if [ "${_ra_resolved}" != "true" ]; then
+            if [ "${_ra_mw_resolved}" != "true" ]; then
                 echo "[ADAPTER] Failed to resolve WORK-stage interrupt after ${_ra_max_autonomous_retries} attempts." >&2
-                printf '{"success":false,"interrupted":true,"stage":"work","reason":"%s","sessionId":"%s","iteration":%d}' \
-                    "$_ra_mw_reason" "${_ra_session}" "${_ra_i}"
-                return 1
-            fi
-
-            _ra_monitor_work=$(invoke_Haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
-            _ra_mw_interrupted=$(printf '%s' "${_ra_monitor_work}" | jq -r '.interrupted // false')
-            if [ "${_ra_mw_interrupted}" = "true" ]; then
-                echo "[ADAPTER] Still interrupted at WORK stage." >&2
                 printf '{"success":false,"interrupted":true,"stage":"work","reason":"%s","sessionId":"%s","iteration":%d}' \
                     "$(printf '%s' "${_ra_monitor_work}" | jq -r '.reason // ""')" "${_ra_session}" "${_ra_i}"
                 return 1
@@ -139,41 +146,38 @@ invoke_Haha_harness_adapter_run() {
         _ra_mw_hints=$(printf '%s' "${_ra_monitor_work}" | jq -r '.hintText // ""')
 
         local _ra_worker_output
-        _ra_worker_output=$(call_llm_worker "${_ra_task}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
+        _ra_worker_output=$(invoke_haha_worker "${_ra_task}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
             "${_ra_wm}" "${_ra_wp}" "${_ra_agent}" "${_ra_wg}" "${_ra_existing}" "${_ra_mw_hints}" || true)
 
-        case "${_ra_worker_output}" in
-            RATE_LIMIT_EXCEEDED*'')
-                echo "[ADAPTER] WORK rate limit on iteration ${_ra_i}" >&2
-                local _ra_wr_resolved="false"
-                local _ra_wr_attempt=1
-                while [ "${_ra_wr_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
-                    add_hint "${_ra_session}" "Retry the work after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    sleep 5
-                    _ra_worker_output=$(call_llm_worker "${_ra_task}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
-                        "${_ra_wm}" "${_ra_wp}" "${_ra_agent}" "${_ra_wg}" "${_ra_existing}" "${_ra_mw_hints}" || true)
-                    case "${_ra_worker_output}" in
-                        RATE_LIMIT_EXCEEDED*'') ;;
-                        *) _ra_wr_resolved="true" ;;
-                    esac
-                    [ "${_ra_wr_resolved}" = "true" ] && break
-                    _ra_wr_attempt=$((_ra_wr_attempt + 1))
-                done
-                if [ "${_ra_wr_resolved}" != "true" ]; then
-                    echo "[ADAPTER] WORK phase failed after ${_ra_max_autonomous_retries} attempts." >&2
-                    printf '{"success":false,"stage":"work","reason":"rate limit","sessionId":"%s","iteration":%d}' \
-                        "${_ra_session}" "${_ra_i}"
-                    return 1
+        if [ "${_ra_worker_output}" = "RATE_LIMIT_EXCEEDED" ] || [ -z "${_ra_worker_output}" ]; then
+            echo "[ADAPTER] WORK rate limit on iteration ${_ra_i}" >&2
+            local _ra_wr_resolved="false"
+            local _ra_wr_attempt=1
+            while [ "${_ra_wr_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
+                add_hint "${_ra_session}" "Retry the work after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
+                sleep 5
+                _ra_worker_output=$(invoke_haha_worker "${_ra_task}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
+                    "${_ra_wm}" "${_ra_wp}" "${_ra_agent}" "${_ra_wg}" "${_ra_existing}" "${_ra_mw_hints}" || true)
+                if [ "${_ra_worker_output}" != "RATE_LIMIT_EXCEEDED" ] && [ -n "${_ra_worker_output}" ]; then
+                    _ra_wr_resolved="true"
+                    break
                 fi
-                ;;
-        esac
+                _ra_wr_attempt=$((_ra_wr_attempt + 1))
+            done
+            if [ "${_ra_wr_resolved}" != "true" ]; then
+                echo "[ADAPTER] WORK phase failed after ${_ra_max_autonomous_retries} attempts." >&2
+                printf '{"success":false,"stage":"work","reason":"rate limit","sessionId":"%s","iteration":%d}' \
+                    "${_ra_session}" "${_ra_i}"
+                return 1
+            fi
+        fi
 
         local _ra_w_file
         _ra_w_file="$(get_state_file "${_ra_session}" "work.iteration_${_ra_i}.out")"
         printf '%s\n' "${_ra_worker_output}" > "${_ra_w_file}"
 
         local _ra_parsed
-        _ra_parsed=$(parse_worker_output "${_ra_worker_output}" "${_ra_session}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" "${_ra_w_file}")
+        _ra_parsed=$(invoke_haha_parse_worker_output "${_ra_worker_output}" "${_ra_session}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" "${_ra_w_file}")
         local _ra_work
         _ra_work=$(printf '%s\n' "${_ra_parsed}" | cut -d'|' -f1)
         local _ra_summary
@@ -191,39 +195,26 @@ invoke_Haha_harness_adapter_run() {
 
         # Monitor Review stage
         local _ra_monitor_review
-        _ra_monitor_review=$(invoke_Haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
+        _ra_monitor_review=$(invoke_haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
         local _ra_mr_interrupted
         _ra_mr_interrupted=$(printf '%s' "${_ra_monitor_review}" | jq -r '.interrupted // false')
 
         if [ "${_ra_mr_interrupted}" = "true" ]; then
-            local _ra_mr_reason
-            _ra_mr_reason=$(printf '%s' "${_ra_monitor_review}" | jq -r '.reason // ""')
-            echo "[ADAPTER] INTERRUPTED at REVIEW stage: ${_ra_mr_reason}" >&2
-
-            local _ra_resolved="false"
-            local _ra_attempt=1
-            while [ "${_ra_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
+            local _ra_mr_resolved="false"
+            local _ra_mr_attempt=1
+            while [ "${_ra_mr_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
                 add_hint "${_ra_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                _ra_monitor_review=$(invoke_Haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
+                _ra_monitor_review=$(invoke_haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
                 _ra_mr_interrupted=$(printf '%s' "${_ra_monitor_review}" | jq -r '.interrupted // false')
                 if [ "${_ra_mr_interrupted}" != "true" ]; then
-                    _ra_resolved="true"
+                    _ra_mr_resolved="true"
                     break
                 fi
-                _ra_attempt=$((_ra_attempt + 1))
+                _ra_mr_attempt=$((_ra_mr_attempt + 1))
             done
 
-            if [ "${_ra_resolved}" != "true" ]; then
+            if [ "${_ra_mr_resolved}" != "true" ]; then
                 echo "[ADAPTER] Failed to resolve REVIEW-stage interrupt after ${_ra_max_autonomous_retries} attempts." >&2
-                printf '{"success":false,"interrupted":true,"stage":"review","reason":"%s","sessionId":"%s","iteration":%d}' \
-                    "$_ra_mr_reason" "${_ra_session}" "${_ra_i}"
-                return 1
-            fi
-
-            _ra_monitor_review=$(invoke_Haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
-            _ra_mr_interrupted=$(printf '%s' "${_ra_monitor_review}" | jq -r '.interrupted // false')
-            if [ "${_ra_mr_interrupted}" = "true" ]; then
-                echo "[ADAPTER] Still interrupted at REVIEW stage." >&2
                 printf '{"success":false,"interrupted":true,"stage":"review","reason":"%s","sessionId":"%s","iteration":%d}' \
                     "$(printf '%s' "${_ra_monitor_review}" | jq -r '.reason // ""')" "${_ra_session}" "${_ra_i}"
                 return 1
@@ -237,7 +228,7 @@ invoke_Haha_harness_adapter_run() {
         _ra_mr_hints=$(printf '%s' "${_ra_monitor_review}" | jq -r '.hintText // ""')
 
         local _ra_review
-        _ra_review=$(invoke_Haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
+        _ra_review=$(invoke_haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
             "${_ra_rm}" "${_ra_rp}" "${_ra_agent}" "${_ra_rg}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" "${_ra_existing_rev}" "${_ra_mr_hints}" "")
 
         local _ra_failed
@@ -250,7 +241,7 @@ invoke_Haha_harness_adapter_run() {
             while [ "${_ra_rr_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
                 add_hint "${_ra_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
                 sleep 5
-                _ra_review=$(invoke_Haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
+                _ra_review=$(invoke_haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
                     "${_ra_rm}" "${_ra_rp}" "${_ra_agent}" "${_ra_rg}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" "${_ra_existing_rev}" "${_ra_mr_hints}" "")
                 _ra_failed=$(printf '%s' "${_ra_review}" | jq -r '.failed // false')
                 if [ "${_ra_failed}" != "true" ]; then
@@ -283,6 +274,46 @@ invoke_Haha_harness_adapter_run() {
 
         set_review "${_ra_session}" "${_ra_decision}" "${_ra_feedback}" "${_ra_i}" >/dev/null 2>&1 || true
 
+        # --- Decision Model Phase (goal tree node evaluation) ---
+        local _ra_dm_out
+        _ra_dm_out=$(call_llm_decision "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" \
+            "${_ra_session}" "${_ra_dm}" "${_ra_dp}" "${_ra_da}" "${_ra_ds}" "${_ra_existing}" 2>/dev/null || true)
+        local _ra_dm_result
+        _ra_dm_result=$(printf '%s\n' "${_ra_dm_out}" | cut -d'|' -f1)
+        local _ra_dm_reasoning
+        _ra_dm_reasoning=$(printf '%s\n' "${_ra_dm_out}" | cut -d'|' -f2)
+        local _ra_dm_child_nodes
+        _ra_dm_child_nodes=$(printf '%s\n' "${_ra_dm_out}" | cut -d'|' -f3 | tr '\n' ' ')
+        set_decision "${_ra_session}" "${_ra_dm_result}" "${_ra_dm_reasoning}" "${_ra_dm_child_nodes}" "${_ra_i}" >/dev/null 2>&1 || true
+        echo "Decision Model: ${_ra_dm_result}" >&2
+        [ -n "${_ra_dm_reasoning}" ] && echo "Reasoning: ${_ra_dm_reasoning}" >&2
+        [ -n "${_ra_dm_child_nodes}" ] && echo "Child Nodes: ${_ra_dm_child_nodes}" >&2
+
+        if [ "${_ra_dm_result}" = "COMPLETE" ]; then
+            echo "=== COMPLETE after ${_ra_i} iteration(s) (goal tree decision: COMPLETE) ===" >&2
+            printf '{"success":true,"decision":"COMPLETE","sessionId":"%s","iterations":%d,"feedback":"%s"}' \
+                "${_ra_session}" "${_ra_i}" "${_ra_feedback}"
+            return 0
+        fi
+
+        if [ "${_ra_dm_result}" = "REVISIT" ] || [ "${_ra_dm_result}" = "INDETERMINATE" ]; then
+            # Update the task with decision info from session/history, continue running
+            local _ra_updated_task
+            _ra_updated_task=$(update_task_for_revisit "${_ra_session}" "${_ra_task}" "${_ra_dm_reasoning}" "${_ra_dm_child_nodes}" "${_ra_i}")
+            _ra_task="${_ra_updated_task}"
+            set_task "${_ra_session}" "${_ra_task}" >/dev/null 2>&1 || true
+            if [ -n "${_ra_dm_reasoning}" ]; then _ra_feedback="${_ra_dm_reasoning}"; fi
+            if [ "${_ra_dm_result}" = "REVISIT" ]; then
+                echo ">> REVISIT - Task updated. Continue running task updated with information from session/history." >&2
+            else
+                echo ">> INDETERMINATE - Insufficient information to decide. Child nodes added to gather more information." >&2
+            fi
+            [ -n "${_ra_dm_child_nodes}" ] && echo "${_ra_dm_child_nodes}" >&2
+            _ra_i=$((_ra_i + 1))
+            continue
+        fi
+
+        # No goal-tree decision available (empty parse): fall back to the reviewer result.
         if [ "${_ra_decision}" = "SHIP" ]; then
             echo "=== TASK SHIPPED after ${_ra_i} iteration(s) ===" >&2
             printf '{"success":true,"decision":"SHIP","sessionId":"%s","iterations":%d,"feedback":"%s"}' \
@@ -300,5 +331,110 @@ invoke_Haha_harness_adapter_run() {
     return 1
 }
 
+# --- MULTI-HARNESS ADAPTER: Run multiple harnesses concurrently ---------------
+# Usage: invoke_haha_harness_adapter_run_multi "harness1 harness2, harness3" "task" \
+#            [max_iterations] [max_autonomous_retries] [work_guidelines] [review_guidelines] [session_prefix]
+invoke_haha_harness_adapter_run_multi() {
+    local _mha_task="${2}"
+    local _mha_max_iter="${3:-10}"
+    local _mha_max_autonomous_retries="${4:-3}"
+    local _mha_wg="${5:-}"
+    local _mha_rg="${6:-}"
+    local _mha_session_prefix="${7:-}"
 
+    # Split the harness list on whitespace and commas
+    local _mha_harness_list="${1:-$DEFAULT_HARNESS}"
+    local _mha_harnesses=()
+    local _mha_tok
+    for _mha_tok in ${_mha_harness_list//,/ }; do
+        if [ -n "${_mha_tok}" ]; then _mha_harnesses+=("${_mha_tok}"); fi
+    done
+    if [ "${#_mha_harnesses[@]}" -eq 0 ]; then
+        _mha_harnesses=("${DEFAULT_HARNESS}")
+    fi
 
+    # Validate all harnesses first
+    local _mha_h
+    for _mha_h in "${_mha_harnesses[@]}"; do
+        local _mha_settings
+        _mha_settings=$(resolve_harness_settings "${_mha_h}" "ultra" || true)
+        if [ -z "${_mha_settings}" ]; then
+            printf '{"success":false,"error":"Unknown harness: %s"}' "${_mha_h}"
+            return 1
+        fi
+    done
+
+    if [ -z "${_mha_session_prefix}" ]; then
+        _mha_session_prefix="haha-adapter-multi-$(date +%s)"
+    fi
+
+    local _mha_tmpdir
+    _mha_tmpdir="$(mktemp -d 2>/dev/null || mktemp -d -t haha-multi)"
+
+    # Launch each harness concurrently. Each child prints progress to stderr and
+    # its JSON result to stdout, captured into a per-harness result file.
+    local _mha_pids=()
+    local _mha_i=0
+    for _mha_h in "${_mha_harnesses[@]}"; do
+        local _mha_session_id="${_mha_session_prefix}-${_mha_i}"
+        local _mha_result_file="${_mha_tmpdir}/result_${_mha_i}.json"
+        invoke_haha_harness_adapter_run \
+            "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
+            "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" \
+            > "${_mha_result_file}" 2>/dev/null &
+        _mha_pids+=("$!")
+        _mha_i=$((_mha_i + 1))
+    done
+
+    # Wait for all background jobs and collect results
+    local _mha_results=()
+    local _mha_idx=0
+    local _mha_pid
+    for _mha_pid in "${_mha_pids[@]}"; do
+        wait "${_mha_pid}" 2>/dev/null || true
+        local _mha_result_file="${_mha_tmpdir}/result_${_mha_idx}.json"
+        local _mha_result=""
+        if [ -s "${_mha_result_file}" ]; then
+            _mha_result="$(cat "${_mha_result_file}")"
+        fi
+        if [ -z "${_mha_result}" ]; then
+            _mha_result='{"success":false,"error":"no result"}'
+        fi
+        _mha_results+=("${_mha_result}")
+        _mha_idx=$((_mha_idx + 1))
+    done
+    rm -rf "${_mha_tmpdir}" 2>/dev/null || true
+
+    # Aggregate results
+    local _mha_all_ok="true"
+    local _mha_ok_count=0
+    local _mha_idx=0
+    local _mha_json="["
+    local _mha_first="true"
+    local _mha_result
+    for _mha_result in "${_mha_results[@]}"; do
+        local _mha_ok
+        _mha_ok="$(printf '%s' "${_mha_result}" | jq -r '.success // false' 2>/dev/null || echo false)"
+        if [ "${_mha_ok}" = "true" ]; then
+            _mha_ok_count=$((_mha_ok_count + 1))
+        else
+            _mha_all_ok="false"
+        fi
+        if [ "${_mha_first}" = "true" ]; then
+            _mha_first="false"
+        else
+            _mha_json="${_mha_json},"
+        fi
+        _mha_json="${_mha_json}$(jq -cn \
+            --arg h "${_mha_harnesses[${_mha_idx}]}" \
+            --arg s "${_mha_session_prefix}-${_mha_idx}" \
+            --argjson r "$(printf '%s' "${_mha_result}" | jq -c . 2>/dev/null || echo '{}')" \
+            '{harness:$h, sessionId:$s, result:$r}')"
+        _mha_idx=$((_mha_idx + 1))
+    done
+    _mha_json="${_mha_json}]"
+
+    printf '{"success":%s,"totalHarnesses":%d,"succeededHarnesses":%d,"results":%s}' \
+        "${_mha_all_ok}" "${#_mha_pids[@]}" "${_mha_ok_count}" "${_mha_json}"
+    return 0
+}

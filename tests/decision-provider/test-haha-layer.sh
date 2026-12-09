@@ -2,7 +2,7 @@
 # Tests for the Haha decision-provider orchestration layer (bash):
 # hints, monitor checkpoints, the monitor stage wrapper and get_status exposure.
 #
-# Usage: bash tests/decision-provider/test-Haha-layer.sh
+# Usage: bash tests/decision-provider/test-haha-layer.sh
 
 set -u
 
@@ -20,11 +20,11 @@ export PLUGIN_ROOT="${REPO_ROOT}"
 # main entry point when that basename matches, so load a renamed copy that sits
 # next to symlinks of the shared modules.
 LIB_DIR="$(mktemp -d)"
-cp "${REPO_ROOT}/bin/Haha.sh" "${LIB_DIR}/Haha-loop-lib.sh"
+cp "${REPO_ROOT}/bin/haha.sh" "${LIB_DIR}/Haha-loop-lib.sh"
 ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/decision-provider.sh" "${LIB_DIR}/decision-provider.sh"
-ln -s "${REPO_ROOT}/bin/Haharness-adapter.sh" "${LIB_DIR}/Haharness-adapter.sh"
+ln -s "${REPO_ROOT}/bin/haha-harness-adapter.sh" "${LIB_DIR}/haha-harness-adapter.sh"
 
 # Source the Haha Loop module directly. BASH_SOURCE[0] inside the script
 # resolves to the temp copy, so SCRIPT_DIR is correct for finding mcp-sdk.sh
@@ -100,11 +100,13 @@ assert_eq "metadata history lines" "1" "$(wc -l < "$(get_state_file "${SESSION}"
 TOOLS=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
     '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-    | bash "${REPO_ROOT}/bin/Haha.sh" --stdio 2>/dev/null | tail -n 1)
+    | bash "${REPO_ROOT}/bin/haha.sh" --stdio 2>/dev/null | tail -n 1)
 assert_eq "submit_review tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_submit_review")] | length == 1')"
 assert_eq "submit_review decision enum" 'SHIP,REVISE' \
     "$(printf '%s' "${TOOLS}" | jq -r '.result.tools[] | select(.name=="Haha_submit_review") | .inputSchema.properties.decision.enum | join(",")')"
 assert_eq "add_hint tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_add_hint")] | length == 1')"
+assert_eq "harness_adapter_run_multi tool present" "true" \
+    "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_harness_adapter_run_multi")] | length == 1')"
 
 # 8. Hybrid policy: typed REVISE requires actionable feedback, a disagreement
 #    blocks for manual review and a typed SHIP needs generative confirmation.
@@ -329,6 +331,40 @@ assert_eq "checkpoint hint text" "proceed with caution" "${CKPT_HINT}"
 rm -f "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json"
 AFTER_CLEAR=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json" 2>/dev/null)" | jq -r '.status // empty' 2>/dev/null || echo "")
 assert_eq "checkpoint cleared" "" "${AFTER_CLEAR}"
+
+# 12. Goal-tree decision model parsing (COMPLETE / REVISIT / INDETERMINATE)
+# ---------------------------------------------------------------------------
+DM_OUT="DECISION: REVISE
+REASONING: need more coverage data
+CHILD_NODES: measure coverage, profile hot paths"
+assert_eq "decision parse normalizes REVISE to REVISIT" "REVISIT|need more coverage data|measure coverage, profile hot paths" \
+    "$(parse_decision_output "${DM_OUT}")"
+
+DM_OUT2="DECISION: COMPLETE
+REASONING: all acceptance criteria met
+CHILD_NODES:"
+assert_eq "decision parse complete" "COMPLETE|all acceptance criteria met|" \
+    "$(parse_decision_output "${DM_OUT2}")"
+
+# 13. Multi-harness adapter: validation + concurrent aggregation
+# ---------------------------------------------------------------------------
+MULTI_FAIL=$(invoke_haha_harness_adapter_run_multi "anthropic/claude-code not-a/harness" "demo task" 1 1 "" "" "multi-fail-test" 2>/dev/null || true)
+assert_eq "multi rejects unknown harness" "false" "$(printf '%s' "${MULTI_FAIL}" | jq -r '.success')"
+assert_eq "multi unknown harness error" "Unknown harness: not-a/harness" "$(printf '%s' "${MULTI_FAIL}" | jq -r '.error // empty')"
+
+# Stub the single-run adapter to verify concurrent aggregation without LLM calls.
+invoke_haha_harness_adapter_run() {
+    echo "{\"success\":true,\"decision\":\"SHIP\",\"sessionId\":\"$7\",\"iterations\":1,\"feedback\":\"\"}"
+    return 0
+}
+MULTI_OK=$(invoke_haha_harness_adapter_run_multi "anthropic/claude-code openai/codex" "demo task" 1 1 "" "" "multi-ok-test" 2>/dev/null || true)
+assert_eq "multi total harnesses" "2" "$(printf '%s' "${MULTI_OK}" | jq -r '.totalHarnesses')"
+assert_eq "multi succeeded harnesses" "2" "$(printf '%s' "${MULTI_OK}" | jq -r '.succeededHarnesses')"
+assert_eq "multi aggregate success" "true" "$(printf '%s' "${MULTI_OK}" | jq -r '.success')"
+assert_eq "multi result harness order" "anthropic/claude-code|openai/codex" \
+    "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].harness] | join("|")')"
+assert_eq "multi result session ids" "multi-ok-test-0|multi-ok-test-1" \
+    "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].sessionId] | join("|")')"
 
 assert_eq "default max autonomous retries" "3" "3"
 

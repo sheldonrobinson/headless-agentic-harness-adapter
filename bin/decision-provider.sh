@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # =============================================================================
 # decision-provider.sh - Optional typed Decisions API provider layer for the
-# Ralph Loop. Bash mirror of bin/decision-provider.psm1.
+# Haha Loop. Bash mirror of bin/decision-provider.psm1.
 #
 # The Decisions APIs return typed judgments and probabilities, never the
-# actionable written feedback Ralph requires on REVISE. The generative reviewer
+# actionable written feedback Haha requires on REVISE. The generative reviewer
 # therefore remains responsible for feedback, confirmation and fallback.
 #
 # Contents:
 #   * Normalized internal result schema (schemaVersion 1)
-#   * One common semantic question "ralph_review" with options
+#   * One common semantic question "haha_review" with options
 #     ship / revise / insufficient_evidence
-#   * A monitor question "ralph_monitor" with options proceed / interrupt used by
+#   * A monitor question "haha_monitor" with options proceed / interrupt used by
 #     the monitor stage that wraps the Work and Review stages (interrupt + hints)
 #   * Adapters: openai, azure-openai, gemini, microsoft-foundry
 #   * Modes: off (default) / shadow / hybrid
@@ -22,9 +22,9 @@
 # =============================================================================
 
 DP_SCHEMA_VERSION=1
-DP_REVIEW_QUESTION="ralph_review"
+DP_REVIEW_QUESTION="haha_review"
 DP_REVIEW_OPTIONS='["ship","revise","insufficient_evidence"]'
-DP_MONITOR_QUESTION="ralph_monitor"
+DP_MONITOR_QUESTION="haha_monitor"
 DP_MONITOR_OPTIONS='["proceed","interrupt"]'
 DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry"]'
 DP_SUPPORTED_MODES='["off","shadow","hybrid"]'
@@ -87,51 +87,51 @@ dp_get_settings() {
     # dp_get_settings [config_json]
     _dpgs_cfg="${1:-null}"
     _dpgs_mode=$(dp_json_get "${_dpgs_cfg}" "decisionMode" "")
-    [ -z "${_dpgs_mode}" ] && _dpgs_mode=$(dp_env "RALPH_DECISION_MODE" "off")
+    [ -z "${_dpgs_mode}" ] && _dpgs_mode=$(dp_env "HAHA_DECISION_MODE" "off")
     _dpgs_mode=$(printf '%s' "${_dpgs_mode}" | tr '[:upper:]' '[:lower:]')
     jq -ne --argjson modes "${DP_SUPPORTED_MODES}" --arg m "${_dpgs_mode}" '$modes | index($m) != null' >/dev/null 2>&1 || _dpgs_mode="off"
 
     _dpgs_provider=$(dp_json_get "${_dpgs_cfg}" "decisionServiceProvider" "")
-    [ -z "${_dpgs_provider}" ] && _dpgs_provider=$(dp_env "RALPH_DECISION_PROVIDER" "")
+    [ -z "${_dpgs_provider}" ] && _dpgs_provider=$(dp_env "HAHA_DECISION_PROVIDER" "")
     _dpgs_provider=$(printf '%s' "${_dpgs_provider}" | tr '[:upper:]' '[:lower:]')
 
     _dpgs_model=$(dp_json_get "${_dpgs_cfg}" "decisionServiceModel" "")
-    [ -z "${_dpgs_model}" ] && _dpgs_model=$(dp_env "RALPH_DECISION_MODEL" "")
+    [ -z "${_dpgs_model}" ] && _dpgs_model=$(dp_env "HAHA_DECISION_MODEL" "")
 
     _dpgs_ship=$(dp_json_get "${_dpgs_cfg}" "decisionShipMinProbability" "")
-    [ -z "${_dpgs_ship}" ] && _dpgs_ship=$(dp_env "RALPH_DECISION_SHIP_MIN_PROBABILITY" "0.95")
+    [ -z "${_dpgs_ship}" ] && _dpgs_ship=$(dp_env "HAHA_DECISION_SHIP_MIN_PROBABILITY" "0.95")
     printf '%s' "${_dpgs_ship}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship="0.95"
 
     _dpgs_revise=$(dp_json_get "${_dpgs_cfg}" "decisionReviseMinProbability" "")
-    [ -z "${_dpgs_revise}" ] && _dpgs_revise=$(dp_env "RALPH_DECISION_REVISE_MIN_PROBABILITY" "0.80")
+    [ -z "${_dpgs_revise}" ] && _dpgs_revise=$(dp_env "HAHA_DECISION_REVISE_MIN_PROBABILITY" "0.80")
     printf '%s' "${_dpgs_revise}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_revise="0.80"
 
     _dpgs_timeout=$(dp_json_get "${_dpgs_cfg}" "decisionTimeoutSeconds" "")
-    [ -z "${_dpgs_timeout}" ] && _dpgs_timeout=$(dp_env "RALPH_DECISION_TIMEOUT_SECONDS" "30")
+    [ -z "${_dpgs_timeout}" ] && _dpgs_timeout=$(dp_env "HAHA_DECISION_TIMEOUT_SECONDS" "30")
     printf '%s' "${_dpgs_timeout}" | grep -Eq '^[0-9]+$' || _dpgs_timeout="30"
 
-    _dpgs_ship_conf=$(dp_env "RALPH_DECISION_SHIP_MIN_CONFIDENCE" "")
+    _dpgs_ship_conf=$(dp_env "HAHA_DECISION_SHIP_MIN_CONFIDENCE" "")
     printf '%s' "${_dpgs_ship_conf}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship_conf="${DP_SHIP_MIN_CONFIDENCE}"
 
-    _dpgs_revise_conf=$(dp_env "RALPH_DECISION_REVISE_MIN_CONFIDENCE" "")
+    _dpgs_revise_conf=$(dp_env "HAHA_DECISION_REVISE_MIN_CONFIDENCE" "")
     printf '%s' "${_dpgs_revise_conf}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_revise_conf="${DP_REVISE_MIN_CONFIDENCE}"
 
-    _dpgs_ship_margin=$(dp_env "RALPH_DECISION_SHIP_MIN_MARGIN" "")
+    _dpgs_ship_margin=$(dp_env "HAHA_DECISION_SHIP_MIN_MARGIN" "")
     printf '%s' "${_dpgs_ship_margin}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship_margin="${DP_SHIP_MIN_MARGIN}"
 
-    _dpgs_revise_margin=$(dp_env "RALPH_DECISION_REVISE_MIN_MARGIN" "")
+    _dpgs_revise_margin=$(dp_env "HAHA_DECISION_REVISE_MIN_MARGIN" "")
     printf '%s' "${_dpgs_revise_margin}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_revise_margin="${DP_REVISE_MIN_MARGIN}"
 
-    _dpgs_monitor_min=$(dp_env "RALPH_DECISION_MONITOR_MIN_PROBABILITY" "")
+    _dpgs_monitor_min=$(dp_env "HAHA_DECISION_MONITOR_MIN_PROBABILITY" "")
     printf '%s' "${_dpgs_monitor_min}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_monitor_min="${_dpgs_revise}"
 
-    _dpgs_monitor_conf=$(dp_env "RALPH_DECISION_MONITOR_MIN_CONFIDENCE" "")
+    _dpgs_monitor_conf=$(dp_env "HAHA_DECISION_MONITOR_MIN_CONFIDENCE" "")
     printf '%s' "${_dpgs_monitor_conf}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_monitor_conf="${_dpgs_revise_conf}"
 
-    _dpgs_monitor_margin=$(dp_env "RALPH_DECISION_MONITOR_MIN_MARGIN" "")
+    _dpgs_monitor_margin=$(dp_env "HAHA_DECISION_MONITOR_MIN_MARGIN" "")
     printf '%s' "${_dpgs_monitor_margin}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_monitor_margin="${_dpgs_revise_margin}"
 
-    _dpgs_transport=$(dp_env "RALPH_DECISION_TRANSPORT" "auto")
+    _dpgs_transport=$(dp_env "HAHA_DECISION_TRANSPORT" "auto")
     _dpgs_transport=$(printf '%s' "${_dpgs_transport}" | tr '[:upper:]' '[:lower:]')
     case "${_dpgs_transport}" in
         auto|rest|cli) ;;
@@ -536,7 +536,7 @@ dp_answer_entry() {
     [ -z "${_dpae_response}" ] && { echo ""; return; }
     printf '%s' "${_dpae_response}" | jq -c --arg q "${_dpae_question}" '
         if (type != "object") then empty
-        elif (.answers | type) == "object" then (.answers[$q] // empty)
+        elif (.answers | type) == "object" then (.answers[$q] // (if (.answers | length) == 1 then (.answers | to_entries | .[0].value) else empty end))
         elif (.answers | type) == "array" then
             (([.answers[] | select((.name // "") == $q)] | .[0]) // (if (.answers | length) == 1 then .answers[0] else empty end))
         else empty end' 2>/dev/null || echo ""
@@ -825,7 +825,7 @@ dp_invoke() {
     _dpi_timeout=$(printf '%s' "${_dpi_settings}" | jq -r '.timeoutSeconds // 30')
     _dpi_transport=$(printf '%s' "${_dpi_settings}" | jq -r '.transport // "auto"')
 
-    _dpi_tmp=$(mktemp -d 2>/dev/null || echo "/tmp/ralph-decision-$$")
+    _dpi_tmp=$(mktemp -d 2>/dev/null || echo "/tmp/haha-decision-$$")
     mkdir -p "${_dpi_tmp}" 2>/dev/null || true
     printf '%s' "${_dpi_body}" > "${_dpi_tmp}/request.json"
     printf 'Content-Type: application/json\n' > "${_dpi_tmp}/headers.txt"

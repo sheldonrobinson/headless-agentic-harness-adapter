@@ -286,6 +286,7 @@ To manually verify a running `streamable-http` server:
 - `Haha_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
 - `Haha_run` - Run the full automated multi-model loop
 - `Haha_harness_adapter_run` - Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
+- `Haha_harness_adapter_run_multi` - Run the Haha Loop headlessly using multiple harness catalog keys concurrently and aggregate the results. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
 
 ---
 
@@ -406,7 +407,32 @@ catalog key, then executes the full Worker/Reviewer loop autonomously with autom
 2. **Session initialization**: Creates a Haha Loop session with the resolved configuration
 3. **Autonomous loop**: Runs Work â†’ Review iterations, with the Monitor Stage able to interrupt and inject hints
 4. **Interrupt resolution**: On interrupt, the adapter auto-resolves via adaptive tier switching, hint injection, and retry (up to `maxAutonomousRetries`)
-5. **Termination**: Returns `SHIP` when the reviewer approves, or `REVISE` with feedback for the next iteration
+5. **Decision model phase**: After every review, the goal-tree decision model evaluates the current node to exactly one of `COMPLETE` (task completed - loop ends successfully), `REVISIT` (task updated with information from the session/history; loop continues), or `INDETERMINATE` (insufficient information - child nodes are added to gather more information; loop continues). The decision-model result takes precedence over the reviewer verdict, mirroring the main loop. Configure with `Haha_GOAL_DECISION_MODEL`, `Haha_GOAL_DECISION_PROVIDER`, `Haha_GOAL_DECISION_AGENT`, and `Haha_GOAL_DECISION_STRATEGY`
+6. **Termination**: Returns `SHIP` (reviewer) or `COMPLETE` (decision model) on success, or `REVISE` with feedback for the next iteration
+
+### Multi-harness runs
+
+`Haha_harness_adapter_run_multi` runs several harness catalog keys concurrently and aggregates the per-harness
+results:
+
+```json
+{
+  "name": "Haha_harness_adapter_run_multi",
+  "arguments": {
+    "task": "Implement user authentication with JWT tokens",
+    "harnesses": ["bifrost/goose/enterprise-closed", "bifrost/codewhale/openrouter", "google/antigravity"],
+    "maxIterations": 10,
+    "maxAutonomousRetries": 3,
+    "workGuidelines": "",
+    "reviewGuidelines": "",
+    "sessionIdPrefix": ""
+  }
+}
+```
+
+Each harness gets its own session (`<sessionIdPrefix>-0`, `-1`, ...). The aggregate result contains
+`totalHarnesses`, `succeededHarnesses`, and a per-harness `results` array with `harness`, `sessionId`, and the
+individual run result (`decision` of `SHIP`/`COMPLETE` on success, or the failure reason).
 
 ### Example harness keys
 

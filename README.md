@@ -205,7 +205,18 @@ The adapter:
 2. Initializes a Haha Loop session with the resolved configuration
 3. Runs Work â†’ Review iterations autonomously
 4. Auto-resolves interrupts via adaptive tier switching, hint injection, and retry
-5. Returns `SHIP` when approved, or `REVISE` with feedback
+5. Runs the **goal-tree decision model phase** after every review: each goal-tree node evaluates to exactly one of
+   `COMPLETE` (task completed - loop ends successfully), `REVISIT` (task updated with information from the
+   session/history and the loop continues), or `INDETERMINATE` (insufficient information - child nodes are added to
+   gather more information and the loop continues). Configure with `Haha_GOAL_DECISION_*`.
+6. Returns `SHIP` (reviewer) or `COMPLETE` (decision model) on success, or `REVISE` with feedback
+
+**Multi-harness runs:** `Haha_harness_adapter_run_multi` executes several harness catalog keys concurrently and
+aggregates per-harness results:
+
+```json
+{ "name": "Haha_harness_adapter_run_multi", "arguments": { "task": "...", "harnesses": ["bifrost/goose/enterprise-closed", "google/antigravity"], "maxIterations": 5 } }
+```
 
 See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 4.2 for the full contract.
 

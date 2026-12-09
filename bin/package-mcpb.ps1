@@ -130,10 +130,10 @@ function Write-PlatformMcpJson {
     $rawTemplate = Get-Content -LiteralPath $TemplatePath -Raw
     if ($TargetPlatform -eq "sh") {
         $cmd = "sh"
-        $argsJson = '["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec sh \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/Haha.sh", "--stdio"]'
+        $argsJson = '["-c", "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec sh \"$0\" \"$@\"", "${PLUGIN_ROOT}/bin/haha.sh", "--stdio"]'
     } else {
         $cmd = "pwsh"
-        $argsJson = '["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/Haha.ps1", "--stdio"]'
+        $argsJson = '["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/haha.ps1", "--stdio"]'
     }
 
     $rendered = $rawTemplate.Replace("{{MCP_STDIO_COMMAND}}", $cmd).Replace("{{MCP_STDIO_ARGS_JSON}}", $argsJson)
@@ -150,7 +150,7 @@ function Write-PlatformMcpJson {
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
-                "`${PLUGIN_ROOT}/bin/Haha.ps1",
+                "`${PLUGIN_ROOT}/bin/haha.ps1",
                 "--stdio"
             )
             cwd     = "`${PLUGIN_ROOT}"
@@ -186,7 +186,7 @@ try {
     Write-PlatformMcpJson -TemplatePath $mcpTemplatePath -DestinationPath (Join-Path $stageSh "mcp.json") -TargetPlatform "sh"
 
     $shFiles = @(
-        "bin/Haha.sh",
+        "bin/haha.sh",
         "bin/mcp-sdk.sh",
         "bin/decision-provider.sh",
         "bin/script-runner",
@@ -227,10 +227,10 @@ try {
     Write-PlatformMcpJson -TemplatePath $mcpTemplatePath -DestinationPath (Join-Path $stagePwsh "mcp.json") -TargetPlatform "pwsh"
 
     $pwshFiles = @(
-        "bin/Haha.ps1",
+        "bin/haha.ps1",
         "bin/mcp-sdk.psm1",
         "bin/decision-provider.psm1",
-        "bin/Hahaharness-adapter.ps1",
+        "bin/haha-harness-adapter.ps1",
         "bin/script-runner",
         "bin/script-runner.ps1",
         "bin/script-runner.cmd",

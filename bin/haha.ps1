@@ -2594,9 +2594,9 @@ function Handle-HarnessAdapterRun {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'task is required')
     }
 
-    # Import the adapter module if not already loaded
-    $adapterPath = Join-Path $script:ScriptDir 'Hahaharness-adapter.ps1'
-    if (-not (Get-Module -Name RalphHarnessAdapter -ErrorAction SilentlyContinue)) {
+    # Import the adapter functions if not already loaded
+    if (-not (Get-Command 'Invoke-RalphHarnessAdapterRun' -ErrorAction SilentlyContinue)) {
+        $adapterPath = Join-Path $script:ScriptDir 'haha-harness-adapter.ps1'
         if (Test-Path $adapterPath) {
             . $adapterPath
         }
@@ -2605,6 +2605,40 @@ function Handle-HarnessAdapterRun {
     $result = Invoke-RalphHarnessAdapterRun -Task $task -Harness $harness -MaxIterations $maxIterations `
         -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
         -SessionId $sessionId
+
+    return json-response -Id $Id -Result ([PSCustomObject]$result)
+}
+
+function Handle-HarnessAdapterRunMulti {
+    param($Id, $Params)
+    $paramsObj = JsonToDict $Params
+    $sessionIdPrefix = Coalesce (Coalesce $paramsObj['sessionIdPrefix'] $paramsObj['session_id_prefix']) ''
+    $task = Coalesce $paramsObj['task'] ''
+    $maxIterations = [int](Coalesce $paramsObj['maxIterations'] 10)
+    $maxAutonomousRetries = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
+    $workGuidelines = Coalesce $paramsObj['workGuidelines'] ''
+    $reviewGuidelines = Coalesce $paramsObj['reviewGuidelines'] ''
+    $harnesses = @()
+    $rawHarnesses = $paramsObj['harnesses']
+    if ($rawHarnesses) {
+        foreach ($h in $rawHarnesses) { $harnesses += "$h" }
+    }
+    if ($harnesses.Count -eq 0) { $harnesses += $script:DefaultHarness }
+
+    if (-not $task) {
+        return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'task is required')
+    }
+
+    if (-not (Get-Command 'Invoke-HahaHarnessAdapterRunMulti' -ErrorAction SilentlyContinue)) {
+        $adapterPath = Join-Path $script:ScriptDir 'haha-harness-adapter.ps1'
+        if (Test-Path $adapterPath) {
+            . $adapterPath
+        }
+    }
+
+    $result = Invoke-HahaHarnessAdapterRunMulti -Task $task -Harnesses $harnesses -MaxIterations $maxIterations `
+        -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
+        -SessionIdPrefix $sessionIdPrefix
 
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
@@ -3210,6 +3244,24 @@ function global:Handle-ListTools {
             }
         },
         @{
+            name        = 'Haha_harness_adapter_run_multi'
+            description = 'Run the Haha Loop headlessly using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    sessionIdPrefix = @{ type = 'string'; description = 'Session ID prefix (default: auto-generated)' }
+                    task      = @{ type = 'string'; description = 'Task description to accomplish' }
+                    harnesses   = @{ type = 'array'; items = @{ type = 'string' }; description = 'Array of harness keys (e.g. ["bifrost/goose/enterprise-closed", "bifrost/codewhale/openrouter", "google/antigravity"])' }
+                    maxIterations = @{ type = 'integer'; description = 'Maximum number of iterations per harness (default: 10)' }
+                    maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts per harness (default: 3)' }
+                    workGuidelines = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
+                    reviewGuidelines = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
+                }
+                required   = @('task', 'harnesses')
+            }
+        },
+
+        @{
             name        = 'Haha_resume'
             description = 'Resume an interrupted Haha loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
             inputSchema = @{
@@ -3383,7 +3435,8 @@ function Invoke-RalphToolDispatch {
         '^Haha_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
         '^Haha_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
 '^Haha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
-'^ral(ph|f)_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
+'^haha_harness_adapter_run$|^ral(ph|f)_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
+'^haha_harness_adapter_run_multi$' { return Handle-HarnessAdapterRunMulti -Id $Id -Params $ToolArgs }
 
         '^Haha_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
         '^Haha_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }
