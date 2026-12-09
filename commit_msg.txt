@@ -1,7 +1,0 @@
-feat(ralph): rename prefix ha_ha_ to haha_
-
-- Rename all MCP tool prefixes from ha_ha_ to haha_
-- Rename env vars from HA_HA_ to HAHA_
-- Rename question strings from ralph_review/ralph_monitor to ha_ha_review/ha_ha_monitor then to haha_review/haha_monitor
-- Fix remaining ha_ha_ references in decision-provider.psm1
-- All tests pass (173 layer + 33 MCP + 61 decision-provider PowerShell)
