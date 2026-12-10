@@ -149,6 +149,13 @@ Assert-Eq 'single adapter unknown harness error' 'Unknown harness: nope/nope' $s
 Assert-Eq 'multi adapter unknown harness result' 'False' "$($multiAdapterFail.result.success)"
 Assert-Eq 'server survives adapter failures' 'True' "$($afterAdapterFail.result.success)"
 
+$gooseCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'goose' }) | Select-Object -First 1
+Assert-Eq 'compatibility goose default decision provider' 'openrouter' $gooseCompatibility.defaultDecisionProvider
+$claudeCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'claude-code' }) | Select-Object -First 1
+Assert-Eq 'compatibility claude-code decision provider' 'typesafe' $claudeCompatibility.decisionProviders[0]
+$copilotCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'copilot' }) | Select-Object -First 1
+Assert-Eq 'compatibility copilot maps foundry adapter' 'microsoft-foundry' $copilotCompatibility.defaultDecisionProvider
+
 if (Test-Path $stateBase) { Remove-Item $stateBase -Recurse -Force }
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="

@@ -243,6 +243,31 @@ $script:ProviderCatalog = @{
     'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
 }
 
+# Agent <-> decision/AI provider compatibility matrix. Explicit provider
+# overrides remain supported; defaults are recommendations only.
+$script:DecisionCompatibility = @{
+    'claude-code' = @{ decisionProviders=@('typesafe'); aiProviders=@('anthropic'); defaultDecisionProvider='typesafe' }
+    'codex' = @{ decisionProviders=@('openai'); aiProviders=@('openai'); defaultDecisionProvider='openai' }
+    'copilot' = @{ decisionProviders=@('microsoft-foundry'); aiProviders=@('microsoft'); defaultDecisionProvider='microsoft-foundry' }
+    'antigravity' = @{ decisionProviders=@('gemini'); aiProviders=@('google'); defaultDecisionProvider='gemini' }
+    'pi' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
+    'opencode' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
+    'codewhale' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
+    'goose' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
+}
+
+function Get-DecisionProvidersForAgent {
+    param([string]$Agent)
+    if ($script:DecisionCompatibility.ContainsKey($Agent)) { return $script:DecisionCompatibility[$Agent].decisionProviders }
+    return @()
+}
+
+function Get-DefaultDecisionProviderForAgent {
+    param([string]$Agent)
+    if ($script:DecisionCompatibility.ContainsKey($Agent)) { return $script:DecisionCompatibility[$Agent].defaultDecisionProvider }
+    return ''
+}
+
 # Canonical tier ordering (highest capability/cost first)
 $script:TierOrder = @('ultra', 'pro', 'lite')
 
@@ -3400,12 +3425,22 @@ function Handle-ListHarnesses {
             docs           = $p.docs
         }
     })
+    $compatibility = @($script:DecisionCompatibility.Keys | Sort-Object | ForEach-Object {
+        $entry = $script:DecisionCompatibility[$_]
+        [ordered]@{
+            agent = $_
+            decisionProviders = $entry.decisionProviders
+            aiProviders = $entry.aiProviders
+            defaultDecisionProvider = $entry.defaultDecisionProvider
+        }
+    })
     $result = [ordered]@{
         success   = $true
         harnesses = $harnesses
         count     = $harnesses.Count
         aliases   = $aliases
         providers = $providers
+        decisionCompatibility = $compatibility
     }
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }

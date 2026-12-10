@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     decision-provider.psm1 - Optional typed Decisions API provider layer for the Ralph Loop.
 
@@ -33,7 +33,7 @@ $script:ReviewQuestion = 'haha_review'
 $script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
 $script:MonitorQuestion = 'haha_monitor'
 $script:MonitorOptions = @('proceed', 'interrupt')
-$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry')
+$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry', 'openrouter', 'opencode', 'bifrost', 'typesafe', 'aisense')
 $script:SupportedModes = @('off', 'shadow', 'hybrid')
 
 # Bootstrap thresholds (shadow calibration values, not calibrated defaults)
@@ -143,6 +143,14 @@ function Get-DecisionProviderSettings {
 
     $model = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceModel') ''
     if (-not $model) { $model = Get-CdpEnv 'RALPH_DECISION_MODEL' '' }
+    if (-not $model) {
+        switch ($provider) {
+            'openrouter' { $model = 'perplexity/pplx-decider-v1.3:free' }
+            'opencode' { $model = 'jev-1.13-free' }
+            'bifrost' { $model = 'antdigital/lingdt-decision-fast-1.0:free' }
+            'typesafe' { $model = 'jev-latest' }
+        }
+    }
 
     $shipMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionShipMinProbability') ''
     if (-not $shipMin) { $shipMin = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_PROBABILITY' '0.95' }
@@ -246,6 +254,19 @@ function Resolve-DecisionBaseUrl {
             if (-not $base) { return '' }
             return $base.TrimEnd('/')
         }
+        'openrouter' { return (Get-CdpEnv 'OPENROUTER_DECISIONS_BASE_URL' 'https://openrouter.ai/api/alpha').TrimEnd('/') }
+        'opencode' { return (Get-CdpEnv 'OPENCODE_DECISIONS_BASE_URL' 'https://opencode.ai/inference/systemone/v1').TrimEnd('/') }
+        'bifrost' {
+            $base = Get-CdpEnv 'BIFROST_BASE_URL' ''
+            if ($base) { return $base.TrimEnd('/') }
+            $host = Get-CdpEnv 'BIFROST_HOST' 'localhost'
+            $port = Get-CdpEnv 'BIFROST_PORT' '8080'
+            if ($host -match '^https?://') { return "${host}:${port}".TrimEnd('/') }
+            if ($host -eq 'localhost' -or $host -match '^127\.' -or $host -eq '[::1]') { return "http://${host}:${port}" }
+            return "https://${host}:${port}"
+        }
+        'typesafe' { return (Get-CdpEnv 'TYPESAFE_BASE_URL' 'https://api.typesafe.ai/v1').TrimEnd('/') }
+        'aisense' { return (Get-CdpEnv 'AISENSE_BASE_URL' 'https://aisenseapi.com/services').TrimEnd('/') }
         default { return '' }
     }
 }
@@ -285,6 +306,11 @@ function Get-DecisionRequestUri {
         'azure-openai' { return "$BaseUrl/openai/v1/decisions" }
         'gemini' { return "$BaseUrl/decisions" }
         'microsoft-foundry' { return "$BaseUrl/providers/microsoft/v1/systemone" }
+        'openrouter' { return "$BaseUrl/decisions" }
+        'bifrost' { return "$BaseUrl/decisions" }
+        'opencode' { return "$BaseUrl/systemone" }
+        'typesafe' { return "$BaseUrl/systemone" }
+        'aisense' { return "$BaseUrl/v1/decide" }
         default { return '' }
     }
 }
@@ -389,72 +415,34 @@ function New-DecisionRequestBody {
     )
 
     $evidenceText = ConvertTo-DecisionEvidenceText -Evidence $Evidence
-
-    switch ($Provider) {
-        'openai' {
+    switch -Regex ($Provider) {
+        '^(openai|azure-openai|openrouter|bifrost|aisense)$' {
             $choices = @()
             foreach ($option in $Options) {
                 $choices += [ordered]@{ value = $option; description = $script:OptionDescriptions[$option] }
             }
             return [ordered]@{
-                model      = $Model
-                input      = $evidenceText
-                questions  = @(
-                    [ordered]@{
-                        name     = $Question
-                        type     = 'choice'
-                        choices  = $choices
-                    }
-                )
+                model = $Model
+                input = $evidenceText
+                questions = @([ordered]@{ name = $Question; type = 'choice'; choices = $choices })
             }
         }
-        'azure-openai' {
-            $choices = @()
-            foreach ($option in $Options) {
-                $choices += [ordered]@{ value = $option; description = $script:OptionDescriptions[$option] }
-            }
-            return [ordered]@{
-                model      = $Model
-                input      = $evidenceText
-                questions  = @(
-                    [ordered]@{
-                        name     = $Question
-                        type     = 'choice'
-                        choices  = $choices
-                    }
-                )
-            }
-        }
-        'gemini' {
+        '^(gemini)$' {
             $criteria = [ordered]@{}
-            foreach ($option in $Options) {
-                $criteria[$option] = $script:OptionDescriptions[$option]
-            }
+            foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
             return [ordered]@{
-                model      = $Model
-                input      = $evidenceText
-                questions  = [ordered]@{
-                    $Question = [ordered]@{
-                        type      = 'choice'
-                        criteria  = $criteria
-                    }
-                }
+                model = $Model
+                input = $evidenceText
+                questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; criteria = $criteria } }
             }
         }
-        'microsoft-foundry' {
+        '^(microsoft-foundry|opencode|typesafe)$' {
             $criteria = [ordered]@{}
-            foreach ($option in $Options) {
-                $criteria[$option] = $script:OptionDescriptions[$option]
-            }
+            foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
             return [ordered]@{
-                model      = $Model
-                state      = $evidenceText
-                questions  = [ordered]@{
-                    $Question = [ordered]@{
-                        type      = 'choice'
-                        criteria  = $criteria
-                    }
-                }
+                model = $Model
+                state = $evidenceText
+                questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; criteria = $criteria } }
             }
         }
         default { return $null }
@@ -485,6 +473,26 @@ function Get-DecisionRequestHeaders {
         'gemini' {
             $key = Get-CdpEnv 'GEMINI_API_KEY' ''
             if ($key) { $headers['x-goog-api-key'] = $key }
+        }
+        'openrouter' {
+            $key = Get-CdpEnv 'OPENROUTER_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'opencode' {
+            $key = Get-CdpEnv 'OPENCODE_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'bifrost' {
+            $key = Get-CdpEnv 'BIFROST_TOKEN' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'typesafe' {
+            $key = Get-CdpEnv 'TYPESAFE_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'aisense' {
+            $key = Get-CdpEnv 'AISENSE_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
         }
         'microsoft-foundry' {
             $key = Get-CdpEnv 'MICROSOFT_FOUNDRY_API_KEY' ''

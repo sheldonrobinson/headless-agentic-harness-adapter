@@ -137,6 +137,13 @@ assert_eq "multi adapter unknown harness result" "false" "$(printf '%s' "${MULTI
 assert_eq "server survives adapter failures" "true" "$(printf '%s' "${AFTER_ADAPTER_FAIL}" | jq -r '.result.success')"
 assert_eq "adapter output is clean JSON-RPC" "0" "$(printf '%s\n' "${ADAPTER_OUT}" | jq -e . >/dev/null 2>&1; echo $?)"
 
+assert_eq "compatibility goose default decision provider" "openrouter" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "goose") | .defaultDecisionProvider')"
+assert_eq "compatibility claude-code decision provider" "typesafe" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "claude-code") | .decisionProviders[0]')"
+assert_eq "compatibility copilot maps foundry adapter" "microsoft-foundry" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "copilot") | .defaultDecisionProvider')"
+
 rm -rf "${Haha_STATE_BASE}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="

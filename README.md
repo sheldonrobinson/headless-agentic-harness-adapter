@@ -178,7 +178,7 @@ The loop includes two optional, independent decision layers:
   `COMPLETE` (task completed), `REVISIT` (update the task and continue with information from the session/history), or
   `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with `Haha_GOAL_DECISION_MODEL`,
   `Haha_GOAL_DECISION_PROVIDER`, `Haha_GOAL_DECISION_AGENT`, and `Haha_GOAL_DECISION_STRATEGY`.
-- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that can be
+- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`, `openrouter`, `opencode`, `bifrost`, `typesafe`, `aisense`) that can be
   called by the Monitor Stage, Worker, or Reviewer as a standalone service. It returns typed judgments and probabilities
   (not actionable written feedback). Configure with `Haha_DECISION_PROVIDER`, `Haha_DECISION_MODEL`,
   `Haha_DECISION_SHIP_MIN_PROBABILITY`, `Haha_DECISION_REVISE_MIN_PROBABILITY`, and `Haha_DECISION_TIMEOUT_SECONDS`.
@@ -187,6 +187,13 @@ The loop includes two optional, independent decision layers:
   as a callable tool.
 
 See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 5 for the full contract.
+
+### Agent / decision-provider compatibility
+
+`Haha_list_harnesses` exposes `decisionCompatibility`, derived from the reference compatibility matrix:
+`claude-code` → TypeSafe, `codex` → OpenAI, `copilot` → Microsoft Foundry, `antigravity` → Gemini,
+and `pi` / `opencode` / `codewhale` / `goose` → OpenRouter (default), OpenCode, AISense, or Bifrost.
+These are recommended defaults; explicit provider/model overrides remain supported.
 
 ## Headless Harness Adapter
 

@@ -190,6 +190,50 @@ declare -A PROVIDER_CATALOG=(
     [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide||https://aisense.no/free-public-api-decide-api-endpoint"
 )
 
+# Agent <-> decision/AI provider compatibility matrix from
+# references/headless-agent-harness-adapter-list.md. Explicit provider
+# overrides remain supported; defaults are recommendations only.
+declare -A DECISION_COMPATIBILITY_DECISIONS=(
+    [claude-code]="typesafe"
+    [codex]="openai"
+    [copilot]="microsoft-foundry"
+    [antigravity]="gemini"
+    [pi]="openrouter opencode aisense bifrost"
+    [opencode]="openrouter opencode aisense bifrost"
+    [codewhale]="openrouter opencode aisense bifrost"
+    [goose]="openrouter opencode aisense bifrost"
+)
+declare -A DECISION_COMPATIBILITY_AI=(
+    [claude-code]="anthropic"
+    [codex]="openai"
+    [copilot]="microsoft"
+    [antigravity]="google"
+    [pi]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
+    [opencode]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
+    [codewhale]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
+    [goose]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
+)
+declare -A DECISION_COMPATIBILITY_DEFAULT=(
+    [claude-code]="typesafe"
+    [codex]="openai"
+    [copilot]="microsoft-foundry"
+    [antigravity]="gemini"
+    [pi]="openrouter"
+    [opencode]="openrouter"
+    [codewhale]="openrouter"
+    [goose]="openrouter"
+)
+
+decision_providers_for_agent() {
+    printf '%s
+' "${DECISION_COMPATIBILITY_DECISIONS[${1}]:-}"
+}
+
+default_decision_provider_for_agent() {
+    printf '%s
+' "${DECISION_COMPATIBILITY_DEFAULT[${1}]:-}"
+}
+
 CLI_TASK=""
 CLI_SESSION_ID=""
 
@@ -4062,7 +4106,11 @@ handle_list_harnesses() {
             --arg docs "${_hlh_docs}" \
             '. + [{provider: $provider, apiKeyEnv: $apiKeyEnv, baseUrl: $baseUrl, cli: $cli, apiFamily: $apiFamily, decisionsUrl: $decisionsUrl, decisionsModel: $decisionsModel, docs: $docs}]')
     done
-    _hlh_res=$(jq -cn --argjson harnesses "[${_hlh_harnesses}]" --argjson count "${_hlh_count}" --argjson aliases "${_hlh_aliases}" --argjson providers "${_hlh_providers}" '{success: true, harnesses: $harnesses, count: $count, aliases: $aliases, providers: $providers}')
+    _hlh_compatibility="[]"
+    for _hlh_key in claude-code codex copilot antigravity pi opencode codewhale goose; do
+        _hlh_compatibility=$(printf '%s' "${_hlh_compatibility}" | jq -c             --arg agent "${_hlh_key}"             --arg decisions "${DECISION_COMPATIBILITY_DECISIONS[${_hlh_key}]}"             --arg ai "${DECISION_COMPATIBILITY_AI[${_hlh_key}]}"             --arg default "${DECISION_COMPATIBILITY_DEFAULT[${_hlh_key}]}"             '. + [{agent:$agent,decisionProviders:($decisions|split(" ")),aiProviders:($ai|split(" ")),defaultDecisionProvider:$default}]')
+    done
+    _hlh_res=$(jq -cn --argjson harnesses "[${_hlh_harnesses}]" --argjson count "${_hlh_count}" --argjson aliases "${_hlh_aliases}" --argjson providers "${_hlh_providers}" --argjson compatibility "${_hlh_compatibility}" '{success: true, harnesses: $harnesses, count: $count, aliases: $aliases, providers: $providers, decisionCompatibility: $compatibility}')
     json_response "${_hlh_id}" "${_hlh_res}"
 }
 

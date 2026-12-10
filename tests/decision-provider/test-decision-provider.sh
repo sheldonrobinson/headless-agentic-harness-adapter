@@ -203,6 +203,23 @@ assert_eq "retry delay default" "1" "$(dp_retry_delay "")"
 assert_eq "retry delay honours retry-after" "3" "$(dp_retry_delay "3")"
 assert_eq "retry delay ignores garbage retry-after" "1" "$(dp_retry_delay "soon")"
 
+# OpenRouter / OpenCode / Bifrost / TypeSafe / AISense adapters.
+assert_eq "openrouter base url" "https://openrouter.ai/api/alpha" "$(dp_resolve_base_url openrouter)"
+assert_eq "openrouter decisions uri" "https://openrouter.ai/api/alpha/decisions" "$(dp_request_uri openrouter "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url openrouter)")"
+assert_eq "opencode systemone uri" "https://opencode.ai/inference/systemone/v1/systemone" "$(dp_request_uri opencode "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url opencode)")"
+assert_eq "typesafe systemone uri" "https://api.typesafe.ai/v1/systemone" "$(dp_request_uri typesafe "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url typesafe)")"
+assert_eq "aisense decide uri" "https://aisenseapi.com/services/v1/decide" "$(dp_request_uri aisense "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url aisense)")"
+BODY=$(dp_request_body "openrouter" "perplexity/pplx-decider-v1.3:free" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "openrouter body uses questions array" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
+BODY=$(dp_request_body "opencode" "jev-1.13-free" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "opencode body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+assert_eq "opencode body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].criteria | keys | length')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=openrouter dp_get_settings null)
+assert_eq "openrouter default model" "perplexity/pplx-decider-v1.3:free" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
+assert_eq "openrouter supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=aisense dp_get_settings null)
+assert_eq "aisense supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
 

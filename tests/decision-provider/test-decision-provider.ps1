@@ -1,4 +1,4 @@
-﻿# Parity tests for the typed Decisions API provider layer (PowerShell implementation).
+# Parity tests for the typed Decisions API provider layer (PowerShell implementation).
 # The bash twin lives in tests/decision-provider/test-decision-provider.sh and must
 # produce identical normalized results and threshold verdicts.
 #
@@ -207,6 +207,23 @@ Assert-Eq '200 is not retryable' 'False' (Test-DecisionRetryable -StatusCode 200
 Assert-Eq 'retry delay default' '1' (Get-DecisionRetryDelay -RetryAfter '')
 Assert-Eq 'retry delay honours retry-after' '3' (Get-DecisionRetryDelay -RetryAfter '3')
 Assert-Eq 'retry delay ignores garbage retry-after' '1' (Get-DecisionRetryDelay -RetryAfter 'soon')
+
+# OpenRouter / OpenCode / Bifrost / TypeSafe / AISense adapters.
+Assert-Eq 'openrouter base url' 'https://openrouter.ai/api/alpha' (Resolve-DecisionBaseUrl -Provider 'openrouter')
+Assert-Eq 'openrouter decisions uri' 'https://openrouter.ai/api/alpha/decisions' (Get-DecisionRequestUri -Provider 'openrouter' -Question 'haha_review' -BaseUrl (Resolve-DecisionBaseUrl -Provider 'openrouter'))
+Assert-Eq 'opencode systemone uri' 'https://opencode.ai/inference/systemone/v1/systemone' (Get-DecisionRequestUri -Provider 'opencode' -Question 'haha_review' -BaseUrl (Resolve-DecisionBaseUrl -Provider 'opencode'))
+Assert-Eq 'typesafe systemone uri' 'https://api.typesafe.ai/v1/systemone' (Get-DecisionRequestUri -Provider 'typesafe' -Question 'haha_review' -BaseUrl (Resolve-DecisionBaseUrl -Provider 'typesafe'))
+Assert-Eq 'aisense decide uri' 'https://aisenseapi.com/services/v1/decide' (Get-DecisionRequestUri -Provider 'aisense' -Question 'haha_review' -BaseUrl (Resolve-DecisionBaseUrl -Provider 'aisense'))
+$body = New-DecisionRequestBody -Provider 'openrouter' -Model 'perplexity/pplx-decider-v1.3:free' -Question 'haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
+Assert-Eq 'openrouter body uses questions array' 'choice' $body.questions[0].type
+$body = New-DecisionRequestBody -Provider 'opencode' -Model 'jev-1.13-free' -Question 'haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
+Assert-Eq 'opencode body uses state' 't' ($body.state | ConvertFrom-Json).task
+Assert-Eq 'opencode body criteria keys' '3' @($body.questions.haha_review.criteria.Keys).Count
+$settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'openrouter' })
+Assert-Eq 'openrouter default model' 'perplexity/pplx-decider-v1.3:free' $settings.model
+Assert-Eq 'openrouter supported' 'True' "$($settings.supported)"
+$settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'aisense' })
+Assert-Eq 'aisense supported' 'True' "$($settings.supported)"
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }

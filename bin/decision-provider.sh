@@ -13,7 +13,8 @@
 #     ship / revise / insufficient_evidence
 #   * A monitor question "haha_monitor" with options proceed / interrupt used by
 #     the monitor stage that wraps the Work and Review stages (interrupt + hints)
-#   * Adapters: openai, azure-openai, gemini, microsoft-foundry
+#   * Adapters: openai, azure-openai, gemini, microsoft-foundry,
+#     openrouter, opencode, bifrost, typesafe, aisense
 #   * Modes: off (default) / shadow / hybrid
 #   * Asymmetric thresholds and the retry / failure policy
 #   * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
@@ -26,7 +27,7 @@ DP_REVIEW_QUESTION="haha_review"
 DP_REVIEW_OPTIONS='["ship","revise","insufficient_evidence"]'
 DP_MONITOR_QUESTION="haha_monitor"
 DP_MONITOR_OPTIONS='["proceed","interrupt"]'
-DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry"]'
+DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","openrouter","opencode","bifrost","typesafe","aisense"]'
 DP_SUPPORTED_MODES='["off","shadow","hybrid"]'
 
 # Bootstrap thresholds (shadow calibration values, not calibrated defaults)
@@ -97,6 +98,14 @@ dp_get_settings() {
 
     _dpgs_model=$(dp_json_get "${_dpgs_cfg}" "decisionServiceModel" "")
     [ -z "${_dpgs_model}" ] && _dpgs_model=$(dp_env "HAHA_DECISION_MODEL" "")
+    if [ -z "${_dpgs_model}" ]; then
+        case "${_dpgs_provider}" in
+            openrouter) _dpgs_model="perplexity/pplx-decider-v1.3:free" ;;
+            opencode) _dpgs_model="jev-1.13-free" ;;
+            bifrost) _dpgs_model="antdigital/lingdt-decision-fast-1.0:free" ;;
+            typesafe) _dpgs_model="jev-latest" ;;
+        esac
+    fi
 
     _dpgs_ship=$(dp_json_get "${_dpgs_cfg}" "decisionShipMinProbability" "")
     [ -z "${_dpgs_ship}" ] && _dpgs_ship=$(dp_env "HAHA_DECISION_SHIP_MIN_PROBABILITY" "0.95")
@@ -192,6 +201,30 @@ dp_resolve_base_url() {
         gemini)
             _dpbu_url=$(dp_env "GEMINI_DECISIONS_BASE_URL" "https://generativelanguage.googleapis.com/v1beta")
             ;;
+        openrouter)
+            _dpbu_url=$(dp_env "OPENROUTER_DECISIONS_BASE_URL" "https://openrouter.ai/api/alpha")
+            ;;
+        opencode)
+            _dpbu_url=$(dp_env "OPENCODE_DECISIONS_BASE_URL" "https://opencode.ai/inference/systemone/v1")
+            ;;
+        bifrost)
+            _dpbu_url=$(dp_env "BIFROST_BASE_URL" "")
+            if [ -z "${_dpbu_url}" ]; then
+                _dpbu_host=$(dp_env "BIFROST_HOST" "localhost")
+                _dpbu_port=$(dp_env "BIFROST_PORT" "8080")
+                case "${_dpbu_host}" in
+                    http://*|https://*) _dpbu_url="${_dpbu_host}:${_dpbu_port}" ;;
+                    localhost|127.*|\[::1\]) _dpbu_url="http://${_dpbu_host}:${_dpbu_port}" ;;
+                    *) _dpbu_url="https://${_dpbu_host}:${_dpbu_port}" ;;
+                esac
+            fi
+            ;;
+        typesafe)
+            _dpbu_url=$(dp_env "TYPESAFE_BASE_URL" "https://api.typesafe.ai/v1")
+            ;;
+        aisense)
+            _dpbu_url=$(dp_env "AISENSE_BASE_URL" "https://aisenseapi.com/services")
+            ;;
         microsoft-foundry)
             _dpbu_url=$(dp_env "MICROSOFT_FOUNDRY_BASE_URL" "")
             ;;
@@ -221,6 +254,9 @@ dp_request_uri() {
         openai|gemini) echo "$3/decisions" ;;
         azure-openai) echo "$3/openai/v1/decisions" ;;
         microsoft-foundry) echo "$3/providers/microsoft/v1/systemone" ;;
+        openrouter|bifrost) echo "$3/decisions" ;;
+        opencode|typesafe) echo "$3/systemone" ;;
+        aisense) echo "$3/v1/decide" ;;
         *) echo "" ;;
     esac
 }
@@ -299,7 +335,7 @@ dp_request_body() {
     _dprb_evidence_text=$(dp_evidence_text "${5:-null}")
 
     case "${_dprb_provider}" in
-        openai|azure-openai)
+        openai|azure-openai|openrouter|bifrost|aisense)
             jq -nc \
                 --arg model "${_dprb_model}" \
                 --arg input "${_dprb_evidence_text}" \
@@ -317,9 +353,11 @@ dp_request_body() {
                     ]
                 }'
             ;;
-        gemini|microsoft-foundry)
+        gemini|microsoft-foundry|opencode|typesafe)
             _dprb_field="input"
-            [ "${_dprb_provider}" = "microsoft-foundry" ] && _dprb_field="state"
+            case "${_dprb_provider}" in
+                microsoft-foundry|opencode|typesafe) _dprb_field="state" ;;
+            esac
             jq -nc \
                 --arg model "${_dprb_model}" \
                 --arg input "${_dprb_evidence_text}" \
@@ -360,6 +398,26 @@ dp_request_headers() {
         gemini)
             _dprh_key=$(dp_env "GEMINI_API_KEY" "")
             [ -n "${_dprh_key}" ] && echo "x-goog-api-key: ${_dprh_key}"
+            ;;
+        openrouter)
+            _dprh_key=$(dp_env "OPENROUTER_API_KEY" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
+        opencode)
+            _dprh_key=$(dp_env "OPENCODE_API_KEY" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
+        bifrost)
+            _dprh_key=$(dp_env "BIFROST_TOKEN" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
+        typesafe)
+            _dprh_key=$(dp_env "TYPESAFE_API_KEY" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
+        aisense)
+            _dprh_key=$(dp_env "AISENSE_API_KEY" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
             ;;
         microsoft-foundry)
             _dprh_key=$(dp_env "MICROSOFT_FOUNDRY_API_KEY" "")

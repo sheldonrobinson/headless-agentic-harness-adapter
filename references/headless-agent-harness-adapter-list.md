@@ -69,7 +69,7 @@ Models:
 ### Agent Harness
 CLI: agy
 Source: https://github.com/google-antigravity/antigravity-cli
-Documentation:https://antigravity.google/docs 
+Documentation:https://antigravity.google/docs
 ### REST API
 URL: https://generativelanguage.googleapis.com/v1beta
 CLI: gemini-api
@@ -90,7 +90,7 @@ Models:
 Name: copilot
 provider: microsoft
 api-key: GITHUB_TOKEN
-Documentation: 
+Documentation:
   - https://docs.github.com/en/copilot
   - https://github.com/features/copilot
 Models:
@@ -106,7 +106,7 @@ URL: http://api.individual.githubcopilot.com
 CLI: copilot
 api-family: Response
 Source: https://github.com/github/copilot-cli
-Documentation: 
+Documentation:
   - https://docs.github.com/en/copilot/reference/copilot-cli-reference
   - https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints
 ### Decisions API
@@ -115,7 +115,7 @@ CLI: copilot
 api-key: GITHUB_TOKEN
 URL: http://api.individual.githubcopilot.com/v1/decisions
 Source:  https://github.com/github/copilot-cli
-Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision   
+Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
 Models:
  - microsoft-decision-1.1, non-free
 
@@ -135,9 +135,9 @@ Documentation: https://opencode.ai/docs/cli/
 ### REST API
 URL: https://opencode.ai/inference
 CLI: opencode
-api-family: Inference 
+api-family: Inference
 Source: https://github.com/anomalyco/opencode
-Documentation: 
+Documentation:
   - https://opencode.ai/docs/api
   - https://opencode.ai/docs/console/api/
   - https://opencode.ai/docs/console/api/inference
@@ -155,7 +155,7 @@ Models:
 Name: pi
 provider: openrouter
 api-key: OPENROUTER_API_KEY
-Documentation: 
+Documentation:
   - https://docs.pi.dev/latest
   - https://openrouter.ai/docs/
 Models:
@@ -181,7 +181,7 @@ URL: https://openrouter.ai/api/alpha/decisions
 Source:  https://github.com/earendil-works/pi
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free   
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free
 Models:
  - perplexity/pplx-decider-v1.3:free, free
 
@@ -189,7 +189,7 @@ Models:
 name: codewhale
 provider: nvidia
 api-key: NVIDIA_API_KEY
-Documentation: 
+Documentation:
   - https://codewhale.net/en/docs
   - https://build.nvidia.com/
 Models:
@@ -205,14 +205,14 @@ URL: https://integrate.api.nvidia.com/v1
 CLI: codewhale
 api-family: Completions
 Source: https://github.com/codewhale-hq/Codewhale
-Documentation: 
+Documentation:
   - https://build.nvidia.com/stepfun-ai/step-5-preview/apireference
   - https://build.nvidia.com/minimaxai/minimax-m3.1-flash/apireference
   - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
 ### Decisions API
 Provider: aisense
 CLI: jev-cli
-api-key: 
+api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
@@ -222,7 +222,7 @@ Models:
 name: codewhale
 provider: bifrost
 api-key: BIFROST_TOKEN
-Documentation: 
+Documentation:
   - https://codewhale.net/en/docs
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
@@ -246,7 +246,7 @@ Documentation:
 ### Decisions API
 Provider: bifrost
 CLI: codewhale
-api-key: BIFROST_TOKEN 
+api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/codewhale-hq/Codewhale
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
@@ -272,14 +272,14 @@ URL: https://integrate.api.nvidia.com/v1
 CLI: goose
 api-family: Completions
 Source: https://github.com/aaif-goose/goose
-Documentation: 
+Documentation:
   - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
 Provider: aisense
 CLI: jev-cli
-api-key: 
+api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
@@ -294,8 +294,8 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - mistralai/mistral-large-4-1t-a52b, capable, free,  
- - thinkingmachines/inkling-2-small, efficient, free 
+ - mistralai/mistral-large-4-1t-a52b, capable, free,
+ - thinkingmachines/inkling-2-small, efficient, free
  - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
 ### Agent Harness
 CLI: codewhale
@@ -306,7 +306,7 @@ URL: https://integrate.api.nvidia.com/v1
 CLI: goose
 api-family: Completions
 Source: https://github.com/aaif-goose/goose
-Documentation: 
+Documentation:
   - https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference
   - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
@@ -314,18 +314,18 @@ Documentation:
 ### Decisions API
 Provider: bifrost
 CLI: goose
-api-key: BIFROST_TOEKN 
+api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/aaif-goose/goose
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
 Models:
 
 
-# Other Providers
-## Groq Hosted Open Weight Models
+# Other AI Providers
+## Groq-Hosted
 provider: bifrost OR groq
 api-key: BIFROST_TOKEN OR GROQ_API_KEY
-Documentation: 
+Documentation:
   - https://console.groq.com/docs/
 Models:
  - openai/gpt-oss-120b, capable, free
@@ -336,11 +336,10 @@ URL: https://api.groq.com/openai/
 api-family: Responses
 Documentation: https://console.groq.com/docs/api-reference
 
-
-## OpenRouter Models
+## OpenRouter
 provider: bifrost OR openrouter
 api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
-Documentation: 
+Documentation:
   - https://docs.getbifrost.ai/
 Models:
  - particle-ai/particle-1:free, capable, free
@@ -358,14 +357,14 @@ URL: https://openrouter.ai/api/alpha/decisions
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free   
+  - https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free
 Models:
  - antdigital/lingdt-decision-fast-1.0:free, free
 
-## OpenRouter Hosted NVIDIA Models
+## OpenRouter-NVIDIA
 provider: bifrost OR openrouter
 api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
-Documentation: 
+Documentation:
   - https://docs.getbifrost.ai/
 Models:
  - nvidia/nemotron-3-ultra-550b-a55b:free, capable, free
@@ -383,14 +382,14 @@ URL: https://openrouter.ai/api/alpha/decisions
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free   
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free
 Models:
  - perplexity/pplx-decider-v1.3:free, free
 
-## NVIDIA Models
+## NVIDIA
 provider: bifrost OR nvidia
 api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
-Documentation: 
+Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
@@ -400,23 +399,24 @@ Models:
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
-Documentation: 
+Documentation:
   - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
 Provider: aisense
 CLI: jev-cli
-api-key: 
+api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 Models:
 
-## Enterprise Grade Closed Weight Models
+## Enterprise-Closed
 provider: bifrost OR nvidia
 api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
-Documentation: 
+alias: enterprise-closed
+Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
@@ -426,23 +426,23 @@ Models:
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
-Documentation: 
+Documentation:
   - https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference
   - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
 Provider: aisense
 CLI: jev-cli
-api-key: 
+api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 Models:
 
-## Enterprise Grade Open Weight Models
+## Enterprise-Open
 provider: bifrost OR nvidia
 api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
-Documentation: 
+Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
@@ -459,16 +459,16 @@ Documentation:
 ### Decisions API
 Provider: aisense
 CLI: jev-cli
-api-key: 
+api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 Models:
 
-## Professional Grade Open Weight Models
+## Professional-Open
 provider: bifrost OR nvidia
 api-key: BIFROST_TOKEN OR NVIDIA_API_KEY
-Documentation: 
+Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
@@ -484,9 +484,132 @@ Documentation:
   - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
 ### Decisions API
 Provider: aisense
-CLI: jev-cli
-api-key: 
+CLI (alternate): jev-cli
+api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 Models:
+
+## OpenCode
+provider: bifrost OR opencode
+api-key: BIFROST_TOKEN OR OPENCODE_API_KEY
+Documentation:
+  - https://docs.getbifrost.ai/
+  - https://opencode.ai/docs/
+Models:
+ - qwen4-max-free, capable, free
+ - mimo-v2.6-flash-free, efficient, free
+ - hy4-flash-free,fast, free
+### REST API
+URL: https://opencode.ai/inference
+api-family: Inference
+Documentation:
+  - https://opencode.ai/docs/api
+  - https://opencode.ai/docs/console/api/
+  - https://opencode.ai/docs/console/api/inference
+### Decisions API
+Provider: opencode
+CLI (alternate): jev-cli
+api-key: OPENCODE_API_KEY
+URL: https://opencode.ai/inference/systemone/v1/systemone
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://opencode.ai/docs/api#tag-generate
+Models:
+ - jev-1.13-free, free
+
+## Decision Providers
+### AISense
+Provider: AISense
+CLI (alternate): jev-cli
+api-key:
+URL: https://aisenseapi.com/services/v1/decide
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+
+### OpenRouter
+Provider: Openrouter
+CLI (alternate): jev-cli
+api-key: OPENROUTER_API_KEY
+URL: https://openrouter.ai/api/alpha/decisions
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation:
+  - https://openrouter.ai/docs/guides/features/decisions
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free
+  - https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free
+Models:
+  - perplexity/pplx-decider-v1.3:free, free
+  - antdigital/lingdt-decision-fast-1.0:free, free
+
+### Opencode
+Provider: Opencode
+CLI (alternate):  jev-cli
+api-key: OPENCODE_API_KEY
+URL: https://opencode.ai/inference/systemone/v1/systemone
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://opencode.ai/docs/api#tag-generate
+Models:
+ - jev-1.13-free, free
+
+### Bifrost
+Provider: Bifrost
+CLI (alternate): jev-cli
+api-key: BIFROST_TOKEN
+URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+Models:
+
+### Microsoft
+Provider: Microsoft
+CLI: copilot
+api-key: GITHUB_TOKEN
+URL: http://api.individual.githubcopilot.com/v1/decisions
+Source:  https://github.com/github/copilot-cli
+Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
+Models:
+ - microsoft-decision-1.1, non-free
+
+### Google
+Provider: Google
+CLI: gemini-api
+api-key: GEMINI_API_KEY
+URL: https://generativelanguage.googleapis.com/v1beta/decisions
+Source: https://github.com/google-gemini/gemini-api-cli
+Documentation: https://aistudio.google.com/docs/decisions-api
+Models:
+ - gemini-decision-1, non-free
+
+### OpenAI
+Provider: OpenAI
+CLI: openai
+api-key: OPENAI_API_KEY
+URL: https://api.openai.com/v1/decisions
+Source: https://github.com/openai/openai-cli
+Documentation: https://developers.openai.com/api/reference/resources/decisions
+Models:
+ - gpt-6-luna, non-free
+
+### TypeSafe
+Provider: TypeSafe
+CLI: jev-cli
+api-key: TYPESAFE_API_KEY
+URL: https://api.typesafe.ai/v1/systemone
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation: https://docs.typesafe.ai/api/system-one
+Models:
+ - jev-latest, non-free
+
+---
+## Compatibility Matrix
+
+| Agent        |  List of Decision Providers              | List of AI Providers                                                                                                |
+|:-------------|-----------------------------------------:|--------------------------------------------------------------------------------------------------------------------:|
+| claude-code  | TypeSafe                                 | anthropic                                                                                                           |
+| codex        | OpenAI                                   | openai                                                                                                              |
+| copilot      | Microsoft                                | microsoft                                                                                                           |
+| antigravity  | Google                                   | google                                                                                                              |
+| pi           | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| opencode     | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| codewhale    | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| goose        | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
