@@ -1,4 +1,4 @@
-﻿<#>
+<#>
 .SYNOPSIS
     Haha.ps1 - Haha Loop Agent Plugin (PowerShell: MCP Server + CLI Orchestration)
     Cross-platform implementation of the Haha Loop iterative development technique
@@ -94,6 +94,9 @@ $script:DecisionStrategy = Coalesce $env:Haha_GOAL_DECISION_STRATEGY 'goal-tree'
 #   REVISIT         - update the task; continue running with info from session/history
 #   INDETERMINATE   - insufficient info; add child nodes to gather more information
 $script:DecisionValidValues = @('COMPLETE', 'REVISIT', 'INDETERMINATE')
+
+# Default harness used by the headless harness adapter MCP handlers.
+$script:DefaultHarness = 'anthropic/claude-code'
 
 # Environment variable defaults
 $script:WorkerModel = Coalesce $env:Haha_WORKER_MODEL ''
@@ -2589,6 +2592,7 @@ function Handle-HarnessAdapterRun {
     $maxAutonomousRetries = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
     $workGuidelines = Coalesce $paramsObj['workGuidelines'] ''
     $reviewGuidelines = Coalesce $paramsObj['reviewGuidelines'] ''
+    $tier = Coalesce $paramsObj['tier'] 'ultra'
 
     if (-not $task) {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'task is required')
@@ -2604,7 +2608,7 @@ function Handle-HarnessAdapterRun {
 
     $result = Invoke-RalphHarnessAdapterRun -Task $task -Harness $harness -MaxIterations $maxIterations `
         -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
-        -SessionId $sessionId
+        -SessionId $sessionId -Tier $tier
 
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
@@ -2618,12 +2622,15 @@ function Handle-HarnessAdapterRunMulti {
     $maxAutonomousRetries = [int](Coalesce $paramsObj['maxAutonomousRetries'] 3)
     $workGuidelines = Coalesce $paramsObj['workGuidelines'] ''
     $reviewGuidelines = Coalesce $paramsObj['reviewGuidelines'] ''
+    $tier = Coalesce $paramsObj['tier'] 'ultra'
     $harnesses = @()
     $rawHarnesses = $paramsObj['harnesses']
     if ($rawHarnesses) {
         foreach ($h in $rawHarnesses) { $harnesses += "$h" }
     }
     if ($harnesses.Count -eq 0) { $harnesses += $script:DefaultHarness }
+    $maxParallel = [int](Coalesce $paramsObj['maxParallel'] 0)
+    $timeoutSeconds = [int](Coalesce $paramsObj['timeoutSeconds'] 0)
 
     if (-not $task) {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'task is required')
@@ -2638,7 +2645,7 @@ function Handle-HarnessAdapterRunMulti {
 
     $result = Invoke-HahaHarnessAdapterRunMulti -Task $task -Harnesses $harnesses -MaxIterations $maxIterations `
         -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
-        -SessionIdPrefix $sessionIdPrefix
+        -SessionIdPrefix $sessionIdPrefix -Tier $tier -MaxParallel $maxParallel -TimeoutSeconds $timeoutSeconds
 
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
@@ -3237,6 +3244,7 @@ function global:Handle-ListTools {
                     harness   = @{ type = 'string'; description = "Harness key from the catalog (e.g. 'bifrost/goose/nvidia', 'anthropic/claude-code'). Defaults to 'anthropic/claude-code'" }
                     maxIterations = @{ type = 'integer'; description = 'Maximum number of iterations (default: 10)' }
                     maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts in autonomous mode (default: 3)' }
+                    tier = @{ type = 'string'; description = 'Model tier: lite, pro, or ultra (default: ultra)' }
                     workGuidelines = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
                 }
@@ -3254,10 +3262,13 @@ function global:Handle-ListTools {
                     harnesses   = @{ type = 'array'; items = @{ type = 'string' }; description = 'Array of harness keys (e.g. ["bifrost/goose/enterprise-closed", "bifrost/codewhale/openrouter", "google/antigravity"])' }
                     maxIterations = @{ type = 'integer'; description = 'Maximum number of iterations per harness (default: 10)' }
                     maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts per harness (default: 3)' }
+                    tier = @{ type = 'string'; description = 'Model tier for every harness: lite, pro, or ultra (default: ultra)' }
+                    maxParallel = @{ type = 'integer'; description = 'Maximum concurrent harness runs; 0 means unlimited (default: 0)' }
+                    timeoutSeconds = @{ type = 'integer'; description = 'Per-harness timeout in seconds; 0 means no timeout (default: 0)' }
                     workGuidelines = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
                 }
-                required   = @('task', 'harnesses')
+                required   = @('task')
             }
         },
 

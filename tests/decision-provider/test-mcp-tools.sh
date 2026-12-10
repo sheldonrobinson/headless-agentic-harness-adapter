@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # End-to-end MCP checks for the decision-provider layer (bash):
 # tool inventory, Haha_add_hint, get_status exposure and the unchanged
 # Haha_submit_review contract.
@@ -120,6 +120,22 @@ assert_eq "get_models family pro model" "z-ai/glm-5.3-flash" \
     "$(printf '%s' "${FAMILY_MODELS}" | jq -r '.result.models[] | select(.tier == "pro") | .model')"
 assert_eq "get_models rejects unknown harness" "true" \
     "$(printf '%s' "${UNKNOWN}" | jq -r '(.error != null)')"
+
+# Adapter failures must return a JSON-RPC result and leave the server alive.
+ADAPTER_OUT=$(call_mcp \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"Haha_harness_adapter_run","arguments":{"task":"t","harness":"nope/nope"}}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Haha_harness_adapter_run_multi","arguments":{"task":"t","harnesses":["nope/nope"]}}}' \
+    "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"Haha_get_status\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}")
+SINGLE_ADAPTER_FAIL=$(printf '%s\n' "${ADAPTER_OUT}" | jq -c 'select(.id == 2)' | head -n 1)
+MULTI_ADAPTER_FAIL=$(printf '%s\n' "${ADAPTER_OUT}" | jq -c 'select(.id == 3)' | head -n 1)
+AFTER_ADAPTER_FAIL=$(printf '%s\n' "${ADAPTER_OUT}" | jq -c 'select(.id == 4)' | head -n 1)
+assert_eq "single adapter unknown harness result" "false" "$(printf '%s' "${SINGLE_ADAPTER_FAIL}" | jq -r '.result.success')"
+assert_eq "single adapter unknown harness error" "Unknown harness: nope/nope" "$(printf '%s' "${SINGLE_ADAPTER_FAIL}" | jq -r '.result.error')"
+assert_eq "multi adapter unknown harness result" "false" "$(printf '%s' "${MULTI_ADAPTER_FAIL}" | jq -r '.result.success')"
+assert_eq "server survives adapter failures" "true" "$(printf '%s' "${AFTER_ADAPTER_FAIL}" | jq -r '.result.success')"
+assert_eq "adapter output is clean JSON-RPC" "0" "$(printf '%s\n' "${ADAPTER_OUT}" | jq -e . >/dev/null 2>&1; echo $?)"
 
 rm -rf "${Haha_STATE_BASE}"
 

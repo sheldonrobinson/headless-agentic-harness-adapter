@@ -1,4 +1,4 @@
-﻿# End-to-end MCP checks for the decision-provider layer (PowerShell):
+# End-to-end MCP checks for the decision-provider layer (PowerShell):
 # tool inventory, Haha_add_hint, get_status exposure and the unchanged
 # Haha_submit_review contract.
 #
@@ -132,6 +132,22 @@ Assert-Eq 'get_models family harness' 'bifrost/codewhale/enterprise-open' $famil
 $familyPro = @($familyModels.result.models | Where-Object { $_.tier -eq 'pro' }) | Select-Object -First 1
 Assert-Eq 'get_models family pro model' 'z-ai/glm-5.3-flash' $familyPro.model
 Assert-Eq 'get_models rejects unknown harness' $true ($null -ne $unknownHarness.error)
+
+# Adapter failures must return JSON-RPC and leave the server alive.
+$adapterResponses = Invoke-Mcp -Requests @(
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"Haha_harness_adapter_run","arguments":{"task":"t","harness":"nope/nope"}}}',
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Haha_harness_adapter_run_multi","arguments":{"task":"t","harnesses":["nope/nope"]}}}',
+    ('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"Haha_get_status","arguments":{"sessionId":"' + $session + '"}}}')
+)
+$singleAdapterFail = $adapterResponses | Where-Object { $_.id -eq 2 } | Select-Object -First 1
+$multiAdapterFail = $adapterResponses | Where-Object { $_.id -eq 3 } | Select-Object -First 1
+$afterAdapterFail = $adapterResponses | Where-Object { $_.id -eq 4 } | Select-Object -First 1
+Assert-Eq 'single adapter unknown harness result' 'False' "$($singleAdapterFail.result.success)"
+Assert-Eq 'single adapter unknown harness error' 'Unknown harness: nope/nope' $singleAdapterFail.result.error
+Assert-Eq 'multi adapter unknown harness result' 'False' "$($multiAdapterFail.result.success)"
+Assert-Eq 'server survives adapter failures' 'True' "$($afterAdapterFail.result.success)"
 
 if (Test-Path $stateBase) { Remove-Item $stateBase -Recurse -Force }
 

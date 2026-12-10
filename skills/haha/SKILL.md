@@ -1,4 +1,4 @@
-﻿---
+---
 name: Haha
 description: Autonomous iterative AI development with spec-driven execution, self-referential stop-hook loops, multi-model worker/reviewer SHIP/REVISE validation, and Streamable HTTP or stdio MCP server setup across Windows (PowerShell) and Linux/macOS (Bash). Use when implementing specs, fixing bugs, or iterating until acceptance criteria and tests pass.
 license: MIT
@@ -425,14 +425,22 @@ results:
     "maxAutonomousRetries": 3,
     "workGuidelines": "",
     "reviewGuidelines": "",
-    "sessionIdPrefix": ""
+    "sessionIdPrefix": "",
+    "tier": "ultra",
+    "maxParallel": 2,
+    "timeoutSeconds": 300
   }
 }
 ```
 
-Each harness gets its own session (`<sessionIdPrefix>-0`, `-1`, ...). The aggregate result contains
-`totalHarnesses`, `succeededHarnesses`, and a per-harness `results` array with `harness`, `sessionId`, and the
-individual run result (`decision` of `SHIP`/`COMPLETE` on success, or the failure reason).
+Each harness gets its own session (`<sessionIdPrefix>-0`, `-1`, ...) and log file under
+`<state-base>/adapter-logs/`. `tier` selects the model tier for every harness (`lite`, `pro`, or `ultra`),
+`maxParallel` limits concurrency (0 = unlimited), and `timeoutSeconds` terminates a hung harness
+(0 = no timeout). The aggregate result contains `totalHarnesses`, `succeededHarnesses`, and a per-harness
+`results` array with `harness`, `sessionId`, the individual run `result`, `logFile`, and timing information.
+
+Failure results are structured JSON: `success: false` plus `error`, or `stage`/`reason` for loop failures.
+They never terminate the MCP server. A single-harness failure does not discard the other harness results.
 
 ### Example harness keys
 

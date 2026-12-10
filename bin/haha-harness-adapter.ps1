@@ -1,4 +1,4 @@
-﻿<#>
+<#>
 .SYNOPSIS
     haha-harness-adapter.ps1 - Haha Loop Headless Agentic Harness Adapter (PowerShell)
 .DESCRIPTION
@@ -32,6 +32,14 @@ function Get-AdapterVar {
     return $Default
 }
 
+# --- Logging: stderr keeps MCP stdout clean; jobs may also tee to a file. ----
+function Write-AdapterLog {
+    param([string]$Message)
+    [Console]::Error.WriteLine($Message)
+    $logFile = Get-Variable -Name AdapterLogFile -Scope Script -ErrorAction SilentlyContinue
+    if ($logFile -and $logFile.Value) { Add-Content -Path $logFile.Value -Value $Message -Encoding UTF8 }
+}
+
 # --- CORE: Resolve harness to worker/reviewer/monitor settings ----------------
 function Resolve-HarnessSettings {
     param(
@@ -42,13 +50,13 @@ function Resolve-HarnessSettings {
 
     $resolved = Resolve-HarnessName -Harness $Harness
     if (-not $resolved) {
-        Write-Host "[ERROR] Unknown harness: $Harness" -ForegroundColor Red
+        Write-AdapterLog "[ERROR] Unknown harness: $Harness"
         return $null
     }
 
     $spec = Resolve-ProfileSpec -ProfileValue "$resolved|$DefaultTier"
     if (-not $spec) {
-        Write-Host "[ERROR] Cannot resolve harness spec: $Harness|$DefaultTier" -ForegroundColor Red
+        Write-AdapterLog "[ERROR] Cannot resolve harness spec: $Harness|$DefaultTier"
         return $null
     }
 
@@ -74,15 +82,16 @@ function Invoke-RalphHarnessAdapterRun {
         [int]$MaxAutonomousRetries = 3,
         [string]$WorkGuidelines = '',
         [string]$ReviewGuidelines = '',
-        [string]$SessionId = ''
+        [string]$SessionId = '',
+        [string]$Tier = 'ultra'
     )
 
-    $settings = Resolve-HarnessSettings -Harness $Harness
+    $settings = Resolve-HarnessSettings -Harness $Harness -DefaultTier $Tier
     if (-not $settings) {
         return @{ success = $false; error = "Unknown harness: $Harness" }
     }
 
-    if (-not $SessionId) { $SessionId = "haha-adapter-$(Get-Date -Format 'yyyyMMddHHmmss')" }
+    if (-not $SessionId) { $SessionId = "haha-adapter-$([guid]::NewGuid().ToString('N').Substring(0, 12))" }
 
     # Goal-tree decision model configuration: the dedicated Haha_GOAL_DECISION_*
     # environment variables own this model; it never reads Haha_DECISION_*.
@@ -91,10 +100,10 @@ function Invoke-RalphHarnessAdapterRun {
     $dmAgent = Get-AdapterVar 'DecisionAgent' $settings.Agent
     $dmStrategy = Get-AdapterVar 'DecisionStrategy' 'goal-tree'
 
-    Write-Host "[ADAPTER] Harness: $($settings.Harness) | Tier: $($settings.Tier) | Agent: $($settings.Agent)" -ForegroundColor Cyan
-    Write-Host "[ADAPTER] Worker: $($settings.WorkerModel) via $($settings.WorkerProvider)/$($settings.Agent)" -ForegroundColor Cyan
-    Write-Host "[ADAPTER] Reviewer: $($settings.ReviewerModel) via $($settings.ReviewerProvider)" -ForegroundColor Cyan
-    Write-Host "[ADAPTER] Session: $SessionId" -ForegroundColor Cyan
+    Write-AdapterLog "[ADAPTER] Harness: $($settings.Harness) | Tier: $($settings.Tier) | Agent: $($settings.Agent)"
+    Write-AdapterLog "[ADAPTER] Worker: $($settings.WorkerModel) via $($settings.WorkerProvider)/$($settings.Agent)"
+    Write-AdapterLog "[ADAPTER] Reviewer: $($settings.ReviewerModel) via $($settings.ReviewerProvider)"
+    Write-AdapterLog "[ADAPTER] Session: $SessionId"
 
     # Initialize the Haha session
     Set-Task -SessionId $SessionId -Task $Task
@@ -108,30 +117,38 @@ function Invoke-RalphHarnessAdapterRun {
         -DecisionModel $dmModel -DecisionProvider $dmProvider -DecisionAgent $dmAgent -DecisionStrategy $dmStrategy `
         -DecisionMode 'off' -DecisionServiceProvider '' -DecisionServiceModel ''
 
+    if (-not (Get-Config -SessionId $SessionId)) {
+        return @{ success = $false; stage = 'init'; reason = 'failed to write session configuration'; sessionId = $SessionId }
+    }
+    # This is a fresh adapter run, not a resume: remove stale completion state.
+    foreach ($stateFile in @('work-complete.txt', 'review-result.txt', 'review-feedback.txt', 'work.json', 'review.json', 'decision.json', 'decision-result.txt', 'decision-reasoning.txt', 'decision-child-nodes.txt')) {
+        Remove-Item -Path (Get-StateFile -SessionId $SessionId -FileName $stateFile) -Force -ErrorAction SilentlyContinue
+    }
+
     $feedback = ''
     $maxIter = $MaxIterations
 
     for ($i = 1; $i -le $maxIter; $i++) {
-        Write-Host "`n=== Iteration $i / $MaxIterations ===" -ForegroundColor Gray
+        Write-AdapterLog "`n=== Iteration $i / $MaxIterations ==="
 
         # Monitor Work stage
         $monitorWork = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
         if ($monitorWork.interrupted) {
-            Write-Host "[ADAPTER] INTERRUPTED at WORK stage: $($monitorWork.reason)" -ForegroundColor Yellow
+            Write-AdapterLog "[ADAPTER] INTERRUPTED at WORK stage: $($monitorWork.reason)"
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                Write-Host "[ADAPTER] Auto-resolve attempt $attempt/$MaxAutonomousRetries" -ForegroundColor Cyan
-                Add-RalphHint -SessionId $SessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                Write-AdapterLog "[ADAPTER] Auto-resolve attempt $attempt/$MaxAutonomousRetries"
+                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
                 $monitorWork = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
                 if (-not $monitorWork.interrupted) { $resolved = $true; break }
             }
             if (-not $resolved) {
-                Write-Host "[ADAPTER] Failed to resolve WORK-stage interrupt after $MaxAutonomousRetries attempts." -ForegroundColor Red
+                Write-AdapterLog "[ADAPTER] Failed to resolve WORK-stage interrupt after $MaxAutonomousRetries attempts."
                 return @{ success = $false; interrupted = $true; stage = 'work'; reason = $monitorWork.reason; sessionId = $SessionId; iteration = $i }
             }
             $monitorWork = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
             if ($monitorWork.interrupted) {
-                Write-Host "[ADAPTER] Still interrupted at WORK stage." -ForegroundColor Red
+                Write-AdapterLog "[ADAPTER] Still interrupted at WORK stage."
                 return @{ success = $false; interrupted = $true; stage = 'work'; reason = $monitorWork.reason; sessionId = $SessionId; iteration = $i }
             }
         }
@@ -141,54 +158,55 @@ function Invoke-RalphHarnessAdapterRun {
             -WorkerModel $settings.WorkerModel -WorkerProvider $settings.WorkerProvider -WorkerAgent $settings.Agent `
             -WorkGuidelines $WorkGuidelines -IsExisting ($i -gt 1) -Hints $monitorWork.hintText
 
-        if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*' -or (-not $workerOutput)) {
-            Write-Host "[ADAPTER] WORK rate limit on iteration $i" -ForegroundColor Yellow
+        $workRetryReason = if ($workerOutput -like 'RATE_LIMIT_EXCEEDED*') { 'rate limit' } elseif (-not $workerOutput) { 'empty output (model/CLI error)' } else { '' }
+        if ($workRetryReason) {
+            Write-AdapterLog "[ADAPTER] WORK $workRetryReason on iteration $i"
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                Add-RalphHint -SessionId $SessionId -Text "Retry the work after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
-                Start-Sleep -Seconds 5
+                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Retry the work after $workRetryReason." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
+                Start-Sleep -Seconds ([Math]::Min(60, 5 * $attempt))
                 $workerOutput = Call-WorkerLlm -Task $Task -Feedback $feedback -Iteration $i -SessionId $SessionId `
                     -WorkerModel $settings.WorkerModel -WorkerProvider $settings.WorkerProvider -WorkerAgent $settings.Agent `
                     -WorkGuidelines $WorkGuidelines -IsExisting ($i -gt 1)
                 if (-not ($workerOutput -like 'RATE_LIMIT_EXCEEDED*') -and $workerOutput) { $resolved = $true; break }
             }
             if (-not $resolved) {
-                Write-Host "[ADAPTER] WORK phase failed after $MaxAutonomousRetries attempts." -ForegroundColor Red
-                return @{ success = $false; stage = 'work'; reason = 'rate limit'; sessionId = $SessionId; iteration = $i }
+                Write-AdapterLog "[ADAPTER] WORK phase failed after $MaxAutonomousRetries attempts."
+                return @{ success = $false; stage = 'work'; reason = $workRetryReason; sessionId = $SessionId; iteration = $i }
             }
         }
 
         $workOutFile = Get-StateFile -SessionId $SessionId -FileName "work.iteration_$i.out"
-        $workerOutput | Out-File -FilePath $workOutFile -Encoding UTF8
+        [IO.File]::WriteAllText($workOutFile, [string]$workerOutput + [Environment]::NewLine, [Text.UTF8Encoding]::new($false))
 
         $parsed = Parse-WorkerOutput -Output $workerOutput -OutputFile $workOutFile `
             -MonitorModel $settings.MonitorModel -MonitorProvider $settings.MonitorProvider -MonitorAgent $settings.Agent -SessionId $SessionId
         $work = $parsed.work; $summary = $parsed.summary
         if (-not $work -or -not $summary) {
-            Write-Host "[ADAPTER] WORK phase failed: could not parse output." -ForegroundColor Red
+            Write-AdapterLog "[ADAPTER] WORK phase failed: could not parse output."
             return @{ success = $false; stage = 'work'; reason = 'parse error'; sessionId = $SessionId; iteration = $i }
         }
 
         Set-Work -SessionId $SessionId -Work $work -Summary $summary -Iteration $i
-        Write-Host "Work submitted. Summary: $summary" -ForegroundColor Green
+        Write-AdapterLog "Work submitted. Summary: $summary"
 
         # Monitor Review stage
         $monitorReview = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
         if ($monitorReview.interrupted) {
-            Write-Host "[ADAPTER] INTERRUPTED at REVIEW stage: $($monitorReview.reason)" -ForegroundColor Yellow
+            Write-AdapterLog "[ADAPTER] INTERRUPTED at REVIEW stage: $($monitorReview.reason)"
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                Add-RalphHint -SessionId $SessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
                 $monitorReview = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
                 if (-not $monitorReview.interrupted) { $resolved = $true; break }
             }
             if (-not $resolved) {
-                Write-Host "[ADAPTER] Failed to resolve REVIEW-stage interrupt after $MaxAutonomousRetries attempts." -ForegroundColor Red
+                Write-AdapterLog "[ADAPTER] Failed to resolve REVIEW-stage interrupt after $MaxAutonomousRetries attempts."
                 return @{ success = $false; interrupted = $true; stage = 'review'; reason = $monitorReview.reason; sessionId = $SessionId; iteration = $i }
             }
             $monitorReview = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
             if ($monitorReview.interrupted) {
-                Write-Host "[ADAPTER] Still interrupted at REVIEW stage." -ForegroundColor Red
+                Write-AdapterLog "[ADAPTER] Still interrupted at REVIEW stage."
                 return @{ success = $false; interrupted = $true; stage = 'review'; reason = $monitorReview.reason; sessionId = $SessionId; iteration = $i }
             }
         }
@@ -199,25 +217,25 @@ function Invoke-RalphHarnessAdapterRun {
             -ReviewGuidelines $ReviewGuidelines -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
 
         if ($reviewResult.failed) {
-            Write-Host "[ADAPTER] REVIEW phase failed on iteration $i." -ForegroundColor Yellow
+            Write-AdapterLog "[ADAPTER] REVIEW phase failed on iteration $i."
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                Add-RalphHint -SessionId $SessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
-                Start-Sleep -Seconds 5
+                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
+                Start-Sleep -Seconds ([Math]::Min(60, 5 * $attempt))
                 $reviewResult = Invoke-RalphReview -Task $Task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $SessionId `
                     -ReviewerModel $settings.ReviewerModel -ReviewerProvider $settings.ReviewerProvider -ReviewerAgent $settings.Agent `
                     -ReviewGuidelines $ReviewGuidelines -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
                 if (-not $reviewResult.failed) { $resolved = $true; break }
             }
             if (-not $resolved) {
-                Write-Host "[ADAPTER] REVIEW phase failed after $MaxAutonomousRetries attempts." -ForegroundColor Red
-                return @{ success = $false; stage = 'review'; reason = 'rate limit'; sessionId = $SessionId; iteration = $i }
+                Write-AdapterLog "[ADAPTER] REVIEW phase failed after $MaxAutonomousRetries attempts."
+                return @{ success = $false; stage = 'review'; reason = 'review failed after retries'; sessionId = $SessionId; iteration = $i }
             }
         }
 
         $decision = $reviewResult.decision; $feedback = $reviewResult.feedback
         if ($decision -ne 'SHIP' -and $decision -ne 'REVISE') {
-            Write-Host "[ADAPTER] Invalid review decision: $decision" -ForegroundColor Red
+            Write-AdapterLog "[ADAPTER] Invalid review decision: $decision"
             return @{ success = $false; stage = 'review'; reason = "invalid decision: $decision"; sessionId = $SessionId; iteration = $i }
         }
 
@@ -231,12 +249,12 @@ function Invoke-RalphHarnessAdapterRun {
         $decisionReasoning = $dmParsed.reasoning
         $decisionChildNodes = $dmParsed.childNodes
         Set-Decision -SessionId $SessionId -Decision $decisionModelResult -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
-        Write-Host "Decision Model: $decisionModelResult" -ForegroundColor Cyan
+        Write-AdapterLog "Decision Model: $decisionModelResult"
         if ($decisionReasoning) { Write-Host "Reasoning: $decisionReasoning" }
         if ($decisionChildNodes) { Write-Host "Child Nodes: $decisionChildNodes" }
 
         if ($decisionModelResult -eq 'COMPLETE') {
-            Write-Host "`n=== COMPLETE after $i iteration(s) (goal tree decision: COMPLETE) ===" -ForegroundColor Green
+            Write-AdapterLog "`n=== COMPLETE after $i iteration(s) (goal tree decision: COMPLETE) ==="
             return @{ success = $true; decision = 'COMPLETE'; sessionId = $SessionId; iterations = $i; feedback = $feedback }
         }
         if ($decisionModelResult -eq 'REVISIT' -or $decisionModelResult -eq 'INDETERMINATE') {
@@ -246,25 +264,25 @@ function Invoke-RalphHarnessAdapterRun {
             Set-Task -SessionId $SessionId -Task $task
             if ($decisionReasoning) { $feedback = $decisionReasoning }
             if ($decisionModelResult -eq 'REVISIT') {
-                Write-Host ">> REVISIT - Task updated. Continue running task updated with information from session/history." -ForegroundColor Yellow
+                Write-AdapterLog ">> REVISIT - Task updated. Continue running task updated with information from session/history."
             }
             else {
-                Write-Host ">> INDETERMINATE - Insufficient information to decide. Child nodes added to gather more information." -ForegroundColor Yellow
+                Write-AdapterLog ">> INDETERMINATE - Insufficient information to decide. Child nodes added to gather more information."
             }
             continue
         }
 
         # No goal-tree decision available (empty parse): fall back to the reviewer result.
         if ($decision -eq 'SHIP') {
-            Write-Host "`n=== TASK SHIPPED after $i iteration(s) ===" -ForegroundColor Green
+            Write-AdapterLog "`n=== TASK SHIPPED after $i iteration(s) ==="
             return @{ success = $true; decision = 'SHIP'; sessionId = $SessionId; iterations = $i; feedback = $feedback }
         }
 
         # REVISE: feedback goes back to worker for next iteration
-        Write-Host "REVISE. Feedback: $feedback" -ForegroundColor Yellow
+        Write-AdapterLog "REVISE. Feedback: $feedback"
     }
 
-    Write-Host "[ADAPTER] Max iterations ($MaxIterations) reached without SHIP." -ForegroundColor Yellow
+    Write-AdapterLog "[ADAPTER] Max iterations ($MaxIterations) reached without SHIP."
     return @{ success = $false; reason = 'max iterations reached'; sessionId = $SessionId; iterations = $maxIter }
 }
 
@@ -277,36 +295,42 @@ function Invoke-HahaHarnessAdapterRunMulti {
         [int]$MaxAutonomousRetries = 3,
         [string]$WorkGuidelines = '',
         [string]$ReviewGuidelines = '',
-        [string]$SessionIdPrefix = ''
+        [string]$SessionIdPrefix = '',
+        [string]$Tier = 'ultra',
+        [int]$MaxParallel = 0,
+        [int]$TimeoutSeconds = 0
     )
 
-    # Validate all harnesses first
     foreach ($h in $Harnesses) {
-        $test = Resolve-HarnessSettings -Harness $h
-        if (-not $test) {
+        if (-not (Resolve-HarnessSettings -Harness $h -DefaultTier $Tier)) {
             return @{ success = $false; error = "Unknown harness: $h" }
         }
     }
+    if (-not $SessionIdPrefix) { $SessionIdPrefix = "haha-adapter-multi-$([guid]::NewGuid().ToString('N').Substring(0, 12))" }
 
-    if (-not $SessionIdPrefix) { $SessionIdPrefix = "haha-adapter-multi-$(Get-Date -Format 'yyyyMMddHHmmss')" }
-
-    # Resolve the paths each child job needs: the full Haha engine (evaluated
-    # without its main entry point), this adapter, the state base directory and
-    # the engine's ScriptDir assignment line (pinned for the job runspace).
     $hahaPath = Join-Path (Get-AdapterVar 'ScriptDir' (Split-Path -Parent $PSCommandPath)) 'haha.ps1'
     $adapterPath = $PSCommandPath
     $stateBase = Get-AdapterVar 'RalphStateBase' $env:Haha_STATE_BASE
+    if (-not $stateBase) { $stateBase = Join-Path (Get-AdapterVar 'Workspace' (Get-Location).Path) '.Haha' }
+    $logDir = Join-Path $stateBase 'adapter-logs'
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     $scriptDirLine = '$script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path'
     $realScriptDir = Split-Path -Parent $hahaPath
 
     $jobs = @()
     $i = 0
     foreach ($h in $Harnesses) {
+        if ($MaxParallel -gt 0) {
+            while (@($jobs | Where-Object { $_.Job.State -eq 'Running' }).Count -ge $MaxParallel) {
+                Start-Sleep -Milliseconds 200
+            }
+        }
         $sessionId = "$SessionIdPrefix-$i"
+        $logFile = Join-Path $logDir "$sessionId.log"
         $job = Start-Job -ScriptBlock {
-            param($Task, $SessionId, $Harness, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $HahaPath, $AdapterPath, $StateBase, $ScriptDirLine, $RealScriptDir)
+            param($Task, $SessionId, $Harness, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $HahaPath, $AdapterPath, $StateBase, $ScriptDirLine, $RealScriptDir, $LogFile)
             $env:Haha_STATE_BASE = $StateBase
-            # Load the Haha engine functions without running its main entry point.
+            $script:AdapterLogFile = $LogFile
             $source = Get-Content $HahaPath -Raw
             $marker = '# MAIN ENTRY POINT'
             $cut = $source.IndexOf($marker)
@@ -316,43 +340,58 @@ function Invoke-HahaHarnessAdapterRunMulti {
                 $prefix = $prefix.Replace($ScriptDirLine, "`$script:ScriptDir = '" + $RealScriptDir.Replace("'", "''") + "'")
             }
             Invoke-Expression $prefix
-            # Load the adapter (Export-ModuleMember is guarded for dot-sourcing).
             . $AdapterPath
             Invoke-RalphHarnessAdapterRun -Task $Task -Harness $Harness -MaxIterations $MaxIterations `
                 -MaxAutonomousRetries $MaxAutonomousRetries -WorkGuidelines $WorkGuidelines `
-                -ReviewGuidelines $ReviewGuidelines -SessionId $SessionId
-        } -ArgumentList $Task, $sessionId, $h, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $hahaPath, $adapterPath, $stateBase, $scriptDirLine, $realScriptDir
-
-        $jobs += @{ Job = $job; Harness = $h; SessionId = $sessionId }
+                -ReviewGuidelines $ReviewGuidelines -SessionId $SessionId -Tier $Tier
+        } -ArgumentList $Task, $sessionId, $h, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $hahaPath, $adapterPath, $stateBase, $scriptDirLine, $realScriptDir, $logFile
+        $jobs += @{ Job = $job; Harness = $h; SessionId = $sessionId; LogFile = $logFile; Started = [DateTime]::UtcNow }
         $i++
     }
 
-    # Wait for all jobs to complete
     $results = @()
     foreach ($j in $jobs) {
-        Wait-Job -Job $j.Job
-        $jobOutput = @(Receive-Job -Job $j.Job)
-        Remove-Job -Job $j.Job
         $resultObj = $null
-        foreach ($r in $jobOutput) {
-            if ($r -is [System.Collections.IDictionary]) { $resultObj = $r; break }
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        try {
+            if ($TimeoutSeconds -gt 0) {
+                $remaining = $TimeoutSeconds - ([DateTime]::UtcNow - $j.Started).TotalSeconds
+                if ($remaining -gt 0) { Wait-Job -Job $j.Job -Timeout ([Math]::Ceiling($remaining)) | Out-Null }
+            }
+            else { Wait-Job -Job $j.Job | Out-Null }
+
+            if ($j.Job.State -eq 'Running') {
+                Stop-Job -Job $j.Job -ErrorAction SilentlyContinue
+                $resultObj = @{ success = $false; error = "timeout after $TimeoutSeconds seconds" }
+            }
+            else {
+                try {
+                    $jobOutput = @(Receive-Job -Job $j.Job -ErrorAction Stop)
+                    foreach ($r in $jobOutput) {
+                        if ($r -is [System.Collections.IDictionary]) { $resultObj = $r; break }
+                    }
+                    if (-not $resultObj) { $resultObj = @{ success = $false; error = 'no result returned from harness job' } }
+                }
+                catch { $resultObj = @{ success = $false; error = "harness job failed: $($_.Exception.Message)" } }
+            }
         }
-        if (-not $resultObj) { $resultObj = @{ success = $false; error = 'no result returned from harness job' } }
+        catch { $resultObj = @{ success = $false; error = "harness job failed: $($_.Exception.Message)" } }
+        finally {
+            Remove-Job -Job $j.Job -Force -ErrorAction SilentlyContinue
+            $sw.Stop()
+        }
         $results += [ordered]@{
-            Harness   = $j.Harness
-            SessionId = $j.SessionId
-            Result    = $resultObj
+            Harness = $j.Harness; SessionId = $j.SessionId; Result = $resultObj
+            LogFile = $j.LogFile; DurationMs = $sw.ElapsedMilliseconds
         }
     }
 
     $succeeded = @($results | Where-Object { $_.Result.success })
-    $allSucceeded = ($succeeded.Count -eq $results.Count)
-
     return @{
-        success               = $allSucceeded
-        totalHarnesses        = $results.Count
-        succeededHarnesses    = $succeeded.Count
-        results               = $results
+        success = ($succeeded.Count -eq $results.Count)
+        totalHarnesses = $results.Count
+        succeededHarnesses = $succeeded.Count
+        results = $results
     }
 }
 

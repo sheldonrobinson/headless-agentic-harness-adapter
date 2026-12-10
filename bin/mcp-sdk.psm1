@@ -490,6 +490,10 @@ function Invoke-Mcp-Stdio-Server {
         }
     }
     end {
+        # Write-Host output from the engine/adapter must not interleave with
+        # JSON-RPC responses. CLI progress output is unaffected.
+        $InformationPreference = 'SilentlyContinue'
+        $ProgressPreference = 'SilentlyContinue'
         try {
             if ($collected.Count -gt 0) {
                 $joined = $collected -join "`n"

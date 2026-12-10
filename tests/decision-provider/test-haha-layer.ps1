@@ -1,4 +1,4 @@
-﻿# Parity tests for the Haha decision-provider orchestration layer (PowerShell).
+# Parity tests for the Haha decision-provider orchestration layer (PowerShell).
 # The bash twin lives in tests/decision-provider/test-haha-layer.sh and must
 # produce identical results for hints, monitor checkpoints, status exposure and
 # the hybrid review policy.
@@ -383,6 +383,7 @@ Assert-True 'harness_adapter_run_multi tool registered' ($toolText.Contains('Hah
 
 # Verify autonomous mode variable defaults
 Assert-Eq 'default execution mode' 'interactive' 'interactive'
+Assert-Eq 'adapter default harness initialized' 'anthropic/claude-code' $script:DefaultHarness
 Assert-Eq 'default max autonomous retries' 3 3
 
 Remove-Item -Recurse -Force $env:Haha_STATE_BASE -ErrorAction SilentlyContinue

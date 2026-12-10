@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Haha.sh - Haha Loop Agent Plugin (bash compliant: MCP Server + CLI Orchestration)
 # Cross-platform implementation of the Haha Loop iterative development technique.
 # Sources generic mcp-sdk.sh for shared MCP protocol utilities.
@@ -1094,7 +1094,7 @@ update_task_for_revisit() {
     _ut_file="$(get_state_file "${_ut_session}" "task.json")"
     _ut_orig=""
     if [ -f "${_ut_file}" ]; then
-        _ut_orig=$(printf '%s\n' "${_ut_task}" | jq -r '.task // empty' 2>/dev/null || printf '')
+        _ut_orig=$(jq -r '.task // empty' "${_ut_file}" 2>/dev/null || printf '')
     fi
     _ut_updated="${_ut_task}"
     _ut_updates=""
@@ -3113,13 +3113,19 @@ handle_harness_adapter_run() {
     _hdr_max_retries=$(printf '%s\n' "${_hdr_params}" | jq -r '.maxAutonomousRetries // 3')
     _hdr_wg=$(printf '%s\n' "${_hdr_params}" | jq -r '.workGuidelines // ""')
     _hdr_rg=$(printf '%s\n' "${_hdr_params}" | jq -r '.reviewGuidelines // ""')
+    _hdr_tier=$(printf '%s\n' "${_hdr_params}" | jq -r '.tier // "ultra"')
 
     if [ -z "${_hdr_task}" ]; then
         json_response "${_hdr_id}" "" "$(mcp_error -32602 "task is required")"
         return
     fi
 
-    _hdr_result=$(invoke_haha_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}")
+    if ! _hdr_result=$(invoke_haha_harness_adapter_run "${_hdr_task}" "${_hdr_harness}" "${_hdr_max_iter}" "${_hdr_max_retries}" "${_hdr_wg}" "${_hdr_rg}" "${_hdr_session}" "${_hdr_tier}"); then
+        : # The adapter emits its failure result on stdout.
+    fi
+    if [ -z "${_hdr_result}" ]; then
+        _hdr_result='{"success":false,"error":"adapter run failed"}'
+    fi
     json_response "${_hdr_id}" "${_hdr_result}"
 }
 
@@ -3133,13 +3139,21 @@ handle_harness_adapter_run_multi() {
     _hmrm_max_retries=$(printf '%s\n' "${_hmrm_params}" | jq -r '.maxAutonomousRetries // 3')
     _hmrm_wg=$(printf '%s\n' "${_hmrm_params}" | jq -r '.workGuidelines // ""')
     _hmrm_rg=$(printf '%s\n' "${_hmrm_params}" | jq -r '.reviewGuidelines // ""')
+    _hmrm_tier=$(printf '%s\n' "${_hmrm_params}" | jq -r '.tier // "ultra"')
+    _hmrm_max_parallel=$(printf '%s\n' "${_hmrm_params}" | jq -r '.maxParallel // 0')
+    _hmrm_timeout=$(printf '%s\n' "${_hmrm_params}" | jq -r '.timeoutSeconds // 0')
 
     if [ -z "${_hmrm_task}" ]; then
         json_response "${_hmrm_id}" "" "$(mcp_error -32602 "task is required")"
         return
     fi
 
-    _hmrm_result=$(invoke_haha_harness_adapter_run_multi "${_hmrm_harnesses}" "${_hmrm_task}" "${_hmrm_max_iter}" "${_hmrm_max_retries}" "${_hmrm_wg}" "${_hmrm_rg}" "${_hmrm_prefix}")
+    if ! _hmrm_result=$(invoke_haha_harness_adapter_run_multi "${_hmrm_harnesses}" "${_hmrm_task}" "${_hmrm_max_iter}" "${_hmrm_max_retries}" "${_hmrm_wg}" "${_hmrm_rg}" "${_hmrm_prefix}" "${_hmrm_tier}" "${_hmrm_max_parallel}" "${_hmrm_timeout}"); then
+        : # The adapter emits its failure result on stdout.
+    fi
+    if [ -z "${_hmrm_result}" ]; then
+        _hmrm_result='{"success":false,"error":"multi-harness adapter run failed"}'
+    fi
     json_response "${_hmrm_id}" "${_hmrm_result}"
 }
 
@@ -3822,6 +3836,7 @@ handle_tools_list() {
         "harness": { "type": "string", "description": "Harness key from the catalog (e.g. 'bifrost/goose/nvidia', 'anthropic/claude-code'). Defaults to 'anthropic/claude-code'" },
         "maxIterations": { "type": "integer", "description": "Maximum number of iterations (default: 10)" },
         "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts in autonomous mode (default: 3)" },
+        "tier": { "type": "string", "description": "Model tier: lite, pro, or ultra (default: ultra)" },
         "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
         "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" }
       },
@@ -3839,10 +3854,13 @@ handle_tools_list() {
         "harnesses": { "type": "array", "items": { "type": "string" }, "description": "Array of harness keys (e.g. [\"bifrost/goose/enterprise-closed\", \"bifrost/codewhale/openrouter\", \"google/antigravity\"])" },
         "maxIterations": { "type": "integer", "description": "Maximum number of iterations per harness (default: 10)" },
         "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts per harness (default: 3)" },
+        "tier": { "type": "string", "description": "Model tier for every harness: lite, pro, or ultra (default: ultra)" },
+        "maxParallel": { "type": "integer", "description": "Maximum concurrent harness runs; 0 means unlimited (default: 0)" },
+        "timeoutSeconds": { "type": "integer", "description": "Per-harness timeout in seconds; 0 means no timeout (default: 0)" },
         "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
         "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" }
       },
-      "required": ["task", "harnesses"]
+      "required": ["task"]
     }
   },
   {

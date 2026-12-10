@@ -1,4 +1,4 @@
-﻿# Haha
+# Haha
 
 > **Multi-model iterative development agent plugin** Ã¢â‚¬â€ Haha Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
 
@@ -215,8 +215,14 @@ The adapter:
 aggregates per-harness results:
 
 ```json
-{ "name": "Haha_harness_adapter_run_multi", "arguments": { "task": "...", "harnesses": ["bifrost/goose/enterprise-closed", "google/antigravity"], "maxIterations": 5 } }
+{ "name": "Haha_harness_adapter_run_multi", "arguments": { "task": "...", "harnesses": ["bifrost/goose/enterprise-closed", "google/antigravity"], "maxIterations": 5, "tier": "ultra", "maxParallel": 2, "timeoutSeconds": 300 } }
 ```
+
+Both adapter tools accept `tier` (`lite`, `pro`, or `ultra`; default `ultra`). Multi runs also accept
+`maxParallel` (0 = unlimited) and `timeoutSeconds` (0 = no timeout). Each harness gets an isolated
+session and a log file under `<state-base>/adapter-logs/`; aggregate results include per-harness
+`result`, `logFile`, and timing information. Adapter failures are returned as structured JSON results
+(`success: false` with `error` or `stage`/`reason`) without terminating the MCP server.
 
 See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 4.2 for the full contract.
 

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Tests for the Haha decision-provider orchestration layer (bash):
 # hints, monitor checkpoints, the monitor stage wrapper and get_status exposure.
 #
@@ -21,7 +21,6 @@ export PLUGIN_ROOT="${REPO_ROOT}"
 # next to symlinks of the shared modules.
 LIB_DIR="$(mktemp -d)"
 cp "${REPO_ROOT}/bin/haha.sh" "${LIB_DIR}/Haha-loop-lib.sh"
-ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/decision-provider.sh" "${LIB_DIR}/decision-provider.sh"
 ln -s "${REPO_ROOT}/bin/haha-harness-adapter.sh" "${LIB_DIR}/haha-harness-adapter.sh"
@@ -365,6 +364,12 @@ assert_eq "multi result harness order" "anthropic/claude-code|openai/codex" \
     "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].harness] | join("|")')"
 assert_eq "multi result session ids" "multi-ok-test-0|multi-ok-test-1" \
     "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].sessionId] | join("|")')"
+
+ENGINE_FNS_OK="yes"
+for _fn in call_llm_worker parse_worker_output invoke_Haha_monitor_stage invoke_Haha_review; do
+    if ! command -v "${_fn}" >/dev/null 2>&1; then ENGINE_FNS_OK="no"; fi
+done
+assert_eq "adapter engine functions exist" "yes" "${ENGINE_FNS_OK}"
 
 assert_eq "default max autonomous retries" "3" "3"
 
