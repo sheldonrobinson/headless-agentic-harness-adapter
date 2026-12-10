@@ -1,4 +1,4 @@
-﻿---
+---
 layout: default
 title: Haha
 ---
@@ -47,7 +47,7 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 - **Goal-Tree Decision Model**: `Haha_decide` evaluates a goal-tree node as `COMPLETE`, `REVISIT`, or `INDETERMINATE` (configured with `Haha_GOAL_DECISION_*`).
 - **Optional Typed Decisions API Layer**: `off` / `shadow` / `hybrid` provider layer (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`) that strengthens the review judgment while the generative reviewer keeps ownership of `REVISE` feedback, `SHIP` confirmation, and fallback. See [Decision Model and Decision Provider Layer](./README.md#decision-model-and-decision-provider-layer).
 - **In-Session Stop Hooks (`io.github.sheldonrobinson.Haha/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
-- **Tiered Harness Profiles**: select any catalog harness with `--profile <harness>` or `--profile <harness>|<tier>` (`ultra`, `pro`, `plus`, `lite`) with adaptive tier switching and rate-limit backoff.
+- **Tiered Harness Profiles**: select any catalog harness with `--profile <harness>` or `--profile <harness>|<tier>` (`ultra`, `pro`, `lite`) with adaptive tier switching and rate-limit backoff.
 - **Refreshed Harness / Provider Catalog**: 5 single-family `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`) plus 42 generated `provider/agent/family` keys - the `goose`, `codewhale` and `pi` agents can each serve all 7 model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`, `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`) - for 47 harnesses in total, along with a chainable alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
 
 ## Quick Start

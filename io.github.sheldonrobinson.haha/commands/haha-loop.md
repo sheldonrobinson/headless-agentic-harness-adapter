@@ -1,4 +1,4 @@
-﻿---
+---
 description: "Start a HaHa Wiggum iterative loop in the current session (Linux/macOS Bash or Windows PowerShell)"
 argument-hint: "PROMPT [--max-iterations N] [--completion-promise TEXT]"
 ---
@@ -61,7 +61,7 @@ CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured,
   absent `-i` (autonomous, default) auto-resolves blockers via adaptive tier switch, hint injection, and retry, up to
   `--max-autonomous-retries` times.
 - **Harness / provider selection:** `--profile <harness>` or `--profile <harness>|<tier>` selects from the refreshed
-  catalog (tiers `ultra`, `pro`, `plus`, `lite`). Single-family harnesses are `anthropic/claude-code`, `openai/codex`,
+  catalog (tiers `ultra`, `pro`, `lite`). Single-family harnesses are `anthropic/claude-code`, `openai/codex`,
   `google/antigravity`, `microsoft/copilot` and `opencode/opencode`. The `goose`, `codewhale` and `pi` agents can each
   serve all seven model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`,
   `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`),

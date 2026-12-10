@@ -1,4 +1,4 @@
-﻿---
+---
 layout: default
 title: Documentation - Haha
 ---
@@ -190,7 +190,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-t
 ## Available Harnesses and Providers
 
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Select a harness
-with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or inspect it at
+with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`), or inspect it at
 runtime with the `Haha_list_harnesses` and `Haha_get_models` MCP tools.
 
 Harness keys come in two shapes:
@@ -201,7 +201,7 @@ Harness keys come in two shapes:
 
 ### Single-family harnesses
 
-| Harness | Provider | Agent CLI | Models (ultra / pro / plus / lite) |
+| Harness | Provider | Agent CLI | Models (ultra / pro / lite) |
 |---|---|---|---|
 | `anthropic/claude-code` | `anthropic` | `claude` | `fable-5-2` / `sonnet-5-5` / - / `haiku-5-5` |
 | `openai/codex` | `openai` | `codex` | `gpt-6.2-astra` / `gpt-6.2-sol` / - / `gpt-6-luna` |

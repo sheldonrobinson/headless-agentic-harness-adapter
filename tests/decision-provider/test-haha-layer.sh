@@ -371,6 +371,11 @@ for _fn in call_llm_worker parse_worker_output invoke_Haha_monitor_stage invoke_
 done
 assert_eq "adapter engine functions exist" "yes" "${ENGINE_FNS_OK}"
 
+assert_eq "adaptive balanced quality skips plus tier" "nvidia/goose/nvidia|pro" \
+    "$(get_adaptive_profile_switch 'balanced' 'quality' 'nvidia/goose/nvidia|lite')"
+assert_eq "adaptive balanced resource skips plus tier" "nvidia/goose/nvidia|lite" \
+    "$(get_adaptive_profile_switch 'balanced' 'resource' 'nvidia/goose/nvidia|pro')"
+
 assert_eq "default max autonomous retries" "3" "3"
 
 rm -rf "${Haha_STATE_BASE}" "${LIB_DIR}"

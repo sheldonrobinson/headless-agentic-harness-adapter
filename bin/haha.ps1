@@ -120,7 +120,7 @@ $script:MonitorAgent = Coalesce $env:Haha_MONITOR_AGENT 'goose'
 #   provider/agent/family  - a harness serving one model family out of the
 #                            shared families that goose / codewhale / pi can use
 #
-# Each entry: @{ model = 'model-name'; provider = 'provider-name'; tier = 'lite|plus|pro|ultra' }
+# Each entry: @{ model = 'model-name'; provider = 'provider-name'; tier = 'lite|pro|ultra' }
 $script:HarnessModelCatalog = @{
     'anthropic/claude-code' = @(
         @{ model='fable-5-2'; provider='anthropic'; tier='ultra' },
@@ -244,7 +244,7 @@ $script:ProviderCatalog = @{
 }
 
 # Canonical tier ordering (highest capability/cost first)
-$script:TierOrder = @('ultra', 'pro', 'plus', 'lite')
+$script:TierOrder = @('ultra', 'pro', 'lite')
 
 function Get-HarnessAgent {
     param([string]$Harness)
@@ -1613,9 +1613,9 @@ function Invoke-RalphReview {
 # Adaptive switching now operates on the dynamic harness catalog.
 # Orders are expressed as tier sequences (tier = capability/cost class of a model).
 $script:AdaptiveOrders = @{
-    'quality'  = @{ resource = @('ultra','pro','plus','lite'); quality = @('lite','plus','pro','ultra'); start = 'ultra' }
-    'price'    = @{ resource = @('ultra','pro','plus','lite'); quality = @('lite','plus','pro','ultra'); start = 'lite' }
-    'balanced' = @{ resource = @('pro','plus','lite'); quality = @('lite','plus','pro','ultra'); start = 'pro' }
+    'quality'  = @{ resource = @('ultra','pro','lite'); quality = @('lite','pro','ultra'); start = 'ultra' }
+    'price'    = @{ resource = @('ultra','pro','lite'); quality = @('lite','pro','ultra'); start = 'lite' }
+    'balanced' = @{ resource = @('pro','lite'); quality = @('lite','pro','ultra'); start = 'pro' }
 }
 
 function Test-ResourceTrigger {
@@ -1758,7 +1758,7 @@ function Run-Cli {
         Write-Host "  CLI Mode    : .\Haha.ps1 [options] `"task description`" [--profile nvidia/goose|pro]"
         Write-Host ""
         Write-Host "Options:"
-        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, plus, lite)"
+        Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, lite)"
         Write-Host "  --worker-model MODEL         Worker model (default: `$env:Haha_WORKER_MODEL)"
         Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:Haha_WORKER_PROVIDER)"
         Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:Haha_WORKER_AGENT)"

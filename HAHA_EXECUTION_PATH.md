@@ -1,4 +1,4 @@
-﻿# Haha Wiggum Loop â€” Agentic Execution Path
+# Haha Wiggum Loop â€” Agentic Execution Path
 
 ```mermaid
 flowchart TD
@@ -129,7 +129,7 @@ flowchart TD
 | **Decision layer (standalone service)** | Optional typed Decisions API layer that can be called by any stage (monitor, worker, reviewer). Returns probabilities only â€” never replaces the generative reviewer |
 | **Feedback loop** | Reviewer feedback is written back into the Worker's task context for the next iteration/task |
 | **Autonomous blocker resolution** | On interrupt or rate limit: tries adaptive tier switch, injects guidance hint, retries â€” up to `--max-autonomous-retries` times |
-| **Adaptive switch** | Tier-aware ladder filtered to tiers the active harness exposes (ultra â†’ pro â†’ plus â†’ lite) |
+| **Adaptive switch** | Tier-aware ladder filtered to tiers the active harness exposes (ultra / pro / lite) |
 
 ## CLI Usage
 

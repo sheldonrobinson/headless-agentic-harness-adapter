@@ -114,7 +114,7 @@ The agent can run the Haha Loop in **three modes** depending on the task and env
 When connected to the active OS-appropriate MCP server (`Haha` on Linux/macOS, `Haha-pwsh` or `Haha-powershell` on Windows, or `Haha-http` over Streamable HTTP):
 
 1. **Initialize (`Haha_initialize`)**
-   Initialize a session with `taskDescription`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `maxIterations`, and optional `profile` (`lite`, `plus`, `pro`, `super`, `ultra`).
+   Initialize a session with `taskDescription`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `maxIterations`, and optional `profile` (`lite`, `pro`, `ultra`).
 2. **Work Phase (`Haha_get_task` -> `Haha_submit_work`)**
    Retrieve the current task and any prior reviewer feedback (`Haha_get_feedback`), implement the changes, run all tests, and submit the work output and summary.
 3. **Review Phase (`Haha_get_work` -> `Haha_submit_review`)**
@@ -293,7 +293,7 @@ To manually verify a running `streamable-http` server:
 ## 4.1 Available Harnesses and Providers
 
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Use
-`--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`) or the
+`--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`) or the
 `Haha_list_harnesses` / `Haha_get_models` MCP tools to inspect the catalog at runtime.
 
 A **harness** comes in two shapes:
@@ -304,7 +304,7 @@ A **harness** comes in two shapes:
 
 **Single-family harnesses:**
 
-| Harness | Provider | Agent CLI | Models (ultra / pro / plus / lite) |
+| Harness | Provider | Agent CLI | Models (ultra / pro / lite) |
 |---|---|---|---|
 | `anthropic/claude-code` | `anthropic` | `claude` | `fable-5-2` / `sonnet-5-5` / - / `haiku-5-5` |
 | `openai/codex` | `openai` | `codex` | `gpt-6.2-astra` / `gpt-6.2-sol` / - / `gpt-6-luna` |

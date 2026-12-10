@@ -86,7 +86,7 @@ DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
 #   provider/agent/family  - a harness serving one model family out of the
 #                            shared families that goose / codewhale / pi can use
 #
-# Each entry: "model|provider|tier" where tier is lite|plus|pro|ultra
+# Each entry: "model|provider|tier" where tier is lite|pro|ultra
 declare -A HARNESS_MODEL_CATALOG=(
     [anthropic/claude-code]="fable-5-2|anthropic|ultra sonnet-5-5|anthropic|pro haiku-5-5|anthropic|lite"
     [openai/codex]="gpt-6.2-astra|openai|ultra gpt-6.2-sol|openai|pro gpt-6-luna|openai|lite"
@@ -650,12 +650,12 @@ get_adaptive_profile_switch() {
     _gaps_current="${3:-}"
 
     case "${_gaps_strategy}:${_gaps_trigger}" in
-        quality:resource)    _gaps_order="ultra pro plus lite" ;;
-        quality:quality)     _gaps_order="lite plus pro ultra" ;;
-        price:resource)      _gaps_order="ultra pro plus lite" ;;
-        price:quality)       _gaps_order="lite plus pro ultra" ;;
-        balanced:resource)   _gaps_order="pro plus lite" ;;
-        balanced:quality)    _gaps_order="lite plus pro ultra" ;;
+        quality:resource)    _gaps_order="ultra pro lite" ;;
+        quality:quality)     _gaps_order="lite pro ultra" ;;
+        price:resource)      _gaps_order="ultra pro lite" ;;
+        price:quality)       _gaps_order="lite pro ultra" ;;
+        balanced:resource)   _gaps_order="pro lite" ;;
+        balanced:quality)    _gaps_order="lite pro ultra" ;;
         *) echo ""; return ;;
     esac
 
@@ -2086,7 +2086,7 @@ run_cli() {
                 echo "  CLI Mode    : $0 [options] \"task description\" [--profile nvidia/goose|pro]"
                 echo ""
                 echo "Options:"
-                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, plus, lite)"
+                echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, lite)"
                 echo "  --worker-model MODEL         Worker model (default: \$Haha_WORKER_MODEL)"
                 echo "  --worker-provider PROVIDER   Worker provider (default: \$Haha_WORKER_PROVIDER)"
                 echo "  --worker-agent AGENT         Worker agent (default: \$Haha_WORKER_AGENT)"

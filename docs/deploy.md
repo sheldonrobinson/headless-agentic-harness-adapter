@@ -1,4 +1,4 @@
-﻿---
+---
 layout: default
 title: Deployment Guide - Haha
 permalink: /deploy/
@@ -164,7 +164,7 @@ To use the `Haha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP servi
 | `Haha_REVIEWER_PROVIDER` | `-` | Reviewer provider |
 | `Haha_REVIEWER_AGENT` | `goose` | Reviewer agent |
 | `Haha_MAX_ITERATIONS` | `10` | Maximum iterations (`-1` for unlimited) |
-| `Haha_PROFILE` | `-` | Quality profile (`lite`, `plus`, `pro`, `super`, `ultra`) |
+| `Haha_PROFILE` | `-` | Quality profile (`lite`, `pro`, `ultra`) |
 | `Haha_MONITOR_MODEL` | `-` | Monitor model (fallback parser) |
 | `Haha_MONITOR_PROVIDER` | `-` | Monitor provider |
 | `Haha_MAX_RETRIES` | `3` | Max rate-limit retries |
@@ -183,7 +183,7 @@ To use the `Haha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP servi
 
 Profiles are resolved from the dynamic harness catalog (see
 [Available Harnesses and Providers](./README.md#available-harnesses-and-providers)). Select one with
-`--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`), or set
+`--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`), or set
 `Haha_PROFILE` to the same value.
 
 | Example | Meaning |
@@ -197,7 +197,7 @@ Harness keys are either `provider/agent` (single-family harnesses) or `provider/
 and `pi` agents with one of the seven model families). Legacy names such as `nvidia/goose` still resolve through the
 alias map.
 
-Adaptive switching moves a session between the tiers of the active harness (`ultra` -> `pro` -> `plus` -> `lite`)
+Adaptive switching moves a session between the tiers of the active harness (`ultra` -> `pro` -> `lite`)
 according to the selected strategy (`quality`, `price`, `balanced`). The ladder is filtered down to the tiers the active
 harness actually exposes, so the three-tier model families still step down or up instead of stalling.
 

@@ -274,7 +274,7 @@ Harness keys come in two shapes:
 - `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
   `pi` agents can each serve every model family listed below.
 
-Select a harness with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `plus`, `lite`).
+Select a harness with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`).
 
 ### Single-family harnesses
 

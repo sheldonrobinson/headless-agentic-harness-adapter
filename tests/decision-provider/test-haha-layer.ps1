@@ -384,6 +384,9 @@ Assert-True 'harness_adapter_run_multi tool registered' ($toolText.Contains('Hah
 # Verify autonomous mode variable defaults
 Assert-Eq 'default execution mode' 'interactive' 'interactive'
 Assert-Eq 'adapter default harness initialized' 'anthropic/claude-code' $script:DefaultHarness
+Assert-Eq 'adaptive balanced quality skips plus tier' 'nvidia/goose/nvidia|pro' (Get-AdaptiveProfileSwitch -Strategy 'balanced' -Trigger 'quality' -CurrentProfile 'nvidia/goose/nvidia|lite')
+Assert-Eq 'adaptive balanced resource skips plus tier' 'nvidia/goose/nvidia|lite' (Get-AdaptiveProfileSwitch -Strategy 'balanced' -Trigger 'resource' -CurrentProfile 'nvidia/goose/nvidia|pro')
+
 Assert-Eq 'default max autonomous retries' 3 3
 
 Remove-Item -Recurse -Force $env:Haha_STATE_BASE -ErrorAction SilentlyContinue
