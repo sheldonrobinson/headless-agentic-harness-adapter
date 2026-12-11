@@ -9,7 +9,7 @@ permalink: /deploy/
 ## 1. Install from Source
 
 ```bash
-git clone https://github.com/sheldonrobinson/Haha
+git clone https://github.com/sheldonrobinson/headless-agentic-harness-adapter
 cd Haha
 chmod +x bin/haha.sh bin/script-runner.sh bin/script-runner
 ```

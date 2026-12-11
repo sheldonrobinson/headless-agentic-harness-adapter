@@ -14,7 +14,7 @@ param(
     [string]$RepoOwner = "sheldonrobinson",
 
     [Parameter(Mandatory = $false)]
-    [string]$RepoName = "Haha",
+    [string]$RepoName = "headless-agentic-harness-adapter",
 
     [Parameter(Mandatory = $false)]
     [string]$OutDir = "",

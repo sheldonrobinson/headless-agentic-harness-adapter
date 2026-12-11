@@ -24,7 +24,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 VERSION=""
 REPO_OWNER="sheldonrobinson"
-REPO_NAME="Haha"
+REPO_NAME="headless-agentic-harness-adapter"
 OUT_DIR=""
 
 while [ $# -gt 0 ]; do
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --repo-name|-RepoName)
-            REPO_NAME="${2:-Haha}"
+            REPO_NAME="${2:-headless-agentic-harness-adapter}"
             shift 2
             ;;
         --out-dir|-OutDir)

@@ -10,7 +10,7 @@ title: Documentation - Haha
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
 [![Agent Skills](https://img.shields.io/badge/Agent--Skills-v1.0-green)](https://agentskills.io/specification)
-[![GitHub Pages](https://github.com/sheldonrobinson/Haha/actions/workflows/pages.yml/badge.svg)](https://sheldonrobinson.github.io/Haha)
+[![GitHub Pages](https://github.com/sheldonrobinson/headless-agentic-harness-adapter/actions/workflows/pages.yml/badge.svg)](https://sheldonrobinson.github.io/headless-agentic-harness-adapter)
 
 ## Overview
 
@@ -277,7 +277,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook
 ## Links
 
 - [Deployment Guide](./deploy.md) — Full installation, MCP configuration, and Streamable HTTP service guide
-- [Source Repository](https://github.com/sheldonrobinson/Haha)
+- [Source Repository](https://github.com/sheldonrobinson/headless-agentic-harness-adapter)
 - [Agent Plugins Specification](https://agent-plugins.org)
 - [Agent Skills Specification](https://agentskills.io/specification)
 - [Model Context Protocol Specification](https://modelcontextprotocol.io)

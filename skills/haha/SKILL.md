@@ -8,8 +8,8 @@ metadata:
   author-email: sheldon.robinson@gmail.com
   author-url: https://github.com/sheldonrobinson
   version: "1.1.0"
-  homepage: https://sheldonrobinson.github.io/Haha
-  repository: https://github.com/sheldonrobinson/Haha
+  homepage: https://sheldonrobinson.github.io/headless-agentic-harness-adapter
+  repository: https://github.com/sheldonrobinson/headless-agentic-harness-adapter
 ---
 
 # Haha Wiggum Loop
@@ -39,7 +39,7 @@ Per the [Agent Skills Specification](https://agentskills.io/specification), inst
   ```
 - **Via Skill Installers (`npx skills` / `openskills`):**
   ```bash
-  npx skills add sheldonrobinson/Haha
+  npx skills add sheldonrobinson/headless-agentic-harness-adapter
   ```
   Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.haha` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
 

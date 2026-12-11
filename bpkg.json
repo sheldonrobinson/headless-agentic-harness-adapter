@@ -2,7 +2,7 @@
   "name": "Haha",
   "version": "1.2.3",
   "description": "Autonomous iterative AI development Agent Plugin, MCP server, and loop runner (Bash & PowerShell)",
-  "repo": "sheldonrobinson/Haha",
+  "repo": "sheldonrobinson/headless-agentic-harness-adapter",
   "scripts": [
     "bin/haha.sh",
     "bin/mcp-sdk.sh",

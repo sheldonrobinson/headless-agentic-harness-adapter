@@ -4,7 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
-[![GitHub Pages](https://github.com/sheldonrobinson/Haha/actions/workflows/pages.yml/badge.svg)](https://sheldonrobinson.github.io/Haha)
+[![GitHub Pages](https://github.com/sheldonrobinson/headless-agentic-harness-adapter/actions/workflows/pages.yml/badge.svg)](https://sheldonrobinson.github.io/headless-agentic-harness-adapter)
 
 ## Overview
 
@@ -168,7 +168,7 @@ curl -X POST http://127.0.0.1:8080/mcp \
 
 - [Skill & Agent Instructions](./skills/haha/SKILL.md) — OS selection rules, loop execution modes, and Streamable HTTP setup
 - [Full Documentation](./docs/README.md) — API reference, tools, state management
-- [Deployment Guide](https://sheldonrobinson.github.io/Haha/deploy) — Install and configure
+- [Deployment Guide](https://sheldonrobinson.github.io/headless-agentic-harness-adapter/deploy) — Install and configure
 
 ## Decision Model and Decision Provider Layer
 
@@ -340,7 +340,7 @@ See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 4.1 for the full mode
 
 ## Repository
 
-- **Source:** <https://github.com/sheldonrobinson/Haha>
+- **Source:** <https://github.com/sheldonrobinson/headless-agentic-harness-adapter>
 - **Agent Plugin Spec:** <https://agent-plugins.org>
 - **MCP Spec:** <https://modelcontextprotocol.io>
 

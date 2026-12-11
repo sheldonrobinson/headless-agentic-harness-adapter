@@ -1,18 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.sheldonrobinson/Haha",
+  "name": "io.github.sheldonrobinson/headless-agentic-harness-adapter",
   "title": "Haha Wiggum Loop",
   "description": "Autonomous iterative AI development MCP server with spec-driven worker/reviewer SHIP/REVISE loops.",
   "version": "1.2.3",
-  "websiteUrl": "https://sheldonrobinson.github.io/Haha",
+  "websiteUrl": "https://sheldonrobinson.github.io/headless-agentic-harness-adapter",
   "repository": {
-    "url": "https://github.com/sheldonrobinson/Haha",
+    "url": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/sheldonrobinson/Haha/releases/download/v1.2.3/Haha.sh.mcpb",
+      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.2.3/Haha.sh.mcpb",
       "version": "1.2.3",
       "fileSha256": "36a186b236ce108352c1dec9aa036e914fce96ae3711169291efcb9e22e48d6a",
       "runtimeHint": "sh",
@@ -41,7 +41,7 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/sheldonrobinson/Haha/releases/download/v1.2.3/Haha.pwsh.mcpb",
+      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.2.3/Haha.pwsh.mcpb",
       "version": "1.2.3",
       "fileSha256": "d70afc410b4981a2e101c4625432d5f916a7508e4b2f6c76695031a8bfaf0954",
       "runtimeHint": "pwsh",

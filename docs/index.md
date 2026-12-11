@@ -94,7 +94,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 start-http
 
 ## Repository & Specifications
 
-- **Source:** [github.com/sheldonrobinson/Haha](https://github.com/sheldonrobinson/Haha)
+- **Source:** [github.com/sheldonrobinson/headless-agentic-harness-adapter](https://github.com/sheldonrobinson/headless-agentic-harness-adapter)
 - **Agent Plugins Spec:** [agent-plugins.org](https://agent-plugins.org)
 - **Agent Skills Spec:** [agentskills.io/specification](https://agentskills.io/specification)
 - **MCP Spec:** [modelcontextprotocol.io](https://modelcontextprotocol.io)

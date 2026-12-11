@@ -11,10 +11,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/sheldonrobinson/Haha.git"
+    "url": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter.git"
   },
-  "homepage": "https://sheldonrobinson.github.io/Haha",
-  "documentation": "https://sheldonrobinson.github.io/Haha/deploy.html",
+  "homepage": "https://sheldonrobinson.github.io/headless-agentic-harness-adapter",
+  "documentation": "https://sheldonrobinson.github.io/headless-agentic-harness-adapter/deploy.html",
   "license": "MIT",
   "keywords": [
     "Haha-loop",
