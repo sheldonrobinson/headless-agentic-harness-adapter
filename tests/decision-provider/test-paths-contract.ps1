@@ -186,6 +186,9 @@ foreach ($legacy in @('ralph-wiggum-loop', 'RALPH_STATE_BASE', 'RALPH_DECISION',
     foreach ($f in $tracked) {
         if (-not $f) { continue }
         if ($f -like 'references/*' -or $f -like 'docs/*') { continue }
+        # The contract test itself necessarily spells out the legacy identifiers
+        # it scans for, so it is excluded from its own scan.
+        if ($f -like 'tests/decision-provider/test-paths-contract*') { continue }
         $full = Join-Path $repoRoot $f
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
         try { $text = Get-Content -LiteralPath $full -Raw -ErrorAction Stop } catch { continue }

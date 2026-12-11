@@ -179,9 +179,15 @@ else
 fi
 
 # --- 7. No legacy names may survive in the tracked tree --------------------
+# The contract test itself necessarily spells out the legacy identifiers it
+# scans for, so it is excluded from its own scan.
 LEGACY_HITS=""
 for _legacy in "ralph-wiggum-loop" "RALPH_STATE_BASE" "RALPH_DECISION" "ra-ha" "HaHa"; do
-    _hits="$(git grep -l -I -- "${_legacy}" -- . 2>/dev/null | grep -v '^references/' | grep -v '^docs/' | tr '\n' ' ')"
+    _hits="$(git grep -l -I -- "${_legacy}" -- . 2>/dev/null \
+        | grep -v '^references/' \
+        | grep -v '^docs/' \
+        | grep -v 'tests/decision-provider/test-paths-contract' \
+        | tr '\n' ' ')"
     [ -n "${_hits}" ] && LEGACY_HITS="${LEGACY_HITS} [${_legacy}: ${_hits}]"
 done
 assert_eq "no legacy identifiers outside historical references" "" "${LEGACY_HITS}"
