@@ -266,6 +266,12 @@ SHA256_PWSH="$(compute_sha256 "${MCPB_PWSH_PATH}")"
 # -----------------------------------------------------------------------------
 # 3. Generate Official MCP Registry server.json with both MCPB packages
 # -----------------------------------------------------------------------------
+# NOTE: the fileSha256 values below describe the bundles built by *this* run.
+# MCPB archives are not byte-reproducible across platforms, so a local build
+# yields different hashes than the CI/release build. The authoritative manifest
+# for a published version is the server.json attached to the GitHub release
+# (built and uploaded by .github/workflows/publish-mcp-registry.yml), and it
+# matches the exact artifacts downloadable from that release.
 RELEASE_BASE="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${VERSION}"
 SERVER_JSON_PATH="${REPO_ROOT}/server.json"
 
