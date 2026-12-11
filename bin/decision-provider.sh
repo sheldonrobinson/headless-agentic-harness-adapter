@@ -14,7 +14,7 @@
 #   * A monitor question "haha_monitor" with options proceed / interrupt used by
 #     the monitor stage that wraps the Work and Review stages (interrupt + hints)
 #   * Adapters: openai, azure-openai, gemini, microsoft-foundry,
-#     openrouter, opencode, bifrost, typesafe, aisense
+#     microsoft-copilot, openrouter, opencode, bifrost, typesafe, aisense
 #   * Modes: off (default) / shadow / hybrid
 #   * Asymmetric thresholds and the retry / failure policy
 #   * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
@@ -27,7 +27,7 @@ DP_REVIEW_QUESTION="haha_review"
 DP_REVIEW_OPTIONS='["ship","revise","insufficient_evidence"]'
 DP_MONITOR_QUESTION="haha_monitor"
 DP_MONITOR_OPTIONS='["proceed","interrupt"]'
-DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","openrouter","opencode","bifrost","typesafe","aisense"]'
+DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","microsoft-copilot","openrouter","opencode","bifrost","typesafe","aisense"]'
 DP_SUPPORTED_MODES='["off","shadow","hybrid"]'
 
 # Bootstrap thresholds (shadow calibration values, not calibrated defaults)
@@ -59,6 +59,83 @@ dp_env() {
     else
         echo "${_dp_default}"
     fi
+}
+
+dp_env_any() {
+    # dp_env_any <default> <NAME...> : first non-empty env value wins.
+    _dpea_default="${1:-}"; shift
+    local _dpea_name
+    for _dpea_name in "$@"; do
+        _dpea_value=$(dp_env "${_dpea_name}" "")
+        if [ -n "${_dpea_value}" ]; then printf '%s' "${_dpea_value}"; return; fi
+    done
+    printf '%s' "${_dpea_default}"
+}
+
+dp_normalize_provider() {
+    case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+        microsoft|msft|copilot|github-copilot) echo "microsoft-copilot" ;;
+        foundry|azure-foundry) echo "microsoft-foundry" ;;
+        google) echo "gemini" ;;
+        azure|azureopenai|azure-openai) echo "azure-openai" ;;
+        openai) echo "openai" ;;
+        *) printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]' ;;
+    esac
+}
+
+dp_agent_for_config() {
+    _dpafc_agent=$(printf '%s' "${1:-null}" | jq -r '.workerAgent // .reviewerAgent // .monitorAgent // .decisionAgent // "goose"')
+    case "${_dpafc_agent}" in
+        anthropic|claude) echo "claude-code" ;;
+        openai) echo "codex" ;;
+        google|gemini) echo "antigravity" ;;
+        microsoft) echo "copilot" ;;
+        *) printf '%s' "${_dpafc_agent}" ;;
+    esac
+}
+
+dp_default_provider_for_agent() {
+    case "${1}" in
+        claude-code) echo "typesafe" ;;
+        codex) echo "openai" ;;
+        copilot) echo "microsoft-copilot" ;;
+        antigravity) echo "gemini" ;;
+        pi|opencode|codewhale|goose) echo "openrouter" ;;
+        *) echo "" ;;
+    esac
+}
+
+dp_provider_compatible() {
+    _dppc_provider=$(dp_normalize_provider "${1}")
+    _dppc_agent="${2}"
+    _dppc_default=$(dp_default_provider_for_agent "${_dppc_agent}")
+    [ -z "${_dppc_default}" ] && return 0
+    case "${_dppc_agent}" in
+        claude-code|codex|copilot|antigravity) [ "${_dppc_provider}" = "${_dppc_default}" ] ;;
+        pi|opencode|codewhale|goose)
+            case " openrouter opencode aisense bifrost " in *" ${_dppc_provider} "*) return 0 ;; *) return 1 ;; esac ;;
+        *) return 0 ;;
+    esac
+}
+
+dp_provider_display_name() {
+    case "$(dp_normalize_provider "${1}")" in
+        openai) echo "OpenAI" ;;
+        azure-openai) echo "Azure OpenAI" ;;
+        gemini) echo "Google" ;;
+        microsoft-foundry) echo "Microsoft Foundry" ;;
+        microsoft-copilot) echo "Microsoft" ;;
+        openrouter) echo "OpenRouter" ;;
+        opencode) echo "OpenCode" ;;
+        bifrost) echo "Bifrost" ;;
+        typesafe) echo "TypeSafe" ;;
+        aisense) echo "AISense" ;;
+        *) printf '%s' "${1:-}" ;;
+    esac
+}
+
+dp_sanitize_env_name() {
+    printf '%s' "${1:-}" | sed 's/[^A-Za-z0-9_]/_/g'
 }
 
 dp_is_true() {
@@ -94,12 +171,22 @@ dp_get_settings() {
 
     _dpgs_provider=$(dp_json_get "${_dpgs_cfg}" "decisionServiceProvider" "")
     [ -z "${_dpgs_provider}" ] && _dpgs_provider=$(dp_env "HAHA_DECISION_PROVIDER" "")
-    _dpgs_provider=$(printf '%s' "${_dpgs_provider}" | tr '[:upper:]' '[:lower:]')
+    _dpgs_provider=$(dp_normalize_provider "${_dpgs_provider}")
+    _dpgs_agent=$(dp_agent_for_config "${_dpgs_cfg}")
+    _dpgs_auto=$(dp_env_any "true" "HAHA_DECISION_AUTO_PROVIDER" "RALPH_DECISION_AUTO_PROVIDER")
+    if [ -z "${_dpgs_provider}" ] && [ "${_dpgs_mode}" != "off" ] && [ "${_dpgs_auto}" != "false" ] && [ "${_dpgs_auto}" != "0" ]; then
+        _dpgs_provider=$(dp_default_provider_for_agent "${_dpgs_agent}")
+    fi
+    _dpgs_compatible="true"
+    if [ -n "${_dpgs_provider}" ] && ! dp_provider_compatible "${_dpgs_provider}" "${_dpgs_agent}"; then
+        _dpgs_compatible="false"
+    fi
 
     _dpgs_model=$(dp_json_get "${_dpgs_cfg}" "decisionServiceModel" "")
     [ -z "${_dpgs_model}" ] && _dpgs_model=$(dp_env "HAHA_DECISION_MODEL" "")
     if [ -z "${_dpgs_model}" ]; then
         case "${_dpgs_provider}" in
+            microsoft-copilot) _dpgs_model="microsoft-decision-1.1" ;;
             openrouter) _dpgs_model="perplexity/pplx-decider-v1.3:free" ;;
             opencode) _dpgs_model="jev-1.13-free" ;;
             bifrost) _dpgs_model="antdigital/lingdt-decision-fast-1.0:free" ;;
@@ -149,6 +236,15 @@ dp_get_settings() {
 
     _dpgs_supported="false"
     jq -ne --argjson p "${DP_SUPPORTED_PROVIDERS}" --arg v "${_dpgs_provider}" '$p | index($v) != null' >/dev/null 2>&1 && _dpgs_supported="true"
+    _dpgs_fallback_reason=""
+    if [ "${_dpgs_supported}" = "true" ] && [ "${_dpgs_provider}" = "aisense" ] && [ -z "${_dpgs_model}" ]; then
+        _dpgs_supported="false"
+        _dpgs_fallback_reason="decision model required for aisense"
+    elif [ "${_dpgs_supported}" != "true" ] && [ -n "${_dpgs_provider}" ]; then
+        _dpgs_fallback_reason="unsupported decision provider: ${_dpgs_provider}"
+    elif [ "${_dpgs_compatible}" != "true" ]; then
+        _dpgs_fallback_reason="decision provider ${_dpgs_provider} is not the matrix default for agent ${_dpgs_agent}"
+    fi
 
     jq -nc \
         --arg mode "${_dpgs_mode}" \
@@ -165,6 +261,10 @@ dp_get_settings() {
         --argjson monitorMinMargin "${_dpgs_monitor_margin}" \
         --argjson timeoutSeconds "${_dpgs_timeout}" \
         --arg transport "${_dpgs_transport}" \
+        --arg displayName "$(dp_provider_display_name "${_dpgs_provider}")" \
+        --arg fallbackReason "${_dpgs_fallback_reason}" \
+        --arg agent "${_dpgs_agent}" \
+        --argjson compatible "${_dpgs_compatible}" \
         --argjson supported "${_dpgs_supported}" \
         '{
             mode: $mode,
@@ -181,6 +281,10 @@ dp_get_settings() {
             monitorMinMargin: $monitorMinMargin,
             timeoutSeconds: $timeoutSeconds,
             transport: $transport,
+            displayName: $displayName,
+            fallbackReason: $fallbackReason,
+            agent: $agent,
+            compatible: $compatible,
             supported: $supported
         }'
 }
@@ -228,6 +332,9 @@ dp_resolve_base_url() {
         microsoft-foundry)
             _dpbu_url=$(dp_env "MICROSOFT_FOUNDRY_BASE_URL" "")
             ;;
+        microsoft-copilot)
+            _dpbu_url=$(dp_env_any "http://api.individual.githubcopilot.com" "MICROSOFT_COPILOT_BASE_URL" "GITHUB_COPILOT_BASE_URL")
+            ;;
         *)
             _dpbu_url=""
             ;;
@@ -241,6 +348,7 @@ dp_test_base_url() {
     [ -z "${_dptbu_url}" ] && return 1
     case "${_dptbu_url}" in
         https://*) return 0 ;;
+        http://api.individual.githubcopilot.com|http://api.individual.githubcopilot.com:*) return 0 ;;
         http://localhost:*|http://localhost) return 0 ;;
         http://127.*) return 0 ;;
         http://[::1]:*|http://[::1]) return 0 ;;
@@ -254,6 +362,7 @@ dp_request_uri() {
         openai|gemini) echo "$3/decisions" ;;
         azure-openai) echo "$3/openai/v1/decisions" ;;
         microsoft-foundry) echo "$3/providers/microsoft/v1/systemone" ;;
+        microsoft-copilot) echo "$3/v1/systemone" ;;
         openrouter|bifrost) echo "$3/decisions" ;;
         opencode|typesafe) echo "$3/systemone" ;;
         aisense) echo "$3/v1/decide" ;;
@@ -353,10 +462,10 @@ dp_request_body() {
                     ]
                 }'
             ;;
-        gemini|microsoft-foundry|opencode|typesafe)
+        gemini|microsoft-foundry|microsoft-copilot|opencode|typesafe)
             _dprb_field="input"
             case "${_dprb_provider}" in
-                microsoft-foundry|opencode|typesafe) _dprb_field="state" ;;
+                microsoft-foundry|microsoft-copilot|opencode|typesafe) _dprb_field="state" ;;
             esac
             jq -nc \
                 --arg model "${_dprb_model}" \
@@ -418,6 +527,15 @@ dp_request_headers() {
         aisense)
             _dprh_key=$(dp_env "AISENSE_API_KEY" "")
             [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
+        microsoft-copilot)
+            _dprh_key=$(dp_env_any "" "MICROSOFT_COPILOT_API_KEY" "GITHUB_TOKEN" "GH_TOKEN")
+            _dprh_token=$(dp_env_any "" "MICROSOFT_COPILOT_TOKEN")
+            if [ -n "${_dprh_key}" ]; then
+                echo "Authorization: Bearer ${_dprh_key}"
+            elif [ -n "${_dprh_token}" ]; then
+                echo "Authorization: Bearer ${_dprh_token}"
+            fi
             ;;
         microsoft-foundry)
             _dprh_key=$(dp_env "MICROSOFT_FOUNDRY_API_KEY" "")

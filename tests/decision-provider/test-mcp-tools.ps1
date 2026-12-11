@@ -154,7 +154,12 @@ Assert-Eq 'compatibility goose default decision provider' 'openrouter' $gooseCom
 $claudeCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'claude-code' }) | Select-Object -First 1
 Assert-Eq 'compatibility claude-code decision provider' 'typesafe' $claudeCompatibility.decisionProviders[0]
 $copilotCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'copilot' }) | Select-Object -First 1
-Assert-Eq 'compatibility copilot maps foundry adapter' 'microsoft-foundry' $copilotCompatibility.defaultDecisionProvider
+Assert-Eq 'compatibility copilot maps copilot adapter' 'microsoft-copilot' $copilotCompatibility.defaultDecisionProvider
+
+$microsoftCatalog = @($harnesses.result.providers | Where-Object { $_.provider -eq 'microsoft' }) | Select-Object -First 1
+Assert-Eq 'catalog microsoft decision provider' 'microsoft-copilot' $microsoftCatalog.decisionProvider
+$googleCatalog = @($harnesses.result.providers | Where-Object { $_.provider -eq 'google' }) | Select-Object -First 1
+Assert-Eq 'catalog google decision provider' 'gemini' $googleCatalog.decisionProvider
 
 if (Test-Path $stateBase) { Remove-Item $stateBase -Recurse -Force }
 

@@ -196,7 +196,7 @@ declare -A PROVIDER_CATALOG=(
 declare -A DECISION_COMPATIBILITY_DECISIONS=(
     [claude-code]="typesafe"
     [codex]="openai"
-    [copilot]="microsoft-foundry"
+    [copilot]="microsoft-copilot"
     [antigravity]="gemini"
     [pi]="openrouter opencode aisense bifrost"
     [opencode]="openrouter opencode aisense bifrost"
@@ -216,7 +216,7 @@ declare -A DECISION_COMPATIBILITY_AI=(
 declare -A DECISION_COMPATIBILITY_DEFAULT=(
     [claude-code]="typesafe"
     [codex]="openai"
-    [copilot]="microsoft-foundry"
+    [copilot]="microsoft-copilot"
     [antigravity]="gemini"
     [pi]="openrouter"
     [opencode]="openrouter"
@@ -225,13 +225,38 @@ declare -A DECISION_COMPATIBILITY_DEFAULT=(
 )
 
 decision_providers_for_agent() {
-    printf '%s
-' "${DECISION_COMPATIBILITY_DECISIONS[${1}]:-}"
+    printf '%s\n' "${DECISION_COMPATIBILITY_DECISIONS[${1}]:-}"
+}
+
+provider_decision_provider_id() {
+    case "${1}" in
+        anthropic) printf '' ;;
+        openai) printf 'openai' ;;
+        google) printf 'gemini' ;;
+        microsoft) printf 'microsoft-copilot' ;;
+        opencode) printf 'opencode' ;;
+        openrouter) printf 'openrouter' ;;
+        bifrost) printf 'bifrost' ;;
+        typesafe) printf 'typesafe' ;;
+        aisense) printf 'aisense' ;;
+        *) printf '' ;;
+    esac
+}
+
+decision_provider_agent_for_config() {
+    _dpafc="$1"
+    _dpafc_agent=$(printf '%s' "${_dpafc}" | jq -r '.workerAgent // .reviewerAgent // .monitorAgent // .decisionAgent // "goose"')
+    case "${_dpafc_agent}" in
+        anthropic|claude) echo "claude-code" ;;
+        openai) echo "codex" ;;
+        google|gemini) echo "antigravity" ;;
+        microsoft) echo "copilot" ;;
+        *) printf '%s' "${_dpafc_agent}" ;;
+    esac
 }
 
 default_decision_provider_for_agent() {
-    printf '%s
-' "${DECISION_COMPATIBILITY_DEFAULT[${1}]:-}"
+    printf '%s\n' "${DECISION_COMPATIBILITY_DEFAULT[${1}]:-}"
 }
 
 CLI_TASK=""
@@ -3214,11 +3239,13 @@ handle_get_config() {
     fi
 
     _hgc_val=$(validate_cross_model "${_hgc_session}")
+    _hgc_diag=$(dp_get_settings "${_hgc_cfg}")
 
     _hgc_res=$(jq -n \
         --argjson config "${_hgc_cfg}" \
         --argjson validation "${_hgc_val}" \
-        '{success: true, config: {workerModel: $config.workerModel, workerProvider: $config.workerProvider, workerAgent: $config.workerAgent, reviewerModel: $config.reviewerModel, reviewerProvider: $config.reviewerProvider, reviewerAgent: $config.reviewerAgent, monitorModel: $config.monitorModel, monitorProvider: $config.monitorProvider, monitorAgent: $config.monitorAgent, decisionModel: ($config.decisionModel // null), decisionProvider: ($config.decisionProvider // null), decisionAgent: ($config.decisionAgent // null), decisionStrategy: ($config.decisionStrategy // null), decisionMode: ($config.decisionMode // null), decisionServiceProvider: ($config.decisionServiceProvider // null), decisionServiceModel: ($config.decisionServiceModel // null), decisionShipMinProbability: ($config.decisionShipMinProbability // null), decisionReviseMinProbability: ($config.decisionReviseMinProbability // null), decisionTimeoutSeconds: ($config.decisionTimeoutSeconds // null), maxIterations: $config.maxIterations, crossModelReviewEnforced: $config.crossModelReviewEnforced, workGuidelines: $config.workGuidelines, reviewGuidelines: $config.reviewGuidelines, configuredAt: $config.configuredAt}, crossModelReview: {enforced: $config.crossModelReviewEnforced, valid: $validation.valid, warning: $validation.warning}}')
+        --argjson decisionDiagnostics "${_hgc_diag}" \
+        '{success: true, config: {workerModel: $config.workerModel, workerProvider: $config.workerProvider, workerAgent: $config.workerAgent, reviewerModel: $config.reviewerModel, reviewerProvider: $config.reviewerProvider, reviewerAgent: $config.reviewerAgent, monitorModel: $config.monitorModel, monitorProvider: $config.monitorProvider, monitorAgent: $config.monitorAgent, decisionModel: ($config.decisionModel // null), decisionProvider: ($config.decisionProvider // null), decisionAgent: ($config.decisionAgent // null), decisionStrategy: ($config.decisionStrategy // null), decisionMode: ($config.decisionMode // null), decisionServiceProvider: ($config.decisionServiceProvider // null), decisionServiceModel: ($config.decisionServiceModel // null), decisionShipMinProbability: ($config.decisionShipMinProbability // null), decisionReviseMinProbability: ($config.decisionReviseMinProbability // null), decisionTimeoutSeconds: ($config.decisionTimeoutSeconds // null), maxIterations: $config.maxIterations, crossModelReviewEnforced: $config.crossModelReviewEnforced, workGuidelines: $config.workGuidelines, reviewGuidelines: $config.reviewGuidelines, configuredAt: $config.configuredAt}, crossModelReview: {enforced: $config.crossModelReviewEnforced, valid: $validation.valid, warning: $validation.warning}, decisionDiagnostics: $decisionDiagnostics}')
 
     json_response "${_hgc_id}" "${_hgc_res}"
 }
@@ -4097,6 +4124,7 @@ handle_list_harnesses() {
         _hlh_docs=$(printf '%s' "${_hlh_entry}" | cut -d'|' -f7)
         _hlh_providers=$(printf '%s' "${_hlh_providers}" | jq -c \
             --arg provider "${_hlh_key}" \
+            --arg decisionProvider "$(provider_decision_provider_id "${_hlh_key}")" \
             --arg apiKeyEnv "${_hlh_api_key_env}" \
             --arg baseUrl "${_hlh_base_url}" \
             --arg cli "${_hlh_cli}" \
@@ -4104,7 +4132,7 @@ handle_list_harnesses() {
             --arg decisionsUrl "${_hlh_decisions_url}" \
             --arg decisionsModel "${_hlh_decisions_model}" \
             --arg docs "${_hlh_docs}" \
-            '. + [{provider: $provider, apiKeyEnv: $apiKeyEnv, baseUrl: $baseUrl, cli: $cli, apiFamily: $apiFamily, decisionsUrl: $decisionsUrl, decisionsModel: $decisionsModel, docs: $docs}]')
+            '. + [{provider: $provider, decisionProvider: (if $decisionProvider == "" then null else $decisionProvider end), apiKeyEnv: $apiKeyEnv, baseUrl: $baseUrl, cli: $cli, apiFamily: $apiFamily, decisionsUrl: $decisionsUrl, decisionsModel: $decisionsModel, docs: $docs}]')
     done
     _hlh_compatibility="[]"
     for _hlh_key in claude-code codex copilot antigravity pi opencode codewhale goose; do

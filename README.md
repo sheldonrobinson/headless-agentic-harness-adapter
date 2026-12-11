@@ -193,7 +193,7 @@ See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 5 for the full contra
 `Haha_list_harnesses` exposes `decisionCompatibility`, derived from the reference compatibility matrix:
 `claude-code` → TypeSafe, `codex` → OpenAI, `copilot` → Microsoft Foundry, `antigravity` → Gemini,
 and `pi` / `opencode` / `codewhale` / `goose` → OpenRouter (default), OpenCode, AISense, or Bifrost.
-These are recommended defaults; explicit provider/model overrides remain supported.
+When decision mode is not off and no provider is configured, settings select the matrix default for the worker agent. Set `HAHA_DECISION_AUTO_PROVIDER=false` to disable that selection. Explicit provider/model overrides remain supported; incompatible explicit providers are reported in diagnostics/fallbackReason.
 
 ## Headless Harness Adapter
 

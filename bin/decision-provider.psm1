@@ -15,7 +15,8 @@
         ship / revise / insufficient_evidence
       * A monitor question "haha_monitor" with options proceed / interrupt used by the
         monitor stage that wraps the Work and Review stages (interrupt + hints)
-      * Adapters: openai, azure-openai, gemini, microsoft-foundry
+      * Adapters: openai, azure-openai, gemini, microsoft-foundry,
+        microsoft-copilot, openrouter, opencode, bifrost, typesafe, aisense
       * Modes: off (default) / shadow / hybrid
       * Asymmetric thresholds and the retry / failure policy
       * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
@@ -33,7 +34,7 @@ $script:ReviewQuestion = 'haha_review'
 $script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
 $script:MonitorQuestion = 'haha_monitor'
 $script:MonitorOptions = @('proceed', 'interrupt')
-$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry', 'openrouter', 'opencode', 'bifrost', 'typesafe', 'aisense')
+$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry', 'microsoft-copilot', 'openrouter', 'opencode', 'bifrost', 'typesafe', 'aisense')
 $script:SupportedModes = @('off', 'shadow', 'hybrid')
 
 # Bootstrap thresholds (shadow calibration values, not calibrated defaults)
@@ -118,6 +119,77 @@ function Get-CdpEnvBool {
     return ConvertTo-CdpBool $v
 }
 
+function Get-HahaDecisionEnv {
+    param([string]$Suffix, [string]$Default = '')
+    $v = [Environment]::GetEnvironmentVariable("HAHA_DECISION_$Suffix")
+    if ($null -ne $v -and $v -ne '') { return $v }
+    $legacy = [Environment]::GetEnvironmentVariable("RALPH_DECISION_$Suffix")
+    if ($null -ne $legacy -and $legacy -ne '') { return $legacy }
+    return $Default
+}
+
+function ConvertTo-NormalizedDecisionProvider {
+    param([string]$Provider)
+    switch ("$Provider".ToLowerInvariant()) {
+        { $_ -in @('microsoft','msft','copilot','github-copilot') } { return 'microsoft-copilot' }
+        { $_ -in @('foundry','azure-foundry') } { return 'microsoft-foundry' }
+        'google' { return 'gemini' }
+        { $_ -in @('azure','azureopenai') } { return 'azure-openai' }
+        default { return "$Provider".ToLowerInvariant() }
+    }
+}
+
+function Get-DecisionAgentForSettings {
+    param([string]$Agent)
+    switch ($Agent) {
+        { $_ -in @('anthropic','claude') } { return 'claude-code' }
+        'openai' { return 'codex' }
+        { $_ -in @('google','gemini') } { return 'antigravity' }
+        'microsoft' { return 'copilot' }
+        default { return $Agent }
+    }
+}
+
+function Get-DecisionDefaultProviderForAgent {
+    param([string]$Agent)
+    switch ($Agent) {
+        'claude-code' { return 'typesafe' }
+        'codex' { return 'openai' }
+        'copilot' { return 'microsoft-copilot' }
+        'antigravity' { return 'gemini' }
+        { $_ -in @('pi','opencode','codewhale','goose') } { return 'openrouter' }
+        default { return '' }
+    }
+}
+
+function Test-DecisionProviderCompatible {
+    param([string]$Provider, [string]$Agent)
+    $normalizedAgent = Get-DecisionAgentForSettings $Agent
+    $default = Get-DecisionDefaultProviderForAgent $normalizedAgent
+    if (-not $default) { return $true }
+    if ($normalizedAgent -in @('pi','opencode','codewhale','goose')) {
+        return $Provider -in @('openrouter','opencode','aisense','bifrost')
+    }
+    return $Provider -eq $default
+}
+
+function Get-DecisionProviderDisplayName {
+    param([string]$Provider)
+    switch (ConvertTo-NormalizedDecisionProvider $Provider) {
+        'openai' { return 'OpenAI' }
+        'azure-openai' { return 'Azure OpenAI' }
+        'gemini' { return 'Google' }
+        'microsoft-foundry' { return 'Microsoft Foundry' }
+        'microsoft-copilot' { return 'Microsoft' }
+        'openrouter' { return 'OpenRouter' }
+        'opencode' { return 'OpenCode' }
+        'bifrost' { return 'Bifrost' }
+        'typesafe' { return 'TypeSafe' }
+        'aisense' { return 'AISense' }
+        default { return $Provider }
+    }
+}
+
 # =============================================================================
 # SETTINGS
 # =============================================================================
@@ -133,18 +205,27 @@ function Get-DecisionProviderSettings {
     param($Config = $null)
 
     $mode = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionMode') ''
-    if (-not $mode) { $mode = Get-CdpEnv 'RALPH_DECISION_MODE' 'off' }
+    if (-not $mode) { $mode = Get-HahaDecisionEnv 'MODE' 'off' }
     $mode = $mode.ToLowerInvariant()
     if ($script:SupportedModes -notcontains $mode) { $mode = 'off' }
 
     $provider = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceProvider') ''
-    if (-not $provider) { $provider = Get-CdpEnv 'RALPH_DECISION_PROVIDER' '' }
-    $provider = $provider.ToLowerInvariant()
+    if (-not $provider) { $provider = Get-HahaDecisionEnv 'PROVIDER' '' }
+    $provider = ConvertTo-NormalizedDecisionProvider $provider
+    $agentName = Get-CdpValue (Get-CdpProp -Object $Config -Name 'workerAgent') ''
+    if (-not $agentName) { $agentName = Get-CdpValue (Get-CdpProp -Object $Config -Name 'reviewerAgent') 'goose' }
+    $agentName = Get-DecisionAgentForSettings $agentName
+    $autoProvider = Get-HahaDecisionEnv 'AUTO_PROVIDER' 'true'
+    if (-not $provider -and $mode -ne 'off' -and $autoProvider -notin @('false','0','no')) {
+        $provider = Get-DecisionDefaultProviderForAgent $agentName
+    }
+    $compatible = (-not $provider) -or (Test-DecisionProviderCompatible -Provider $provider -Agent $agentName)
 
     $model = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceModel') ''
-    if (-not $model) { $model = Get-CdpEnv 'RALPH_DECISION_MODEL' '' }
+    if (-not $model) { $model = Get-HahaDecisionEnv 'MODEL' '' }
     if (-not $model) {
         switch ($provider) {
+            'microsoft-copilot' { $model = 'microsoft-decision-1.1' }
             'openrouter' { $model = 'perplexity/pplx-decider-v1.3:free' }
             'opencode' { $model = 'jev-1.13-free' }
             'bifrost' { $model = 'antdigital/lingdt-decision-fast-1.0:free' }
@@ -153,55 +234,72 @@ function Get-DecisionProviderSettings {
     }
 
     $shipMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionShipMinProbability') ''
-    if (-not $shipMin) { $shipMin = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_PROBABILITY' '0.95' }
+    if (-not $shipMin) { $shipMin = Get-HahaDecisionEnv 'SHIP_MIN_PROBABILITY' '0.95' }
     $shipMinValue = Get-CdpAsDouble $shipMin
     if ($null -eq $shipMinValue) { $shipMinValue = 0.95 }
 
     $reviseMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionReviseMinProbability') ''
-    if (-not $reviseMin) { $reviseMin = Get-CdpEnv 'RALPH_DECISION_REVISE_MIN_PROBABILITY' '0.80' }
+    if (-not $reviseMin) { $reviseMin = Get-HahaDecisionEnv 'REVISE_MIN_PROBABILITY' '0.80' }
     $reviseMinValue = Get-CdpAsDouble $reviseMin
     if ($null -eq $reviseMinValue) { $reviseMinValue = 0.80 }
 
     $timeout = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionTimeoutSeconds') ''
-    if (-not $timeout) { $timeout = Get-CdpEnv 'RALPH_DECISION_TIMEOUT_SECONDS' '30' }
+    if (-not $timeout) { $timeout = Get-HahaDecisionEnv 'TIMEOUT_SECONDS' '30' }
     $timeoutValue = 0
     if (-not [int]::TryParse($timeout, [ref]$timeoutValue) -or $timeoutValue -le 0) { $timeoutValue = 30 }
 
-    $shipConfidence = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_CONFIDENCE' ''
+    $shipConfidence = Get-HahaDecisionEnv 'SHIP_MIN_CONFIDENCE' ''
     $shipConfidenceValue = if ($shipConfidence) { Get-CdpAsDouble $shipConfidence } else { $null }
     if ($null -eq $shipConfidenceValue) { $shipConfidenceValue = $script:ShipMinConfidence }
 
-    $reviseConfidence = Get-CdpEnv 'RALPH_DECISION_REVISE_MIN_CONFIDENCE' ''
+    $reviseConfidence = Get-HahaDecisionEnv 'REVISE_MIN_CONFIDENCE' ''
     $reviseConfidenceValue = if ($reviseConfidence) { Get-CdpAsDouble $reviseConfidence } else { $null }
     if ($null -eq $reviseConfidenceValue) { $reviseConfidenceValue = $script:ReviseMinConfidence }
 
-    $shipMargin = Get-CdpEnv 'RALPH_DECISION_SHIP_MIN_MARGIN' ''
+    $shipMargin = Get-HahaDecisionEnv 'SHIP_MIN_MARGIN' ''
     $shipMarginValue = if ($shipMargin) { Get-CdpAsDouble $shipMargin } else { $null }
     if ($null -eq $shipMarginValue) { $shipMarginValue = $script:ShipMinMargin }
 
-    $reviseMargin = Get-CdpEnv 'RALPH_DECISION_REVISE_MIN_MARGIN' ''
+    $reviseMargin = Get-HahaDecisionEnv 'REVISE_MIN_MARGIN' ''
     $reviseMarginValue = if ($reviseMargin) { Get-CdpAsDouble $reviseMargin } else { $null }
     if ($null -eq $reviseMarginValue) { $reviseMarginValue = $script:ReviseMinMargin }
 
-    $monitorMin = Get-CdpEnv 'RALPH_DECISION_MONITOR_MIN_PROBABILITY' ''
+    $monitorMin = Get-HahaDecisionEnv 'MONITOR_MIN_PROBABILITY' ''
     $monitorMinValue = if ($monitorMin) { Get-CdpAsDouble $monitorMin } else { $null }
     if ($null -eq $monitorMinValue) { $monitorMinValue = $reviseMinValue }
 
-    $monitorConfidence = Get-CdpEnv 'RALPH_DECISION_MONITOR_MIN_CONFIDENCE' ''
+    $monitorConfidence = Get-HahaDecisionEnv 'MONITOR_MIN_CONFIDENCE' ''
     $monitorConfidenceValue = if ($monitorConfidence) { Get-CdpAsDouble $monitorConfidence } else { $null }
     if ($null -eq $monitorConfidenceValue) { $monitorConfidenceValue = $reviseConfidenceValue }
 
-    $monitorMargin = Get-CdpEnv 'RALPH_DECISION_MONITOR_MIN_MARGIN' ''
+    $monitorMargin = Get-HahaDecisionEnv 'MONITOR_MIN_MARGIN' ''
     $monitorMarginValue = if ($monitorMargin) { Get-CdpAsDouble $monitorMargin } else { $null }
     if ($null -eq $monitorMarginValue) { $monitorMarginValue = $reviseMarginValue }
 
-    $transport = Get-CdpEnv 'RALPH_DECISION_TRANSPORT' 'auto'
+    $transport = Get-HahaDecisionEnv 'TRANSPORT' 'auto'
     $transport = $transport.ToLowerInvariant()
     if ($transport -notin @('auto', 'rest', 'cli')) { $transport = 'auto' }
+
+    $supported = $script:SupportedProviders -contains $provider
+    $fallbackReason = ''
+    if ($supported -and $provider -eq 'aisense' -and -not $model) {
+        $supported = $false
+        $fallbackReason = 'decision model required for aisense'
+    }
+    elseif (-not $supported -and $provider) {
+        $fallbackReason = "unsupported decision provider: $provider"
+    }
+    elseif (-not $compatible) {
+        $fallbackReason = "decision provider $provider is not the matrix default for agent $agentName"
+    }
 
     return [ordered]@{
         mode                    = $mode
         provider                = $provider
+        displayName             = Get-DecisionProviderDisplayName $provider
+        fallbackReason          = $fallbackReason
+        agent                   = $agentName
+        compatible              = [bool]$compatible
         model                   = $model
         shipMinProbability      = $shipMinValue
         reviseMinProbability    = $reviseMinValue
@@ -214,7 +312,7 @@ function Get-DecisionProviderSettings {
         monitorMinMargin        = $monitorMarginValue
         timeoutSeconds          = $timeoutValue
         transport               = $transport
-        supported               = ($script:SupportedProviders -contains $provider)
+        supported               = $supported
     }
 }
 
@@ -254,6 +352,12 @@ function Resolve-DecisionBaseUrl {
             if (-not $base) { return '' }
             return $base.TrimEnd('/')
         }
+        'microsoft-copilot' {
+            $base = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_BASE_URL')
+            if (-not $base) { $base = [Environment]::GetEnvironmentVariable('GITHUB_COPILOT_BASE_URL') }
+            if (-not $base) { $base = 'http://api.individual.githubcopilot.com' }
+            return $base.TrimEnd('/')
+        }
         'openrouter' { return (Get-CdpEnv 'OPENROUTER_DECISIONS_BASE_URL' 'https://openrouter.ai/api/alpha').TrimEnd('/') }
         'opencode' { return (Get-CdpEnv 'OPENCODE_DECISIONS_BASE_URL' 'https://opencode.ai/inference/systemone/v1').TrimEnd('/') }
         'bifrost' {
@@ -286,6 +390,7 @@ function Test-DecisionBaseUrl {
     if ($uri.Scheme -ne 'http') { return $false }
     $host = $uri.Host.ToLowerInvariant()
     if ($host -eq 'localhost') { return $true }
+    if ($host -eq 'api.individual.githubcopilot.com') { return $true }
     if ($host -eq '127.0.0.1' -or $host -eq '::1' -or $host -eq '[::1]') { return $true }
     if ($host -match '^127\.\d+\.\d+\.\d+$') { return $true }
     return $false
@@ -306,6 +411,7 @@ function Get-DecisionRequestUri {
         'azure-openai' { return "$BaseUrl/openai/v1/decisions" }
         'gemini' { return "$BaseUrl/decisions" }
         'microsoft-foundry' { return "$BaseUrl/providers/microsoft/v1/systemone" }
+        'microsoft-copilot' { return "$BaseUrl/v1/systemone" }
         'openrouter' { return "$BaseUrl/decisions" }
         'bifrost' { return "$BaseUrl/decisions" }
         'opencode' { return "$BaseUrl/systemone" }
@@ -436,7 +542,7 @@ function New-DecisionRequestBody {
                 questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; criteria = $criteria } }
             }
         }
-        '^(microsoft-foundry|opencode|typesafe)$' {
+        '^(microsoft-foundry|microsoft-copilot|opencode|typesafe)$' {
             $criteria = [ordered]@{}
             foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
             return [ordered]@{
@@ -493,6 +599,14 @@ function Get-DecisionRequestHeaders {
         'aisense' {
             $key = Get-CdpEnv 'AISENSE_API_KEY' ''
             if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'microsoft-copilot' {
+            $key = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_API_KEY')
+            if (-not $key) { $key = [Environment]::GetEnvironmentVariable('GITHUB_TOKEN') }
+            if (-not $key) { $key = [Environment]::GetEnvironmentVariable('GH_TOKEN') }
+            $token = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_TOKEN')
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+            elseif ($token) { $headers['Authorization'] = "Bearer $token" }
         }
         'microsoft-foundry' {
             $key = Get-CdpEnv 'MICROSOFT_FOUNDRY_API_KEY' ''
@@ -1215,6 +1329,12 @@ function Invoke-RalphDecisionProvider {
 
 Export-ModuleMember -Function @(
     'Get-DecisionProviderSettings',
+    'Get-HahaDecisionEnv',
+    'ConvertTo-NormalizedDecisionProvider',
+    'Get-DecisionProviderDisplayName',
+    'Get-DecisionAgentForSettings',
+    'Get-DecisionDefaultProviderForAgent',
+    'Test-DecisionProviderCompatible',
     'Resolve-DecisionBaseUrl',
     'Test-DecisionBaseUrl',
     'Get-DecisionRequestUri',

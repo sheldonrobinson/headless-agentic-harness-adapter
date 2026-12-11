@@ -397,6 +397,7 @@ invoke_haha_harness_adapter_run_multi() {
     trap 'rm -rf "${_mha_tmpdir}"' RETURN
     local _mha_log_dir="${Haha_STATE_BASE}/adapter-logs"
     mkdir -p "${_mha_log_dir}"
+    find "${_mha_log_dir}" -type f -name '*.log' -mtime +7 -delete 2>/dev/null || true
 
     local _mha_pids=()
     local _mha_started=()
@@ -408,10 +409,17 @@ invoke_haha_harness_adapter_run_multi() {
         local _mha_session_id="${_mha_session_prefix}-${_mha_i}"
         local _mha_result_file="${_mha_tmpdir}/result_${_mha_i}.json"
         local _mha_log_file="${_mha_log_dir}/${_mha_session_id}.log"
-        invoke_haha_harness_adapter_run \
-            "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
-            "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" "${_mha_tier}" \
-            > "${_mha_result_file}" 2> "${_mha_log_file}" &
+        if command -v setsid >/dev/null 2>&1; then
+            setsid invoke_haha_harness_adapter_run \
+                "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
+                "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" "${_mha_tier}" \
+                > "${_mha_result_file}" 2> "${_mha_log_file}" &
+        else
+            invoke_haha_harness_adapter_run \
+                "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
+                "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" "${_mha_tier}" \
+                > "${_mha_result_file}" 2> "${_mha_log_file}" &
+        fi
         _mha_pids+=("$!")
         _mha_started+=("${SECONDS}")
         _mha_i=$((_mha_i + 1))
@@ -425,7 +433,7 @@ invoke_haha_harness_adapter_run_multi() {
         local _mha_timed_out="false"
         while kill -0 "${_mha_pid}" 2>/dev/null; do
             if [ "${_mha_timeout}" -gt 0 ] && [ $((SECONDS - ${_mha_started[${_mha_idx}]})) -ge "${_mha_timeout}" ]; then
-                kill "${_mha_pid}" 2>/dev/null || true
+                kill -- -"${_mha_pid}" 2>/dev/null || kill "${_mha_pid}" 2>/dev/null || true
                 _mha_timed_out="true"
                 break
             fi

@@ -248,7 +248,7 @@ $script:ProviderCatalog = @{
 $script:DecisionCompatibility = @{
     'claude-code' = @{ decisionProviders=@('typesafe'); aiProviders=@('anthropic'); defaultDecisionProvider='typesafe' }
     'codex' = @{ decisionProviders=@('openai'); aiProviders=@('openai'); defaultDecisionProvider='openai' }
-    'copilot' = @{ decisionProviders=@('microsoft-foundry'); aiProviders=@('microsoft'); defaultDecisionProvider='microsoft-foundry' }
+    'copilot' = @{ decisionProviders=@('microsoft-copilot'); aiProviders=@('microsoft'); defaultDecisionProvider='microsoft-copilot' }
     'antigravity' = @{ decisionProviders=@('gemini'); aiProviders=@('google'); defaultDecisionProvider='gemini' }
     'pi' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
     'opencode' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
@@ -266,6 +266,29 @@ function Get-DefaultDecisionProviderForAgent {
     param([string]$Agent)
     if ($script:DecisionCompatibility.ContainsKey($Agent)) { return $script:DecisionCompatibility[$Agent].defaultDecisionProvider }
     return ''
+}
+
+function Get-DecisionProviderIdForCatalogProvider {
+    param([string]$Provider)
+    switch ($Provider) {
+        'anthropic' { return '' }
+        'google' { return 'gemini' }
+        'microsoft' { return 'microsoft-copilot' }
+        default { return $Provider }
+    }
+}
+
+function Get-DecisionAgentForConfig {
+    param($ConfigObj)
+    $agent = Coalesce (Coalesce $ConfigObj['workerAgent'] $ConfigObj['reviewerAgent']) ''
+    if (-not $agent) { $agent = Coalesce (Coalesce $ConfigObj['monitorAgent'] $ConfigObj['decisionAgent']) 'goose' }
+    switch ($agent) {
+        { $_ -in @('anthropic','claude') } { return 'claude-code' }
+        'openai' { return 'codex' }
+        { $_ -in @('google','gemini') } { return 'antigravity' }
+        'microsoft' { return 'copilot' }
+        default { return $agent }
+    }
 }
 
 # Canonical tier ordering (highest capability/cost first)
@@ -2685,6 +2708,7 @@ function Handle-GetConfig {
     }
     $configObj = JsonToDict $config
     $validation = JsonToDict (Test-CrossModel -SessionId $sessionId)
+    $decisionDiagnostics = Get-DecisionProviderSettings -Config $configObj
     $enforced = if ($null -ne $configObj['crossModelReviewEnforced']) { [bool]$configObj['crossModelReviewEnforced'] } else { $true }
     $result = [ordered]@{
         success = $true
@@ -2714,6 +2738,7 @@ function Handle-GetConfig {
             reviewGuidelines         = Coalesce $configObj['reviewGuidelines'] ''
             configuredAt             = Coalesce $configObj['configuredAt'] ''
         }
+        decisionDiagnostics = $decisionDiagnostics
         crossModelReview = [ordered]@{
             enforced = $enforced
             valid    = if ($null -ne $validation['valid']) { [bool]$validation['valid'] } else { $true }
@@ -3416,6 +3441,7 @@ function Handle-ListHarnesses {
         $p = $script:ProviderCatalog[$_]
         [ordered]@{
             provider       = $_
+            decisionProvider = Get-DecisionProviderIdForCatalogProvider $_
             apiKeyEnv      = $p.apiKeyEnv
             baseUrl        = $p.baseUrl
             cli            = $p.cli

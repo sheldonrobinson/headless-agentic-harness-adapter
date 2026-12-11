@@ -222,8 +222,31 @@ Assert-Eq 'opencode body criteria keys' '3' @($body.questions.haha_review.criter
 $settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'openrouter' })
 Assert-Eq 'openrouter default model' 'perplexity/pplx-decider-v1.3:free' $settings.model
 Assert-Eq 'openrouter supported' 'True' "$($settings.supported)"
-$settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'aisense' })
-Assert-Eq 'aisense supported' 'True' "$($settings.supported)"
+$settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'aisense'; decisionServiceModel = 'jev-latest' })
+Assert-Eq 'aisense supported with model' 'True' "$($settings.supported)"
+
+# HAHA env wins over legacy RALPH env; provider aliases normalize.
+$env:HAHA_DECISION_PROVIDER = 'google'
+$env:RALPH_DECISION_PROVIDER = 'openai'
+$settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow' })
+Assert-Eq 'haha env wins and google normalizes' 'gemini' $settings.provider
+Remove-Item Env:HAHA_DECISION_PROVIDER -ErrorAction SilentlyContinue
+Remove-Item Env:RALPH_DECISION_PROVIDER -ErrorAction SilentlyContinue
+$settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; decisionServiceProvider = 'microsoft' })
+Assert-Eq 'microsoft alias maps to copilot' 'microsoft-copilot' $settings.provider
+Assert-Eq 'copilot default model' 'microsoft-decision-1.1' $settings.model
+Assert-Eq 'copilot endpoint' 'http://api.individual.githubcopilot.com/v1/systemone' (Get-DecisionRequestUri -Provider 'microsoft-copilot' -Question 'haha_review' -BaseUrl (Resolve-DecisionBaseUrl -Provider 'microsoft-copilot'))
+$body = New-DecisionRequestBody -Provider 'microsoft-copilot' -Model 'microsoft-decision-1.1' -Question 'haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
+Assert-Eq 'copilot body uses state' 't' ($body.state | ConvertFrom-Json).task
+$settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; workerAgent = 'codex' })
+Assert-Eq 'matrix auto provider for codex' 'openai' $settings.provider
+$env:HAHA_DECISION_AUTO_PROVIDER = 'false'
+$settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; workerAgent = 'codex' })
+Assert-Eq 'auto provider can be disabled' '' $settings.provider
+Remove-Item Env:HAHA_DECISION_AUTO_PROVIDER -ErrorAction SilentlyContinue
+$settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; decisionServiceProvider = 'aisense' })
+Assert-Eq 'aisense without model unsupported' 'False' "$($settings.supported)"
+Assert-Eq 'aisense fallback reason' 'decision model required for aisense' $settings.fallbackReason
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }

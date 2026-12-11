@@ -314,6 +314,7 @@ function Invoke-HahaHarnessAdapterRunMulti {
     if (-not $stateBase) { $stateBase = Join-Path (Get-AdapterVar 'Workspace' (Get-Location).Path) '.Haha' }
     $logDir = Join-Path $stateBase 'adapter-logs'
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    Get-ChildItem -Path $logDir -Filter '*.log' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) } | Remove-Item -Force -ErrorAction SilentlyContinue
     $scriptDirLine = '$script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path'
     $realScriptDir = Split-Path -Parent $hahaPath
 
@@ -362,7 +363,7 @@ function Invoke-HahaHarnessAdapterRunMulti {
 
             if ($j.Job.State -eq 'Running') {
                 Stop-Job -Job $j.Job -ErrorAction SilentlyContinue
-                $resultObj = @{ success = $false; error = "timeout after $TimeoutSeconds seconds" }
+                $resultObj = @{ success = $false; timedOut = $true; error = "timeout after $TimeoutSeconds seconds" }
             }
             else {
                 try {

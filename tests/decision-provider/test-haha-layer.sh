@@ -63,7 +63,7 @@ assert_eq "off mode injects hints" "- [guidance] Prefer small diffs" "$(printf '
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "" "" "0.95" "0.80" "30"
 MON=$(invoke_Haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
 assert_eq "hybrid without provider action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
-assert_eq "hybrid without provider reason" "decision provider not configured" "$(printf '%s' "${MON}" | jq -r '.reason')"
+assert_eq "hybrid without provider reason" "decision provider status error" "$(printf '%s' "${MON}" | jq -r '.reason')"
 
 # 4. Review orchestration in off mode uses only the generative reviewer
 REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")

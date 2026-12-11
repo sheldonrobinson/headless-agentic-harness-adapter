@@ -98,7 +98,7 @@ Assert-Eq 'off mode injects hints' '- [guidance] Prefer small diffs' $mon.hintTe
 Set-Config -SessionId $session -DecisionMode 'hybrid'
 $mon = Invoke-RalphMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
 Assert-Eq 'hybrid without provider action' 'continue' $mon.action
-Assert-Eq 'hybrid without provider reason' 'decision provider not configured' $mon.reason
+Assert-Eq 'hybrid without provider reason' "decision provider status 'error'" $mon.reason
 
 # 4. Review orchestration in off mode uses only the generative reviewer
 $rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `

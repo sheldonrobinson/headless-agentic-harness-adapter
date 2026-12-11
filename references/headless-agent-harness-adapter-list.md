@@ -159,7 +159,7 @@ Documentation:
   - https://docs.pi.dev/latest
   - https://openrouter.ai/docs/
 Models:
- - particle-ai/particle-1:free, capable, free
+ - meta/muse-ember-1.1:free, capable, free
  - recursive/flint-v1.1:free, efficient, free
  - liquid/lfm-3-1.7b:free, fast, free
 ### Agent Harness
@@ -181,9 +181,9 @@ URL: https://openrouter.ai/api/alpha/decisions
 Source:  https://github.com/earendil-works/pi
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free?view=api
 Models:
- - perplexity/pplx-decider-v1.3:free, free
+ - perplexity/pplx-decider-flash-v1.3:free, free
 
 # Codewhale
 name: codewhale
@@ -216,7 +216,7 @@ api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models:
+Models: rules
 
 # Codewhale with Bifrost
 name: codewhale
@@ -250,7 +250,7 @@ api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/codewhale-hq/Codewhale
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-Models:
+Models: vllm-sr/d3-mini
 
 # Goose (Block)
 name Goose
@@ -283,7 +283,7 @@ api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models:
+Models: rules
 
 # Goose (Block) with Bifrost
 name Goose
@@ -318,7 +318,7 @@ api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/aaif-goose/goose
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-Models:
+Models: vllm-sr/d3-mini
 
 
 # Other AI Providers
@@ -342,7 +342,7 @@ api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
 Documentation:
   - https://docs.getbifrost.ai/
 Models:
- - particle-ai/particle-1:free, capable, free
+ - meta/muse-ember-1.1:free, capable, free
  - recursive/flint-v1.1:free, efficient, free
  - liquid/lfm-3-1.7b:free, fast, free
 ### REST API
@@ -357,9 +357,9 @@ URL: https://openrouter.ai/api/alpha/decisions
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free
+  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free?view=api
 Models:
- - antdigital/lingdt-decision-fast-1.0:free, free
+ - perplexity/pplx-decider-flash-v1.3:free, free
 
 ## OpenRouter-NVIDIA
 provider: bifrost OR openrouter
@@ -410,7 +410,7 @@ api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models:
+Models: rules
 
 ## Enterprise-Closed
 provider: bifrost OR nvidia
@@ -437,7 +437,7 @@ api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models:
+Models: rules
 
 ## Enterprise-Open
 provider: bifrost OR nvidia
@@ -463,7 +463,7 @@ api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models:
+Models: rules
 
 ## Professional-Open
 provider: bifrost OR nvidia
@@ -489,7 +489,7 @@ api-key:
 URL: https://aisenseapi.com/services/v1/decide
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models:
+Models: rules
 
 ## OpenCode
 provider: bifrost OR opencode

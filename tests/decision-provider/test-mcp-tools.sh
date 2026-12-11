@@ -141,8 +141,13 @@ assert_eq "compatibility goose default decision provider" "openrouter" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "goose") | .defaultDecisionProvider')"
 assert_eq "compatibility claude-code decision provider" "typesafe" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "claude-code") | .decisionProviders[0]')"
-assert_eq "compatibility copilot maps foundry adapter" "microsoft-foundry" \
+assert_eq "compatibility copilot maps copilot adapter" "microsoft-copilot" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "copilot") | .defaultDecisionProvider')"
+
+assert_eq "catalog microsoft decision provider" "microsoft-copilot" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.providers[] | select(.provider == "microsoft") | .decisionProvider')"
+assert_eq "catalog google decision provider" "gemini" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.providers[] | select(.provider == "google") | .decisionProvider')"
 
 rm -rf "${Haha_STATE_BASE}"
 

@@ -217,8 +217,25 @@ assert_eq "opencode body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --a
 SETTINGS=$(HAHA_DECISION_PROVIDER=openrouter dp_get_settings null)
 assert_eq "openrouter default model" "perplexity/pplx-decider-v1.3:free" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 assert_eq "openrouter supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
-SETTINGS=$(HAHA_DECISION_PROVIDER=aisense dp_get_settings null)
-assert_eq "aisense supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=aisense HAHA_DECISION_MODEL=jev-latest dp_get_settings null)
+assert_eq "aisense supported with model" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+
+# HAHA env wins over legacy RALPH env; provider aliases normalize.
+SETTINGS=$(HAHA_DECISION_PROVIDER=google RALPH_DECISION_PROVIDER=openai dp_get_settings '{"decisionMode":"shadow"}')
+assert_eq "haha env wins and google normalizes" "gemini" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=microsoft dp_get_settings '{"decisionMode":"shadow"}')
+assert_eq "microsoft alias maps to copilot" "microsoft-copilot" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
+assert_eq "copilot default model" "microsoft-decision-1.1" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
+assert_eq "copilot endpoint" "http://api.individual.githubcopilot.com/v1/systemone" "$(dp_request_uri microsoft-copilot "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url microsoft-copilot)")"
+BODY=$(dp_request_body "microsoft-copilot" "microsoft-decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "copilot body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')
+assert_eq "matrix auto provider for codex" "openai" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
+SETTINGS=$(HAHA_DECISION_AUTO_PROVIDER=false dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')
+assert_eq "auto provider can be disabled" "" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
+SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","decisionServiceProvider":"aisense"}')
+assert_eq "aisense without model unsupported" "false" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+assert_eq "aisense fallback reason" "decision model required for aisense" "$(printf '%s' "${SETTINGS}" | jq -r '.fallbackReason')"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
