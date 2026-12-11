@@ -59,7 +59,7 @@ while [ $# -gt 0 ]; do
 Headless Agentic Harness Adapter - Streamable HTTP Service Manager (Linux/macOS)
 
 USAGE:
-  ./skills/haha/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
+  ./skills/headless-agentic-harness-adapter/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
 
 COMMANDS:
   start        Start the Streamable HTTP MCP server in the background (default)

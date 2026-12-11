@@ -1,6 +1,6 @@
 ---
 layout: default
-title: Deployment Guide - Haha
+title: Deployment Guide - Headless Agentic Harness Adapter
 permalink: /deploy/
 ---
 
@@ -10,7 +10,7 @@ permalink: /deploy/
 
 ```bash
 git clone https://github.com/sheldonrobinson/headless-agentic-harness-adapter
-cd Haha
+cd headless-agentic-harness-adapter
 chmod +x bin/haha.sh bin/script-runner.sh bin/script-runner
 ```
 
@@ -25,8 +25,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 The default destinations are:
 
 ```text
-$HOME\.agents\Haha\          # Complete plugin
-$HOME\.agents\skills\Haha\  # Canonical Agent Skill
+$HOME\.agents\headless-agentic-harness-adapter\          # Complete plugin
+$HOME\.agents\skills\headless-agentic-harness-adapter\  # Canonical Agent Skill
 ```
 
 No deployment module is required. The installer validates the source manifests, copies the top-level plugin files, and mirrors `bin`, the embedded and canonical skills, and hooks/commands with native PowerShell file operations. Repeating the command updates changed files and removes stale content from those managed directories.
@@ -34,37 +34,37 @@ No deployment module is required. The installer validates the source manifests, 
 To stage or test an installation without touching your real `.agents` directory, choose a temporary base:
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -AgentsRoot C:\Temp\Haha-agents
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -AgentsRoot C:\Temp\adapter-agents
 ```
 
-This creates `C:\Temp\Haha-agents\Haha` and `C:\Temp\Haha-agents\skills\Haha`. You can instead set `-PluginRoot` and `-SkillRoot` independently:
+This creates `C:\Temp\adapter-agents\headless-agentic-harness-adapter` and `C:\Temp\adapter-agents\skills\headless-agentic-harness-adapter`. You can instead set `-PluginRoot` and `-SkillRoot` independently:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
-  -PluginRoot D:\AgentPlugins\Haha `
-  -SkillRoot D:\AgentSkills\Haha
+  -PluginRoot D:\AgentPlugins\headless-agentic-harness-adapter `
+  -SkillRoot D:\AgentSkills\headless-agentic-harness-adapter
 ```
 
 Use the resulting plugin destination as `PLUGIN_ROOT` when configuring MCP. For example, the default installed Windows stdio launch is:
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agents\Haha\bin\script-runner.ps1" --use-pwsh Haha --stdio
+pwsh -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agents\headless-agentic-harness-adapter\bin\script-runner.ps1" --use-pwsh Haha --stdio
 ```
 
 ### Install Only the Agent Skill to `.agents/skills/`
 
-Per the [Agent Skills Specification](https://agentskills.io/specification), install just the skill to `.agents/skills/` (project-level `<project>/.agents/skills/haha` or user-level `~/.agents/skills/haha`):
+Per the [Agent Skills Specification](https://agentskills.io/specification), install just the skill to `.agents/skills/` (project-level `<project>/.agents/skills/headless-agentic-harness-adapter` or user-level `~/.agents/skills/headless-agentic-harness-adapter`):
 
 ```bash
 # Linux / macOS
 mkdir -p .agents/skills
-cp -R skills/haha .agents/skills/haha
+cp -R skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
 ```
 
 ```powershell
 # Windows (PowerShell)
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-Copy-Item -Recurse -Force skills/haha .agents/skills/haha
+Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
 ```
 
 ---

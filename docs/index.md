@@ -40,13 +40,13 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 
 ## Key Features
 
-- **Agent Plugins v1.0.0 & Agent Skills Compliant**: Root `plugin.json`, `mcp.json`, and canonical `.agents/skills/haha/` skill layout.
+- **Agent Plugins v1.0.0 & Agent Skills Compliant**: Root `plugin.json`, `mcp.json`, and canonical `.agents/skills/headless-agentic-harness-adapter/` skill layout.
 - **Cross-Platform Polyglot Script Runner (`bin/script-runner`)**: Single polyglot runner valid in both POSIX `sh`/`bash` and PowerShell (`pwsh` / `powershell.exe`) that automatically dispatches to `.sh` on Linux/macOS and `.ps1` on Windows.
 - **Generic `shebang-mcp-sdk` (`bin/mcp-sdk.sh` & `bin/mcp-sdk.psm1`)**: Full JSON-RPC 2.0 MCP implementation supporting both **`stdio`** and **`streamable-http`** (`POST`, `GET` SSE `text/event-stream`, `DELETE`, `Mcp-Session-Id`) transports with deterministic on-exit cleanup handlers.
 - **13 MCP Tools**: Complete workflow control (`Haha_initialize`, `Haha_get_task`, `Haha_submit_work`, `Haha_get_work`, `Haha_submit_review`, `Haha_get_feedback`, `Haha_get_status`, `Haha_get_config`, `Haha_reset`, `Haha_block`, `Haha_run`, `Haha_decide`, and `Haha_add_hint`).
 - **Goal-Tree Decision Model**: `Haha_decide` evaluates a goal-tree node as `COMPLETE`, `REVISIT`, or `INDETERMINATE` (configured with `Haha_GOAL_DECISION_*`).
 - **Optional Typed Decisions API Layer**: typed decision provider layer (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`, `microsoft-copilot`, `openrouter`, `opencode`, `bifrost`, `typesafe`, `aisense`) that strengthens the review judgment while the generative reviewer keeps ownership of `REVISE` feedback, `SHIP` confirmation, and fallback. See [Decision Model and Decision Provider Layer](./README.md#decision-model-and-decision-provider-layer).
-- **In-Session Stop Hooks (`io.github.sheldonrobinson.haha/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
+- **In-Session Stop Hooks (`io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/`)**: Cross-platform `stop-hook.sh` and `stop-hook.ps1` that block premature session exit until `<promise>DONE</promise>` or `SHIP` is reached.
 - **Tiered Harness Profiles**: select any catalog harness with `--profile <harness>` or `--profile <harness>|<tier>` (`ultra`, `pro`, `lite`) with adaptive tier switching and rate-limit backoff.
 - **Refreshed Harness / Provider Catalog**: 5 single-family `provider/agent` harnesses (`anthropic/claude-code`, `openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`) plus 42 generated `provider/agent/family` keys - the `goose`, `codewhale` and `pi` agents can each serve all 7 model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`, `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`) - for 47 harnesses in total, along with a chainable alias map and a provider catalog (API key env, base URL, CLI, API family, Decisions endpoint/model). See [Available Harnesses and Providers](./README.md#available-harnesses-and-providers).
 
@@ -56,12 +56,12 @@ A two-phase iterative workflow where a **worker** model implements the task and 
 ```bash
 # Linux / macOS
 mkdir -p .agents/skills
-cp -R skills/haha .agents/skills/haha
+cp -R skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
 ```
 ```powershell
 # Windows (PowerShell)
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-Copy-Item -Recurse -Force skills/haha .agents/skills/haha
+Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
 ```
 
 ### 2. Run via Polyglot Script Runner

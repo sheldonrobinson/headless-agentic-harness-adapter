@@ -24,7 +24,7 @@ The **Headless Agentic Harness Adapter** plugin implements an iterative developm
 ## Package Structure
 
 ```text
-Haha/
+headless-agentic-harness-adapter/
 +-- plugin.json                         # Agent Plugins v1.0.0 manifest
 +-- mcp.json                            # MCP Server configurations (stdio & streamable-http)
 +-- bin/
@@ -34,11 +34,11 @@ Haha/
 |   +-- script-runner.ps1               # Polyglot runner (.ps1 entry point)
 |   +-- mcp-sdk.sh                      # Generic Bash MCP SDK (stdio + streamable-http)
 |   +-- mcp-sdk.psm1                    # Generic PowerShell MCP SDK (stdio + streamable-http)
-|   +-- Haha.sh            # Bash MCP server & CLI loop runner
-|   +-- Haha.ps1           # PowerShell MCP server & CLI loop runner
+|   +-- haha.sh            # Bash MCP server & CLI loop runner
+|   +-- haha.ps1           # PowerShell MCP server & CLI loop runner
 |   +-- decision-provider.sh            # Bash typed Decisions API provider layer
 |   +-- decision-provider.psm1          # PowerShell typed Decisions API provider layer
-+-- .agents/skills/haha/   # Canonical Agent Skills installation path
++-- .agents/skills/headless-agentic-harness-adapter/   # Canonical Agent Skills installation path
 |   +-- SKILL.md                        # Skill metadata & instructions
 |   +-- references/
 |   |   +-- spec-template.md            # Feature specification template
@@ -46,14 +46,14 @@ Haha/
 |   +-- scripts/
 |       +-- setup-haha.{sh,ps1}   # Initialize .agents/haha-loop.local.md
 |       +-- start-http-server.{sh,ps1}  # Manage streamable-http MCP service
-+-- skills/haha/           # Agent Plugins v1.0.0 fixed skill discovery mirror
-+-- io.github.sheldonrobinson.haha/          # Client extension hooks & slash commands
++-- skills/headless-agentic-harness-adapter/           # Agent Plugins v1.0.0 fixed skill discovery mirror
++-- io.github.sheldonrobinson.headless-agentic-harness-adapter/          # Client extension hooks & slash commands
 |   +-- hooks/
 |   |   +-- hooks.json
 |   |   +-- stop-hook.{sh,ps1}
 |   +-- commands/
-|       +-- Haha-loop.md
-|       +-- cancel-Haha.md
+|       +-- haha-loop.md
+|       +-- cancel-haha.md
 |       +-- help.md
 ```
 
@@ -191,13 +191,13 @@ Parity test suites (Bash and PowerShell twins, same expectations):
 
 ```bash
 bash tests/decision-provider/test-decision-provider.sh
-bash tests/decision-provider/test-Haha-layer.sh
+bash tests/decision-provider/test-haha-layer.sh
 bash tests/decision-provider/test-mcp-tools.sh
 ```
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-decision-provider.ps1
-pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-Haha-layer.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-haha-layer.ps1
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 ```
 

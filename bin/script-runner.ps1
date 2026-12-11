@@ -36,9 +36,9 @@ function Resolve-TargetScripts {
     $candidates = @(
         (Join-Path $PluginRoot "bin\$stripped"),
         (Join-Path $PluginRoot "scripts\$stripped"),
-        (Join-Path $PluginRoot ".agents\skills\haha\scripts\$stripped"),
-        (Join-Path $PluginRoot "skills\haha\scripts\$stripped"),
-        (Join-Path $PluginRoot "io.github.sheldonrobinson.haha\hooks\$stripped"),
+        (Join-Path $PluginRoot ".agents\skills\headless-agentic-harness-adapter\scripts\$stripped"),
+        (Join-Path $PluginRoot "skills\headless-agentic-harness-adapter\scripts\$stripped"),
+        (Join-Path $PluginRoot "io.github.sheldonrobinson.headless-agentic-harness-adapter\hooks\$stripped"),
         (Join-Path (Get-Location).Path $stripped)
     )
     if ([System.IO.Path]::IsPathRooted($stripped)) {
@@ -86,9 +86,9 @@ USAGE:
 
 TARGETS (auto-resolved to .ps1 or .sh):
   haha   (default) Main MCP server & CLI loop runner (bin/haha.{ps1,sh})
-  setup-haha    In-session Stop-hook setup (.agents/skills/haha/scripts/setup-haha.{ps1,sh})
-  start-http-server   Streamable HTTP service manager (.agents/skills/haha/scripts/start-http-server.{ps1,sh})
-  stop-hook           Session Stop hook (io.github.sheldonrobinson.haha/hooks/stop-hook.{ps1,sh})
+  setup-haha    In-session Stop-hook setup (.agents/skills/headless-agentic-harness-adapter/scripts/setup-haha.{ps1,sh})
+  start-http-server   Streamable HTTP service manager (.agents/skills/headless-agentic-harness-adapter/scripts/start-http-server.{ps1,sh})
+  stop-hook           Session Stop hook (io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.{ps1,sh})
   <path/to/script>    Any custom script path (with or without .ps1 / .sh extension)
 "@
             exit 0
@@ -187,9 +187,9 @@ resolve_target_base() {
     for candidate in \
         "${PLUGIN_ROOT}/bin/${stripped}" \
         "${PLUGIN_ROOT}/scripts/${stripped}" \
-        "${PLUGIN_ROOT}/.agents/skills/haha/scripts/${stripped}" \
-        "${PLUGIN_ROOT}/skills/haha/scripts/${stripped}" \
-        "${PLUGIN_ROOT}/io.github.sheldonrobinson.haha/hooks/${stripped}" \
+        "${PLUGIN_ROOT}/.agents/skills/headless-agentic-harness-adapter/scripts/${stripped}" \
+        "${PLUGIN_ROOT}/skills/headless-agentic-harness-adapter/scripts/${stripped}" \
+        "${PLUGIN_ROOT}/io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/${stripped}" \
         "${stripped}"
     do
         if [ -f "${candidate}.sh" ] || [ -f "${candidate}.ps1" ]; then
@@ -223,9 +223,9 @@ USAGE:
 
 TARGETS (auto-resolved to .sh or .ps1):
   haha   (default) Main MCP server & CLI loop runner (bin/haha.{sh,ps1})
-  setup-haha    In-session Stop-hook setup (.agents/skills/haha/scripts/setup-haha.{sh,ps1})
-  start-http-server   Streamable HTTP service manager (.agents/skills/haha/scripts/start-http-server.{sh,ps1})
-  stop-hook           Session Stop hook (io.github.sheldonrobinson.haha/hooks/stop-hook.{sh,ps1})
+  setup-haha    In-session Stop-hook setup (.agents/skills/headless-agentic-harness-adapter/scripts/setup-haha.{sh,ps1})
+  start-http-server   Streamable HTTP service manager (.agents/skills/headless-agentic-harness-adapter/scripts/start-http-server.{sh,ps1})
+  stop-hook           Session Stop hook (io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.{sh,ps1})
   <path/to/script>    Any custom script path (with or without .sh / .ps1 extension)
 HELP_EOF
             exit 0

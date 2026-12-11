@@ -60,5 +60,28 @@ ENGINE_VERSION=$(printf '%s\n' \
     | jq -r 'select(.id == 1) | .result.serverInfo.version' | head -n 1)
 assert_eq "bash engine serverInfo.version" "${VERSION}" "${ENGINE_VERSION}"
 
+# --- Identity / canonical slug contract -------------------------------------
+# The repository, plugin, Agent Skill and MCPB artifact identities must all use
+# the same canonical slug. These assertions keep a rename from drifting across
+# the manifests, the packaging scripts and the published server.json.
+SLUG="headless-agentic-harness-adapter"
+assert_eq "plugin.json name" "${SLUG}" "$(jq -r '.name' "${REPO_ROOT}/plugin.json")"
+assert_eq "bpkg.json name" "${SLUG}" "$(jq -r '.name' "${REPO_ROOT}/bpkg.json")"
+assert_eq "agent skill directory" "${SLUG}" "$(basename "$(dirname "${REPO_ROOT}/skills/headless-agentic-harness-adapter/SKILL.md")")"
+assert_eq "agent skill frontmatter name" "${SLUG}" "$(sed -n 's/^name:[[:space:]]*//p' "${REPO_ROOT}/skills/headless-agentic-harness-adapter/SKILL.md" | head -n 1)"
+assert_eq "agent plugin extension namespace" "io.github.sheldonrobinson.${SLUG}" "$(jq -r '.extensions | keys[0]' "${REPO_ROOT}/plugin.json")"
+assert_eq "mcpb package name (sh)" "${SLUG}.sh" "$(jq -r '.name' "${REPO_ROOT}/packaging/mcpb/manifest.sh.json")"
+assert_eq "mcpb package name (pwsh)" "${SLUG}.pwsh" "$(jq -r '.name' "${REPO_ROOT}/packaging/mcpb/manifest.pwsh.json")"
+assert_eq "server.json package identifiers use the slug" "true" \
+    "$(jq -r --arg slug "${SLUG}" 'all(.packages[].identifier; test("/" + $slug + "\\.(sh|pwsh)\\.mcpb$"))' "${REPO_ROOT}/server.json")"
+_BASH_SH_ARTIFACTS="$(grep -oF '${OUT_DIR}/'"${SLUG}"'.sh.mcpb' "${REPO_ROOT}/bin/package-mcpb.sh" | wc -l | tr -d '[:space:]')"
+_BASH_PWSH_ARTIFACTS="$(grep -oF '${OUT_DIR}/'"${SLUG}"'.pwsh.mcpb' "${REPO_ROOT}/bin/package-mcpb.sh" | wc -l | tr -d '[:space:]')"
+assert_eq "bash packaging script emits the slug artifact names" "2" \
+    "$(( _BASH_SH_ARTIFACTS + _BASH_PWSH_ARTIFACTS ))"
+_PS_SH_ARTIFACTS="$(grep -oF 'Join-Path $OutDir "'"${SLUG}"'.sh.mcpb"' "${REPO_ROOT}/bin/package-mcpb.ps1" | wc -l | tr -d '[:space:]')"
+_PS_PWSH_ARTIFACTS="$(grep -oF 'Join-Path $OutDir "'"${SLUG}"'.pwsh.mcpb"' "${REPO_ROOT}/bin/package-mcpb.ps1" | wc -l | tr -d '[:space:]')"
+assert_eq "powershell packaging script emits the slug artifact names" "2" \
+    "$(( _PS_SH_ARTIFACTS + _PS_PWSH_ARTIFACTS ))"
+
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]

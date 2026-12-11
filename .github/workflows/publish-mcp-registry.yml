@@ -64,8 +64,8 @@ jobs:
         with:
           name: haha-mcpb-${{ steps.meta.outputs.tag }}
           path: |
-            dist/Haha.sh.mcpb
-            dist/Haha.pwsh.mcpb
+            dist/headless-agentic-harness-adapter.sh.mcpb
+            dist/headless-agentic-harness-adapter.pwsh.mcpb
             server.json
 
       - name: Create or update GitHub Release with MCPB bundles
@@ -78,15 +78,15 @@ jobs:
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "Uploading MCPB bundles to existing release ${TAG}..."
             gh release upload "${TAG}" \
-              dist/Haha.sh.mcpb \
-              dist/Haha.pwsh.mcpb \
+              dist/headless-agentic-harness-adapter.sh.mcpb \
+              dist/headless-agentic-harness-adapter.pwsh.mcpb \
               server.json \
               --clobber
           else
             echo "Creating GitHub release ${TAG} and uploading MCPB bundles..."
             gh release create "${TAG}" \
-              dist/Haha.sh.mcpb \
-              dist/Haha.pwsh.mcpb \
+              dist/headless-agentic-harness-adapter.sh.mcpb \
+              dist/headless-agentic-harness-adapter.pwsh.mcpb \
               server.json \
               --title "${TAG}" \
               --generate-notes

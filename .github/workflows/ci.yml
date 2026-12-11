@@ -26,7 +26,7 @@ jobs:
           while IFS= read -r -d '' f; do
             echo "checking $f"
             bash -n "$f"
-          done < <(find bin io.github.sheldonrobinson.haha skills -type f \( -name '*.sh' -o -name 'script-runner' \) -print0)
+          done < <(find bin io.github.sheldonrobinson.headless-agentic-harness-adapter skills -type f \( -name '*.sh' -o -name 'script-runner' \) -print0)
 
       - name: Bash test suites
         run: |
@@ -62,9 +62,9 @@ jobs:
             'bin\script-runner.ps1',
             'bin\package-mcpb.ps1',
             'install.ps1',
-            'io.github.sheldonrobinson.haha\hooks\stop-hook.ps1',
-            'skills\haha\scripts\setup-haha.ps1',
-            'skills\haha\scripts\start-http-server.ps1'
+            'io.github.sheldonrobinson.headless-agentic-harness-adapter\hooks\stop-hook.ps1',
+            'skills\headless-agentic-harness-adapter\scripts\setup-haha.ps1',
+            'skills\headless-agentic-harness-adapter\scripts\start-http-server.ps1'
           )
           $errors = 0
           foreach ($p in $paths) {

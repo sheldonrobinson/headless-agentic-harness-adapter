@@ -1,6 +1,6 @@
 {
   "manifest_version": "0.3",
-  "name": "haha.sh",
+  "name": "headless-agentic-harness-adapter.sh",
   "display_name": "Headless Agentic Harness Adapter (Bash)",
   "version": "1.2.3",
   "description": "Autonomous iterative AI development MCP server (Bash edition for Linux/macOS) with spec-driven worker/reviewer SHIP/REVISE loops and the goal-tree decision model (COMPLETE / REVISIT / INDETERMINATE).",
@@ -17,8 +17,8 @@
   "documentation": "https://sheldonrobinson.github.io/headless-agentic-harness-adapter/deploy.html",
   "license": "MIT",
   "keywords": [
-    "Haha-loop",
-    "Haha-wiggum",
+    "headless-agentic-harness-adapter",
+    "agentic-loop",
     "bash",
     "mcp",
     "iterative-development",

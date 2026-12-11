@@ -1,5 +1,5 @@
 ---
-name: Haha
+name: headless-agentic-harness-adapter
 description: Autonomous iterative AI development with spec-driven execution, self-referential stop-hook loops, multi-model worker/reviewer SHIP/REVISE validation, and Streamable HTTP or stdio MCP server setup across Windows (PowerShell) and Linux/macOS (Bash). Use when implementing specs, fixing bugs, or iterating until acceptance criteria and tests pass.
 license: MIT
 compatibility: Windows requires PowerShell 5.1+ or pwsh 7+ and jq. Linux/macOS requires Bash 4+, jq, and socat or nc (for streamable-http).
@@ -20,28 +20,28 @@ metadata:
 
 Per the [Agent Skills Specification](https://agentskills.io/specification), install this skill to the canonical cross-client `.agents/skills/` directory so any Agent Skills-compatible client (Goose, VS Code Copilot, OpenAI Codex, Cursor, Claude Code, etc.) discovers it automatically:
 
-- **Project-level install (`<project>/.agents/skills/haha/`):**
+- **Project-level install (`<project>/.agents/skills/headless-agentic-harness-adapter/`):**
   ```bash
   mkdir -p .agents/skills
-  cp -R skills/haha .agents/skills/haha
-  cp -R bin io.github.sheldonrobinson.haha .agents/skills/haha/
+  cp -R skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
+  cp -R bin io.github.sheldonrobinson.headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter/
   ```
   ```powershell
   New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-  Copy-Item -Recurse -Force skills/haha .agents/skills/haha
-  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.haha .agents/skills/haha
+  Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
+  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
   ```
-- **User-level install (`~/.agents/skills/haha/`):**
+- **User-level install (`~/.agents/skills/headless-agentic-harness-adapter/`):**
   ```bash
   mkdir -p ~/.agents/skills
-  cp -R skills/haha ~/.agents/skills/haha
-  cp -R bin io.github.sheldonrobinson.haha ~/.agents/skills/haha/
+  cp -R skills/headless-agentic-harness-adapter ~/.agents/skills/headless-agentic-harness-adapter
+  cp -R bin io.github.sheldonrobinson.headless-agentic-harness-adapter ~/.agents/skills/headless-agentic-harness-adapter/
   ```
 - **Via Skill Installers (`npx skills` / `openskills`):**
   ```bash
   npx skills add sheldonrobinson/headless-agentic-harness-adapter
   ```
-  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.haha` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
+  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.headless-agentic-harness-adapter` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
 
 ---
 
@@ -102,7 +102,7 @@ Before starting a loop, invoking CLI scripts, or starting the Streamable HTTP se
 | **Streamable HTTP Service Script** | `scripts/start-http-server.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/start-http-server.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-http-server.ps1` |
 | **Session Stop Hook** | `./bin/script-runner.sh stop-hook` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook` |
 
-*(Per the Agent Skills specification, relative paths like `scripts/setup-haha.sh` and `references/spec-template.md` are resolved relative to the skill root `.agents/skills/haha/` or `skills/haha/`.)*
+*(Per the Agent Skills specification, relative paths like `scripts/setup-haha.sh` and `references/spec-template.md` are resolved relative to the skill root `.agents/skills/headless-agentic-harness-adapter/` or `skills/headless-agentic-harness-adapter/`.)*
 
 ---
 
@@ -185,7 +185,7 @@ On Windows, `bin/mcp-sdk.psm1` uses `.NET`'s built-in `System.Net.HttpListener` 
 
 2. **Start in Foreground (Direct CLI):**
    ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\Haha.ps1 --streamable-http --host 127.0.0.1 --port 8080
+   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\haha.ps1 --streamable-http --host 127.0.0.1 --port 8080
    ```
 
 3. **Check Status / Ping Health Check:**
@@ -630,13 +630,13 @@ exposed as optional metadata through `Haha_get_status` (`lastDecisionService`, `
 
 ```bash
 bash tests/decision-provider/test-decision-provider.sh
-bash tests/decision-provider/test-Haha-layer.sh
+bash tests/decision-provider/test-haha-layer.sh
 bash tests/decision-provider/test-mcp-tools.sh
 ```
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-decision-provider.ps1
-pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-Haha-layer.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-haha-layer.ps1
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 ```
 

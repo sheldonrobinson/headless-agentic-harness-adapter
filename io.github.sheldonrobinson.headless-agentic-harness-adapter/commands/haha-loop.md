@@ -7,7 +7,7 @@ argument-hint: "PROMPT [--max-iterations N] [--completion-promise TEXT]"
 
 ## Step 1: Select OS-Specific Runner & MCP Server
 
-The Headless Agentic Harness Adapter uses **Bash on Linux/macOS** and **PowerShell on Windows** (installed under `.agents/skills/haha/` or `skills/haha/`):
+The Headless Agentic Harness Adapter uses **Bash on Linux/macOS** and **PowerShell on Windows** (installed under `.agents/skills/headless-agentic-harness-adapter/` or `skills/headless-agentic-harness-adapter/`):
 
 - **Linux / macOS (Bash):**
   - Initialize in-session state (`.agents/haha-loop.local.md`):

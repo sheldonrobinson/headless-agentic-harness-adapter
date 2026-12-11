@@ -1,8 +1,8 @@
 #!/usr/bin/env sh
 # =============================================================================
 # package-mcpb.sh (POSIX sh compliant)
-# Builds multi-package MCPB bundles (Haha.sh.mcpb and
-# Haha.pwsh.mcpb), renders platform-specific mcp.json from
+# Builds multi-package MCPB bundles (headless-agentic-harness-adapter.sh.mcpb and
+# headless-agentic-harness-adapter.pwsh.mcpb), renders platform-specific mcp.json from
 # packaging/mcpb/mcp.template.json, and updates server.json with SHA-256 hashes
 # for the Official MCP Registry.
 # =============================================================================
@@ -177,7 +177,7 @@ compute_sha256() {
 MCP_TEMPLATE_PATH="${REPO_ROOT}/packaging/mcpb/mcp.template.json"
 
 # -----------------------------------------------------------------------------
-# 1. Stage & Build Haha.sh.mcpb (POSIX sh edition: linux, darwin)
+# 1. Stage & Build headless-agentic-harness-adapter.sh.mcpb (POSIX sh edition: linux, darwin)
 # -----------------------------------------------------------------------------
 STAGE_SH="${TEMP_BASE}/sh"
 mkdir -p "${STAGE_SH}"
@@ -197,16 +197,16 @@ for rel in \
     "bin/haha-harness-adapter.sh" \
     "bin/script-runner" \
     "bin/script-runner.sh" \
-    "skills/haha/SKILL.md" \
-    "skills/haha/references/checklist.md" \
-    "skills/haha/references/spec-template.md" \
-    "skills/haha/scripts/setup-haha.sh" \
-    "skills/haha/scripts/start-http-server.sh" \
-    "io.github.sheldonrobinson.haha/hooks/hooks.json" \
-    "io.github.sheldonrobinson.haha/hooks/stop-hook.sh" \
-    "io.github.sheldonrobinson.haha/commands/haha-loop.md" \
-    "io.github.sheldonrobinson.haha/commands/cancel-haha.md" \
-    "io.github.sheldonrobinson.haha/commands/help.md" \
+    "skills/headless-agentic-harness-adapter/SKILL.md" \
+    "skills/headless-agentic-harness-adapter/references/checklist.md" \
+    "skills/headless-agentic-harness-adapter/references/spec-template.md" \
+    "skills/headless-agentic-harness-adapter/scripts/setup-haha.sh" \
+    "skills/headless-agentic-harness-adapter/scripts/start-http-server.sh" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/hooks.json" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.sh" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md" \
     "plugin.json" \
     "VERSION" \
     "LICENSE" \
@@ -216,12 +216,12 @@ do
 done
 chmod +x "${STAGE_SH}/bin/haha.sh" "${STAGE_SH}/bin/mcp-sdk.sh" "${STAGE_SH}/bin/script-runner" "${STAGE_SH}/bin/script-runner.sh"
 
-MCPB_SH_PATH="${OUT_DIR}/Haha.sh.mcpb"
+MCPB_SH_PATH="${OUT_DIR}/headless-agentic-harness-adapter.sh.mcpb"
 create_mcpb_archive "${STAGE_SH}" "${MCPB_SH_PATH}"
 SHA256_SH="$(compute_sha256 "${MCPB_SH_PATH}")"
 
 # -----------------------------------------------------------------------------
-# 2. Stage & Build Haha.pwsh.mcpb (PowerShell edition: win32)
+# 2. Stage & Build headless-agentic-harness-adapter.pwsh.mcpb (PowerShell edition: win32)
 # -----------------------------------------------------------------------------
 STAGE_PWSH="${TEMP_BASE}/pwsh"
 mkdir -p "${STAGE_PWSH}"
@@ -241,16 +241,16 @@ for rel in \
     "bin/script-runner" \
     "bin/script-runner.ps1" \
     "bin/script-runner.cmd" \
-    "skills/haha/SKILL.md" \
-    "skills/haha/references/checklist.md" \
-    "skills/haha/references/spec-template.md" \
-    "skills/haha/scripts/setup-haha.ps1" \
-    "skills/haha/scripts/start-http-server.ps1" \
-    "io.github.sheldonrobinson.haha/hooks/hooks.json" \
-    "io.github.sheldonrobinson.haha/hooks/stop-hook.ps1" \
-    "io.github.sheldonrobinson.haha/commands/haha-loop.md" \
-    "io.github.sheldonrobinson.haha/commands/cancel-haha.md" \
-    "io.github.sheldonrobinson.haha/commands/help.md" \
+    "skills/headless-agentic-harness-adapter/SKILL.md" \
+    "skills/headless-agentic-harness-adapter/references/checklist.md" \
+    "skills/headless-agentic-harness-adapter/references/spec-template.md" \
+    "skills/headless-agentic-harness-adapter/scripts/setup-haha.ps1" \
+    "skills/headless-agentic-harness-adapter/scripts/start-http-server.ps1" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/hooks.json" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.ps1" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md" \
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md" \
     "plugin.json" \
     "VERSION" \
     "LICENSE" \
@@ -259,7 +259,7 @@ do
     copy_rel_file "${REPO_ROOT}" "${STAGE_PWSH}" "${rel}"
 done
 
-MCPB_PWSH_PATH="${OUT_DIR}/Haha.pwsh.mcpb"
+MCPB_PWSH_PATH="${OUT_DIR}/headless-agentic-harness-adapter.pwsh.mcpb"
 create_mcpb_archive "${STAGE_PWSH}" "${MCPB_PWSH_PATH}"
 SHA256_PWSH="$(compute_sha256 "${MCPB_PWSH_PATH}")"
 
@@ -284,7 +284,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "${RELEASE_BASE}/Haha.sh.mcpb",
+      "identifier": "${RELEASE_BASE}/headless-agentic-harness-adapter.sh.mcpb",
       "version": "${VERSION}",
       "fileSha256": "${SHA256_SH}",
       "runtimeHint": "sh",
@@ -313,7 +313,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
     },
     {
       "registryType": "mcpb",
-      "identifier": "${RELEASE_BASE}/Haha.pwsh.mcpb",
+      "identifier": "${RELEASE_BASE}/headless-agentic-harness-adapter.pwsh.mcpb",
       "version": "${VERSION}",
       "fileSha256": "${SHA256_PWSH}",
       "runtimeHint": "pwsh",

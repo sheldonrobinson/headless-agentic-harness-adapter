@@ -44,6 +44,12 @@ function Get-JsonVersion {
     return [string]$obj.version
 }
 
+function Get-JsonObject {
+    param([string]$RelativePath)
+    $obj = Get-Content -LiteralPath (Join-Path $RepoRoot $RelativePath) -Raw | ConvertFrom-Json
+    return $obj
+}
+
 Assert-Eq 'plugin.json version' $version (Get-JsonVersion 'plugin.json')
 Assert-Eq 'server.json version' $version (Get-JsonVersion 'server.json')
 Assert-Eq 'bpkg.json version' $version (Get-JsonVersion 'bpkg.json')
@@ -91,6 +97,34 @@ foreach ($line in $raw) {
     if ($obj.PSObject.Properties['id'] -and $obj.id -eq 1) { $engineVersion = [string]$obj.result.serverInfo.version }
 }
 Assert-Eq 'powershell engine serverInfo.version' $version $engineVersion
+
+# --- Identity / canonical slug contract -------------------------------------
+# The repository, plugin, Agent Skill and MCPB artifact identities must all use
+# the same canonical slug. These assertions keep a rename from drifting across
+# the manifests, the packaging scripts and the published server.json.
+$slug = 'headless-agentic-harness-adapter'
+Assert-Eq 'plugin.json name' $slug ([string](Get-JsonObject 'plugin.json').name)
+Assert-Eq 'bpkg.json name' $slug ([string](Get-JsonObject 'bpkg.json').name)
+Assert-Eq 'agent skill directory' $slug (Split-Path -Leaf (Split-Path -Parent (Join-Path $RepoRoot 'skills\headless-agentic-harness-adapter\SKILL.md')))
+$skillText = Get-Content -LiteralPath (Join-Path $RepoRoot 'skills\headless-agentic-harness-adapter\SKILL.md') -Raw
+$skillName = ([regex]::Match($skillText, '(?m)^name:\s*(.+)$')).Groups[1].Value.Trim()
+Assert-Eq 'agent skill frontmatter name' $slug $skillName
+$pluginObj = Get-JsonObject 'plugin.json'
+$extNames = @($pluginObj.extensions.PSObject.Properties.Name)
+Assert-Eq 'agent plugin extension namespace' "io.github.sheldonrobinson.$slug" $extNames[0]
+Assert-Eq 'mcpb package name (sh)' "$slug.sh" ([string](Get-JsonObject 'packaging\mcpb\manifest.sh.json').name)
+Assert-Eq 'mcpb package name (pwsh)' "$slug.pwsh" ([string](Get-JsonObject 'packaging\mcpb\manifest.pwsh.json').name)
+$serverObj = Get-JsonObject 'server.json'
+$allSlug = @($serverObj.packages | Where-Object { $_.identifier -notmatch "/$([regex]::Escape($slug))\.(sh|pwsh)\.mcpb$" }).Count -eq 0
+Assert-Eq 'server.json package identifiers use the slug' 'True' ([string]$allSlug)
+$shPackaging = Get-Content -LiteralPath (Join-Path $RepoRoot 'bin\package-mcpb.sh') -Raw
+$pwshPackaging = Get-Content -LiteralPath (Join-Path $RepoRoot 'bin\package-mcpb.ps1') -Raw
+Assert-Eq 'bash packaging script emits the slug artifact names' '2' `
+    (([regex]::Matches($shPackaging, [regex]::Escape('${OUT_DIR}/' + $slug + '.sh.mcpb')).Count) +
+     ([regex]::Matches($shPackaging, [regex]::Escape('${OUT_DIR}/' + $slug + '.pwsh.mcpb')).Count))
+Assert-Eq 'powershell packaging script emits the slug artifact names' '2' `
+    (([regex]::Matches($pwshPackaging, [regex]::Escape('Join-Path $OutDir "' + $slug + '.sh.mcpb"')).Count) +
+     ([regex]::Matches($pwshPackaging, [regex]::Escape('Join-Path $OutDir "' + $slug + '.pwsh.mcpb"')).Count))
 
 Write-Output "== passed: $script:Pass, failed: $script:Fail =="
 exit $script:Fail

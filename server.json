@@ -12,9 +12,9 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.2.3/Haha.sh.mcpb",
+      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.2.3/headless-agentic-harness-adapter.sh.mcpb",
       "version": "1.2.3",
-      "fileSha256": "36a186b236ce108352c1dec9aa036e914fce96ae3711169291efcb9e22e48d6a",
+      "fileSha256": "71c68fd99f17f56a93736ad5b0efeef02b68feaf1c900d3fa501960bee6b87c3",
       "runtimeHint": "sh",
       "transport": {
         "type": "stdio"
@@ -41,9 +41,9 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.2.3/Haha.pwsh.mcpb",
+      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.2.3/headless-agentic-harness-adapter.pwsh.mcpb",
       "version": "1.2.3",
-      "fileSha256": "d70afc410b4981a2e101c4625432d5f916a7508e4b2f6c76695031a8bfaf0954",
+      "fileSha256": "5e3437301f1f6d3fdd3440f15b0cb1aaf1e5331796da5ce7722eeb11ab6e6d53",
       "runtimeHint": "pwsh",
       "transport": {
         "type": "stdio"
@@ -70,5 +70,3 @@
     }
   ]
 }
-
-

@@ -1,5 +1,5 @@
 {
-  "name": "Haha",
+  "name": "headless-agentic-harness-adapter",
   "version": "1.2.3",
   "description": "Autonomous iterative AI development Agent Plugin, MCP server, and loop runner (Bash & PowerShell)",
   "repo": "sheldonrobinson/headless-agentic-harness-adapter",
@@ -10,7 +10,7 @@
     "bin/script-runner.sh",
     "bin/package-mcpb.sh"
   ],
-  "install": "mkdir -p \"${PREFIX:-${HOME}/.agents/Haha}\" \"${HOME}/.agents/skills/haha\" && cp -r plugin.json mcp.json server.json VERSION bin skills io.github.sheldonrobinson.haha \"${PREFIX:-${HOME}/.agents/Haha}/\" && cp -r skills/haha/. \"${HOME}/.agents/skills/haha/\" && cp -r bin io.github.sheldonrobinson.haha \"${HOME}/.agents/skills/haha/\""
+  "install": "mkdir -p \"${PREFIX:-${HOME}/.agents/headless-agentic-harness-adapter}\" \"${HOME}/.agents/skills/headless-agentic-harness-adapter\" && cp -r plugin.json mcp.json server.json VERSION bin skills io.github.sheldonrobinson.headless-agentic-harness-adapter \"${PREFIX:-${HOME}/.agents/headless-agentic-harness-adapter}/\" && cp -r skills/headless-agentic-harness-adapter/. \"${HOME}/.agents/skills/headless-agentic-harness-adapter/\" && cp -r bin io.github.sheldonrobinson.headless-agentic-harness-adapter \"${HOME}/.agents/skills/headless-agentic-harness-adapter/\""
 }
 
 

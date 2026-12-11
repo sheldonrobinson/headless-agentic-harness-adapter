@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "Haha",
+  "name": "headless-agentic-harness-adapter",
   "version": "1.2.3",
   "description": "Headless Agentic Harness Adapter - multi-model iterative development agent plugin with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
   "author": {
@@ -12,8 +12,8 @@
   "repository": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter",
   "license": "MIT",
   "keywords": [
-    "Haha-loop",
-    "Haha-wiggum",
+    "headless-agentic-harness-adapter",
+    "agentic-loop",
     "multi-model",
     "iterative-development",
     "spec-driven-development",
@@ -25,12 +25,12 @@
     "self-improvement"
   ],
   "extensions": {
-    "io.github.sheldonrobinson.haha": {
-      "hooks": "./io.github.sheldonrobinson.haha/hooks/hooks.json",
+    "io.github.sheldonrobinson.headless-agentic-harness-adapter": {
+      "hooks": "./io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/hooks.json",
       "commands": [
-        "./io.github.sheldonrobinson.haha/commands/haha-loop.md",
-        "./io.github.sheldonrobinson.haha/commands/cancel-haha.md",
-        "./io.github.sheldonrobinson.haha/commands/help.md"
+        "./io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md",
+        "./io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md",
+        "./io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md"
       ]
     }
   }

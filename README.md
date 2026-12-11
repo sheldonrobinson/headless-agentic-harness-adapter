@@ -10,7 +10,7 @@
 
 The Headless Agentic Harness Adapter implements a two-phase iterative workflow where a **worker** model does the work and a **reviewer** model provides cross-model review, iterating until the reviewer says **"SHIP"**.
 
-This project is a **cross-platform Agent Plugin** (`plugin.json`, `mcp.json`, `.agents/skills/haha/` & `skills/haha/`) with native implementations for:
+This project is a **cross-platform Agent Plugin** (`plugin.json`, `mcp.json`, `.agents/skills/headless-agentic-harness-adapter/` & `skills/headless-agentic-harness-adapter/`) with native implementations for:
 - **Linux / macOS (Bash):** `bin/haha.sh` (using `bin/mcp-sdk.sh`)
 - **Windows (PowerShell):** `bin/haha.ps1` (using `bin/mcp-sdk.psm1`)
 - **Polyglot Runner:** `bin/script-runner.sh` / `bin/script-runner.ps1` (runs in both POSIX `sh`/`bash` and PowerShell)
@@ -64,8 +64,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 This installs the complete plugin and the canonical Agent Skill to:
 
 ```text
-$HOME\.agents\Haha\
-$HOME\.agents\skills\Haha\
+$HOME\.agents\headless-agentic-harness-adapter\
+$HOME\.agents\skills\headless-agentic-harness-adapter\
 ```
 
 The installer uses only PowerShell file operations; no deployment module is required. Run the same command again to update an installation. The `bin`, embedded skill, canonical skill, and hooks/commands directories are mirrored, so stale files in those managed directories are removed.
@@ -73,31 +73,31 @@ The installer uses only PowerShell file operations; no deployment module is requ
 Use `-AgentsRoot` to install both destinations below a different base directory:
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -AgentsRoot C:\Temp\Haha-agents
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -AgentsRoot C:\Temp\adapter-agents
 ```
 
 For independent destinations, use `-PluginRoot` and `-SkillRoot` together:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
-  -PluginRoot D:\AgentPlugins\Haha `
-  -SkillRoot D:\AgentSkills\Haha
+  -PluginRoot D:\AgentPlugins\headless-agentic-harness-adapter `
+  -SkillRoot D:\AgentSkills\headless-agentic-harness-adapter
 ```
 
-After installation, use `$HOME\.agents\Haha` as `<install-folder>` in the MCP commands below, or substitute your custom plugin destination.
+After installation, use `$HOME\.agents\headless-agentic-harness-adapter` as `<install-folder>` in the MCP commands below, or substitute your custom plugin destination.
 
 ## Install Only the Agent Skill (`.agents/skills/`)
 
 Per the [Agent Skills Specification](https://agentskills.io/specification), install just the skill to `.agents/skills/`:
 
 ```bash
-# Project-level (.agents/skills/haha) or User-level (~/.agents/skills/haha)
+# Project-level (.agents/skills/headless-agentic-harness-adapter) or User-level (~/.agents/skills/headless-agentic-harness-adapter)
 mkdir -p .agents/skills
-cp -R skills/haha .agents/skills/haha
+cp -R skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
 ```
 ```powershell
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-Copy-Item -Recurse -Force skills/haha .agents/skills/haha
+Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills/headless-agentic-harness-adapter
 ```
 [![Headless Agentic Harness Adapter MCP server](https://mcprush.com/badge/Haha-mcp/card.svg)](https://mcprush.com/to/Haha-mcp?ref=badge)
 
@@ -120,7 +120,7 @@ Copy-Item -Recurse -Force skills/haha .agents/skills/haha
   ```
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\Haha.ps1 "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\haha.ps1 "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
   ```
 
 ### 2. MCP Server (`stdio` Mode)
@@ -166,7 +166,7 @@ curl -X POST http://127.0.0.1:8080/mcp \
 
 ## Documentation
 
-- [Skill & Agent Instructions](./skills/haha/SKILL.md) — OS selection rules, loop execution modes, and Streamable HTTP setup
+- [Skill & Agent Instructions](./skills/headless-agentic-harness-adapter/SKILL.md) — OS selection rules, loop execution modes, and Streamable HTTP setup
 - [Full Documentation](./docs/README.md) — API reference, tools, state management
 - [Deployment Guide](https://sheldonrobinson.github.io/headless-agentic-harness-adapter/deploy) — Install and configure
 
@@ -186,7 +186,7 @@ The loop includes two optional, independent decision layers:
   for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
   as a callable tool.
 
-See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 5 for the full contract.
+See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 5 for the full contract.
 
 ### Agent / decision-provider compatibility
 
@@ -237,7 +237,7 @@ session and a log file under `<state-base>/adapter-logs/`; aggregate results inc
 Adapter logs are pruned after 7 days and once the log directory exceeds 50 MB
 (`HAHA_ADAPTER_LOG_MAX_MB`); `Haha_reset` removes the logs belonging to that session.
 
-See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 4.2 for the full contract.
+See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 4.2 for the full contract.
 
 ## Interactive vs Autonomous Mode
 
@@ -336,7 +336,7 @@ exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or 
 do not have. The `Haha_list_harnesses` MCP tool returns the canonical harnesses, the alias map and the provider
 catalog (API key env, base URL, CLI, API family, Decisions endpoint and model).
 
-See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 4.1 for the full model tables.
+See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 4.1 for the full model tables.
 
 ## Repository
 

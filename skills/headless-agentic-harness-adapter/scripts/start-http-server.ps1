@@ -7,14 +7,14 @@ $ErrorActionPreference = 'Stop'
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 function Resolve-PluginRoot {
-    if ($env:PLUGIN_ROOT -and (Test-Path (Join-Path $env:PLUGIN_ROOT 'bin\Haha.ps1'))) {
+    if ($env:PLUGIN_ROOT -and (Test-Path (Join-Path $env:PLUGIN_ROOT 'bin\haha.ps1'))) {
         return $env:PLUGIN_ROOT
     }
     foreach ($rel in @('..', '..\..\..', '..\..\..\..')) {
         $cand = Join-Path $ScriptDir $rel
         if (Test-Path $cand) {
             $resolved = (Resolve-Path $cand).Path
-            if (Test-Path (Join-Path $resolved 'bin\Haha.ps1')) {
+            if (Test-Path (Join-Path $resolved 'bin\haha.ps1')) {
                 return $resolved
             }
         }
@@ -22,7 +22,7 @@ function Resolve-PluginRoot {
     return (Get-Location).Path
 }
 $PluginRoot = Resolve-PluginRoot
-$ServerScript = Join-Path $PluginRoot 'bin\Haha.ps1'
+$ServerScript = Join-Path $PluginRoot 'bin\haha.ps1'
 
 $Action = 'start'
 $HostName = if ($env:MCP_HTTP_HOST) { $env:MCP_HTTP_HOST } else { '127.0.0.1' }
@@ -58,7 +58,7 @@ while ($idx -lt $args.Count) {
 Headless Agentic Harness Adapter - Streamable HTTP Service Manager (Windows PowerShell)
 
 USAGE:
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\skills\Haha\scripts\start-http-server.ps1 [start|stop|status|foreground] [OPTIONS]
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\skills\headless-agentic-harness-adapter\scripts\start-http-server.ps1 [start|stop|status|foreground] [OPTIONS]
 
 COMMANDS:
   start        Start the Streamable HTTP MCP server in the background (default)

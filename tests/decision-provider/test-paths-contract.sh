@@ -66,17 +66,17 @@ bin/script-runner.ps1
 bin/script-runner.cmd
 bin/package-mcpb.sh
 bin/package-mcpb.ps1
-skills/haha/SKILL.md
-skills/haha/scripts/setup-haha.sh
-skills/haha/scripts/setup-haha.ps1
-skills/haha/scripts/start-http-server.sh
-skills/haha/scripts/start-http-server.ps1
-io.github.sheldonrobinson.haha/hooks/hooks.json
-io.github.sheldonrobinson.haha/hooks/stop-hook.sh
-io.github.sheldonrobinson.haha/hooks/stop-hook.ps1
-io.github.sheldonrobinson.haha/commands/haha-loop.md
-io.github.sheldonrobinson.haha/commands/cancel-haha.md
-io.github.sheldonrobinson.haha/commands/help.md
+skills/headless-agentic-harness-adapter/SKILL.md
+skills/headless-agentic-harness-adapter/scripts/setup-haha.sh
+skills/headless-agentic-harness-adapter/scripts/setup-haha.ps1
+skills/headless-agentic-harness-adapter/scripts/start-http-server.sh
+skills/headless-agentic-harness-adapter/scripts/start-http-server.ps1
+io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/hooks.json
+io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.sh
+io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.ps1
+io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md
+io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md
+io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md
 mcp.json
 plugin.json
 server.json
@@ -99,7 +99,7 @@ for _manifest in mcp.json plugin.json server.json bpkg.json packaging/mcpb/manif
     while IFS= read -r _mp; do
         [ -n "${_mp}" ] || continue
         MANIFEST_PATHS="${MANIFEST_PATHS} ${_mp}"
-    done < <(jq -r '.. | strings' "${_manifest}" 2>/dev/null | grep -E '^(\./)?(bin|skills|io\.github\.sheldonrobinson\.haha|commands|docs|references|tests|packaging)/[A-Za-z0-9._/-]+$' || true)
+    done < <(jq -r '.. | strings' "${_manifest}" 2>/dev/null | grep -E '^(\./)?(bin|skills|io\.github\.sheldonrobinson\.[A-Za-z0-9._-]+|commands|docs|references|tests|packaging)/[A-Za-z0-9._/-]+$' || true)
 done
 _MP_COUNT=0
 for _mp in ${MANIFEST_PATHS}; do
@@ -119,7 +119,7 @@ for _script in package.sh bin/package-mcpb.sh bin/package-mcpb.ps1 install.ps1; 
     while IFS= read -r _sp; do
         [ -n "${_sp}" ] || continue
         SCRIPT_PATHS="${SCRIPT_PATHS} ${_sp}"
-    done < <(grep -oP '(?<![A-Za-z0-9_./-])(bin|skills|io\.github\.sheldonrobinson\.haha|commands|docs|references)/[A-Za-z0-9._/-]+' "${_script}" | sort -u)
+    done < <(grep -oP '(?<![A-Za-z0-9_./-])(bin|skills|io\.github\.sheldonrobinson\.[A-Za-z0-9._-]+|commands|docs|references)/[A-Za-z0-9._/-]+' "${_script}" | sort -u)
 done
 _SP_COUNT=0
 for _sp in ${SCRIPT_PATHS}; do
@@ -185,7 +185,9 @@ LEGACY_HITS=""
 for _legacy in "ralph-wiggum-loop" "RALPH_STATE_BASE" "RALPH_DECISION" "ra-ha" "HaHa" \
                "Haha Wiggum" "Haha Loop" "ha_ha_" \
                "ha-ha-sh" "ha-ha-pwsh" "ha-ha-powershell" "ha-ha-http" \
-               "setup-Haha-loop"; do
+               "setup-Haha-loop" \
+               "io.github.sheldonrobinson.haha" "skills/haha" "skills\\haha" \
+               "Haha.sh.mcpb" "Haha.pwsh.mcpb"; do
     _hits="$(git grep -l -I -- "${_legacy}" -- . 2>/dev/null \
         | grep -v '^references/' \
         | grep -v 'tests/decision-provider/test-paths-contract' \

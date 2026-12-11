@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Builds multi-package MCPB bundles (Haha.sh.mcpb and Haha.pwsh.mcpb),
+    Builds multi-package MCPB bundles (headless-agentic-harness-adapter.sh.mcpb and headless-agentic-harness-adapter.pwsh.mcpb),
     renders platform-specific mcp.json from packaging/mcpb/mcp.template.json,
     and updates server.json with SHA-256 integrity hashes for the Official MCP Registry.
 #>
@@ -180,7 +180,7 @@ try {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
     # -------------------------------------------------------------------------
-    # 1. Stage & Build Haha.sh.mcpb (Bash edition: linux, darwin)
+    # 1. Stage & Build headless-agentic-harness-adapter.sh.mcpb (Bash edition: linux, darwin)
     # -------------------------------------------------------------------------
     $stageSh = Join-Path $tempBase "sh"
     New-Item -ItemType Directory -Path $stageSh -Force | Out-Null
@@ -198,16 +198,16 @@ try {
         "bin/decision-provider.sh",
         "bin/script-runner",
         "bin/script-runner.sh",
-        "skills/haha/SKILL.md",
-        "skills/haha/references/checklist.md",
-        "skills/haha/references/spec-template.md",
-        "skills/haha/scripts/setup-haha.sh",
-        "skills/haha/scripts/start-http-server.sh",
-        "io.github.sheldonrobinson.haha/hooks/hooks.json",
-        "io.github.sheldonrobinson.haha/hooks/stop-hook.sh",
-        "io.github.sheldonrobinson.haha/commands/haha-loop.md",
-        "io.github.sheldonrobinson.haha/commands/cancel-haha.md",
-        "io.github.sheldonrobinson.haha/commands/help.md",
+        "skills/headless-agentic-harness-adapter/SKILL.md",
+        "skills/headless-agentic-harness-adapter/references/checklist.md",
+        "skills/headless-agentic-harness-adapter/references/spec-template.md",
+        "skills/headless-agentic-harness-adapter/scripts/setup-haha.sh",
+        "skills/headless-agentic-harness-adapter/scripts/start-http-server.sh",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/hooks.json",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.sh",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md",
         "plugin.json",
         "VERSION",
         "LICENSE",
@@ -217,12 +217,12 @@ try {
         Copy-RelFile -SourceRoot $RepoRoot -StageRoot $stageSh -RelativePath $rel
     }
 
-    $mcpbShPath = Join-Path $OutDir "Haha.sh.mcpb"
+    $mcpbShPath = Join-Path $OutDir "headless-agentic-harness-adapter.sh.mcpb"
     New-McpbArchive -StageDir $stageSh -DestinationMcpb $mcpbShPath
     $sha256Sh = (Get-FileHash -LiteralPath $mcpbShPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
     # -------------------------------------------------------------------------
-    # 2. Stage & Build Haha.pwsh.mcpb (PowerShell edition: win32)
+    # 2. Stage & Build headless-agentic-harness-adapter.pwsh.mcpb (PowerShell edition: win32)
     # -------------------------------------------------------------------------
     $stagePwsh = Join-Path $tempBase "pwsh"
     New-Item -ItemType Directory -Path $stagePwsh -Force | Out-Null
@@ -242,16 +242,16 @@ try {
         "bin/script-runner",
         "bin/script-runner.ps1",
         "bin/script-runner.cmd",
-        "skills/haha/SKILL.md",
-        "skills/haha/references/checklist.md",
-        "skills/haha/references/spec-template.md",
-        "skills/haha/scripts/setup-haha.ps1",
-        "skills/haha/scripts/start-http-server.ps1",
-        "io.github.sheldonrobinson.haha/hooks/hooks.json",
-        "io.github.sheldonrobinson.haha/hooks/stop-hook.ps1",
-        "io.github.sheldonrobinson.haha/commands/haha-loop.md",
-        "io.github.sheldonrobinson.haha/commands/cancel-haha.md",
-        "io.github.sheldonrobinson.haha/commands/help.md",
+        "skills/headless-agentic-harness-adapter/SKILL.md",
+        "skills/headless-agentic-harness-adapter/references/checklist.md",
+        "skills/headless-agentic-harness-adapter/references/spec-template.md",
+        "skills/headless-agentic-harness-adapter/scripts/setup-haha.ps1",
+        "skills/headless-agentic-harness-adapter/scripts/start-http-server.ps1",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/hooks.json",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/hooks/stop-hook.ps1",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md",
+        "io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md",
         "plugin.json",
         "VERSION",
         "LICENSE",
@@ -261,7 +261,7 @@ try {
         Copy-RelFile -SourceRoot $RepoRoot -StageRoot $stagePwsh -RelativePath $rel
     }
 
-    $mcpbPwshPath = Join-Path $OutDir "Haha.pwsh.mcpb"
+    $mcpbPwshPath = Join-Path $OutDir "headless-agentic-harness-adapter.pwsh.mcpb"
     New-McpbArchive -StageDir $stagePwsh -DestinationMcpb $mcpbPwshPath
     $sha256Pwsh = (Get-FileHash -LiteralPath $mcpbPwshPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
@@ -285,7 +285,7 @@ try {
         packages      = @(
             [ordered]@{
                 registryType         = "mcpb"
-                identifier           = "$releaseBase/Haha.sh.mcpb"
+                identifier           = "$releaseBase/headless-agentic-harness-adapter.sh.mcpb"
                 version              = $Version
                 fileSha256           = $sha256Sh
                 runtimeHint          = "sh"
@@ -314,7 +314,7 @@ try {
             },
             [ordered]@{
                 registryType         = "mcpb"
-                identifier           = "$releaseBase/Haha.pwsh.mcpb"
+                identifier           = "$releaseBase/headless-agentic-harness-adapter.pwsh.mcpb"
                 version              = $Version
                 fileSha256           = $sha256Pwsh
                 runtimeHint          = "pwsh"
