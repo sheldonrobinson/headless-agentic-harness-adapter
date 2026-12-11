@@ -189,8 +189,9 @@ dp_get_settings() {
             microsoft-copilot) _dpgs_model="microsoft-decision-1.1" ;;
             openrouter) _dpgs_model="perplexity/pplx-decider-v1.3:free" ;;
             opencode) _dpgs_model="jev-1.13-free" ;;
-            bifrost) _dpgs_model="antdigital/lingdt-decision-fast-1.0:free" ;;
+            bifrost) _dpgs_model="vllm-sr/d3-mini" ;;
             typesafe) _dpgs_model="jev-latest" ;;
+            aisense) _dpgs_model="rules" ;;
         esac
     fi
 
@@ -237,10 +238,7 @@ dp_get_settings() {
     _dpgs_supported="false"
     jq -ne --argjson p "${DP_SUPPORTED_PROVIDERS}" --arg v "${_dpgs_provider}" '$p | index($v) != null' >/dev/null 2>&1 && _dpgs_supported="true"
     _dpgs_fallback_reason=""
-    if [ "${_dpgs_supported}" = "true" ] && [ "${_dpgs_provider}" = "aisense" ] && [ -z "${_dpgs_model}" ]; then
-        _dpgs_supported="false"
-        _dpgs_fallback_reason="decision model required for aisense"
-    elif [ "${_dpgs_supported}" != "true" ] && [ -n "${_dpgs_provider}" ]; then
+    if [ "${_dpgs_supported}" != "true" ] && [ -n "${_dpgs_provider}" ]; then
         _dpgs_fallback_reason="unsupported decision provider: ${_dpgs_provider}"
     elif [ "${_dpgs_compatible}" != "true" ]; then
         _dpgs_fallback_reason="decision provider ${_dpgs_provider} is not the matrix default for agent ${_dpgs_agent}"

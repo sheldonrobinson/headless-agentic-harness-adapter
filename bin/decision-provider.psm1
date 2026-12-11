@@ -228,8 +228,9 @@ function Get-DecisionProviderSettings {
             'microsoft-copilot' { $model = 'microsoft-decision-1.1' }
             'openrouter' { $model = 'perplexity/pplx-decider-v1.3:free' }
             'opencode' { $model = 'jev-1.13-free' }
-            'bifrost' { $model = 'antdigital/lingdt-decision-fast-1.0:free' }
+            'bifrost' { $model = 'vllm-sr/d3-mini' }
             'typesafe' { $model = 'jev-latest' }
+            'aisense' { $model = 'rules' }
         }
     }
 
@@ -282,11 +283,7 @@ function Get-DecisionProviderSettings {
 
     $supported = $script:SupportedProviders -contains $provider
     $fallbackReason = ''
-    if ($supported -and $provider -eq 'aisense' -and -not $model) {
-        $supported = $false
-        $fallbackReason = 'decision model required for aisense'
-    }
-    elseif (-not $supported -and $provider) {
+    if (-not $supported -and $provider) {
         $fallbackReason = "unsupported decision provider: $provider"
     }
     elseif (-not $compatible) {

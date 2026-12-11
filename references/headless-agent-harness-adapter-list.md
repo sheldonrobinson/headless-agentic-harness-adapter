@@ -558,7 +558,7 @@ api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-Models:
+Models: vllm-sr/d3-mini
 
 ### Microsoft
 Provider: Microsoft

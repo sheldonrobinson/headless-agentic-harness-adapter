@@ -183,11 +183,11 @@ declare -A PROVIDER_CATALOG=(
     [microsoft]="GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|Response|http://api.individual.githubcopilot.com/v1/decisions|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
     [opencode]="OPENCODE_API_KEY|https://opencode.ai/inference|opencode|Inference|https://opencode.ai/inference/systemone/v1/systemone|jev-1.13-free|https://opencode.ai/docs/api"
     [openrouter]="OPENROUTER_API_KEY|https://openrouter.ai/api/|pi|Response|https://openrouter.ai/api/alpha/decisions|perplexity/pplx-decider-v1.3:free|https://openrouter.ai/docs/"
-    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|https://aisenseapi.com/services/v1/decide||https://build.nvidia.com/"
-    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/v1/decisions|antdigital/lingdt-decision-fast-1.0:free|https://docs.getbifrost.ai/"
+    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|https://aisenseapi.com/services/v1/decide|rules|https://build.nvidia.com/"
+    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/v1/decisions|vllm-sr/d3-mini|https://docs.getbifrost.ai/"
     [groq]="GROQ_API_KEY|https://api.groq.com/openai/||Responses||https://console.groq.com/docs/"
     [typesafe]="TYPESAFE_API_KEY|https://api.typesafe.ai/v1|jev-cli|SystemOne|https://api.typesafe.ai/v1/systemone|jev-latest|https://docs.typesafe.ai/api/system-one"
-    [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide||https://aisense.no/free-public-api-decide-api-endpoint"
+    [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide|rules|https://aisense.no/free-public-api-decide-api-endpoint"
 )
 
 # Agent <-> decision/AI provider compatibility matrix from

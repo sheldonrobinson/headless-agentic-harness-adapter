@@ -222,8 +222,8 @@ Assert-Eq 'opencode body criteria keys' '3' @($body.questions.haha_review.criter
 $settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'openrouter' })
 Assert-Eq 'openrouter default model' 'perplexity/pplx-decider-v1.3:free' $settings.model
 Assert-Eq 'openrouter supported' 'True' "$($settings.supported)"
-$settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'aisense'; decisionServiceModel = 'jev-latest' })
-Assert-Eq 'aisense supported with model' 'True' "$($settings.supported)"
+$settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'aisense';  })
+Assert-Eq 'aisense supported' 'True' "$($settings.supported)"
 
 # HAHA env wins over legacy RALPH env; provider aliases normalize.
 $env:HAHA_DECISION_PROVIDER = 'google'
@@ -245,8 +245,12 @@ $settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; wo
 Assert-Eq 'auto provider can be disabled' '' $settings.provider
 Remove-Item Env:HAHA_DECISION_AUTO_PROVIDER -ErrorAction SilentlyContinue
 $settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; decisionServiceProvider = 'aisense' })
-Assert-Eq 'aisense without model unsupported' 'False' "$($settings.supported)"
-Assert-Eq 'aisense fallback reason' 'decision model required for aisense' $settings.fallbackReason
+Assert-Eq 'aisense defaults to rules model' 'rules' $settings.model
+Assert-Eq 'aisense supported by default' 'True' "$($settings.supported)"
+Assert-Eq 'aisense fallback reason empty' '' $settings.fallbackReason
+
+$settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; decisionServiceProvider = 'bifrost' })
+Assert-Eq 'bifrost default model' 'vllm-sr/d3-mini' $settings.model
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }

@@ -230,17 +230,17 @@ $script:AgentHarnesses = @{
 # Provider catalog: REST/CLI metadata per provider
 # Sourced from references/headless-agent-harness-adapter-list.md
 $script:ProviderCatalog = @{
-    'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel=''; docs='https://platform.claude.com/docs' }
+    'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel='rules'; docs='https://platform.claude.com/docs' }
     'openai'     = @{ apiKeyEnv='OPENAI_API_KEY'; baseUrl='https://api.openai.com/'; cli='openai'; apiFamily='Responses'; decisionsUrl='https://api.openai.com/v1/decisions'; decisionsModel='gpt-6-luna'; docs='https://developers.openai.com/' }
     'google'     = @{ apiKeyEnv='GEMINI_API_KEY'; baseUrl='https://generativelanguage.googleapis.com/v1beta'; cli='gemini-api'; apiFamily='Interactions'; decisionsUrl='https://generativelanguage.googleapis.com/v1beta/decisions'; decisionsModel='gemini-decision-1'; docs='https://aistudio.google.com/docs' }
     'microsoft'  = @{ apiKeyEnv='GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='Response'; decisionsUrl='http://api.individual.githubcopilot.com/v1/decisions'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
     'opencode'   = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/inference'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/inference/systemone/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
     'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='pi'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
-    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://build.nvidia.com/' }
-    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions'; decisionsModel='antdigital/lingdt-decision-fast-1.0:free'; docs='https://docs.getbifrost.ai/' }
-    'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://console.groq.com/docs/' }
+    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel='rules'; docs='https://build.nvidia.com/' }
+    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions'; decisionsModel='vllm-sr/d3-mini'; docs='https://docs.getbifrost.ai/' }
+    'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel='rules'; docs='https://console.groq.com/docs/' }
     'typesafe'   = @{ apiKeyEnv='TYPESAFE_API_KEY'; baseUrl='https://api.typesafe.ai/v1'; cli='jev-cli'; apiFamily='SystemOne'; decisionsUrl='https://api.typesafe.ai/v1/systemone'; decisionsModel='jev-latest'; docs='https://docs.typesafe.ai/api/system-one' }
-    'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel=''; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
+    'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel='rules'; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
 }
 
 # Agent <-> decision/AI provider compatibility matrix. Explicit provider

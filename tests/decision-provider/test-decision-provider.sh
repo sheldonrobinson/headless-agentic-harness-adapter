@@ -217,8 +217,8 @@ assert_eq "opencode body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --a
 SETTINGS=$(HAHA_DECISION_PROVIDER=openrouter dp_get_settings null)
 assert_eq "openrouter default model" "perplexity/pplx-decider-v1.3:free" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 assert_eq "openrouter supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
-SETTINGS=$(HAHA_DECISION_PROVIDER=aisense HAHA_DECISION_MODEL=jev-latest dp_get_settings null)
-assert_eq "aisense supported with model" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=aisense dp_get_settings null)
+assert_eq "aisense supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
 
 # HAHA env wins over legacy RALPH env; provider aliases normalize.
 SETTINGS=$(HAHA_DECISION_PROVIDER=google RALPH_DECISION_PROVIDER=openai dp_get_settings '{"decisionMode":"shadow"}')
@@ -234,8 +234,12 @@ assert_eq "matrix auto provider for codex" "openai" "$(printf '%s' "${SETTINGS}"
 SETTINGS=$(HAHA_DECISION_AUTO_PROVIDER=false dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')
 assert_eq "auto provider can be disabled" "" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
 SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","decisionServiceProvider":"aisense"}')
-assert_eq "aisense without model unsupported" "false" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
-assert_eq "aisense fallback reason" "decision model required for aisense" "$(printf '%s' "${SETTINGS}" | jq -r '.fallbackReason')"
+assert_eq "aisense defaults to rules model" "rules" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
+assert_eq "aisense supported by default" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+assert_eq "aisense fallback reason empty" "" "$(printf '%s' "${SETTINGS}" | jq -r '.fallbackReason')"
+
+SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","decisionServiceProvider":"bifrost"}')
+assert_eq "bifrost default model" "vllm-sr/d3-mini" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
