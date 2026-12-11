@@ -90,12 +90,12 @@ assert_eq "list_harnesses succeeded" "true" "$(printf '%s' "${HARNESSES}" | jq -
 assert_eq "list_harnesses count" "47" "$(printf '%s' "${HARNESSES}" | jq -r '.result.count')"
 assert_eq "list_harnesses has google/antigravity" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("google/antigravity") != null')"
-assert_eq "list_harnesses has openrouter/pi/openrouter" "true" \
-    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("openrouter/pi/openrouter") != null')"
+assert_eq "list_harnesses has openrouter/oh-my-pi/openrouter" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("openrouter/oh-my-pi/openrouter") != null')"
 assert_eq "list_harnesses has nvidia/goose/nvidia" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("nvidia/goose/nvidia") != null')"
-assert_eq "list_harnesses has bifrost/pi/professional-open" "true" \
-    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("bifrost/pi/professional-open") != null')"
+assert_eq "list_harnesses has bifrost/oh-my-pi/professional-open" "true" \
+    "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("bifrost/oh-my-pi/professional-open") != null')"
 assert_eq "list_harnesses exposes aliases" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.aliases | length > 0')"
 assert_eq "list_harnesses alias maps to canonical" "anthropic/claude-code" \

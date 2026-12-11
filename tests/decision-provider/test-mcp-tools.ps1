@@ -113,9 +113,9 @@ $familyModels = $catalogResponses | Where-Object { $_.id -eq 6 } | Select-Object
 Assert-Eq 'list_harnesses succeeded' 'true' $harnesses.result.success
 Assert-Eq 'list_harnesses count' '47' $harnesses.result.count
 Assert-True 'list_harnesses has google/antigravity' ($harnesses.result.harnesses -contains 'google/antigravity')
-Assert-True 'list_harnesses has openrouter/pi/openrouter' ($harnesses.result.harnesses -contains 'openrouter/pi/openrouter')
+Assert-True 'list_harnesses has openrouter/oh-my-pi/openrouter' ($harnesses.result.harnesses -contains 'openrouter/oh-my-pi/openrouter')
 Assert-True 'list_harnesses has nvidia/goose/nvidia' ($harnesses.result.harnesses -contains 'nvidia/goose/nvidia')
-Assert-True 'list_harnesses has bifrost/pi/professional-open' ($harnesses.result.harnesses -contains 'bifrost/pi/professional-open')
+Assert-True 'list_harnesses has bifrost/oh-my-pi/professional-open' ($harnesses.result.harnesses -contains 'bifrost/oh-my-pi/professional-open')
 Assert-True 'list_harnesses exposes aliases' (@($harnesses.result.aliases).Count -gt 0)
 $aliasEntry = @($harnesses.result.aliases | Where-Object { $_.alias -eq 'anthropic/claude' }) | Select-Object -First 1
 Assert-Eq 'list_harnesses alias maps to canonical' 'anthropic/claude-code' $aliasEntry.harness

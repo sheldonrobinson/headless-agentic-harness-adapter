@@ -129,7 +129,7 @@ A separate provider layer wraps the existing review flow with typed judgments fr
 | `aisense` | `/v1/decide` | `rules` |
 
 Agent compatibility (`Haha_list_harnesses` -> `decisionCompatibility`): `claude-code` -> TypeSafe, `codex` -> OpenAI,
-`copilot` -> Microsoft Copilot, `antigravity` -> Gemini, and `pi` / `opencode` / `codewhale` / `goose` -> OpenRouter
+`copilot` -> Microsoft Copilot, `antigravity` -> Gemini, and `oh-my-pi` / `opencode` / `codewhale` / `goose` -> OpenRouter
 (default), OpenCode, AISense, or Bifrost.
 
 The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
@@ -211,7 +211,7 @@ Harness keys come in two shapes:
 
 - `provider/agent` - a single-family harness (one provider, one agent CLI).
 - `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
-  `pi` agents can each serve every model family listed below.
+  `oh-my-pi` agents can each serve every model family listed below.
 
 ### Single-family harnesses
 
@@ -223,7 +223,20 @@ Harness keys come in two shapes:
 | `microsoft/copilot` | `microsoft` | `copilot` | `mai-code-2` / `mai-code-2-flash` / - / `mai-code-1.1-flash` |
 | `opencode/opencode` | `opencode` | `opencode` | `qwen4-max-free` / `mimo-v2.6-flash-free` / - / `hy4-flash-free` |
 
-### Model families (goose / codewhale / pi)
+### Multi-family agents
+
+The three multi-family agents are driven by these CLIs:
+
+| Agent | Agent CLI |
+|---|---|
+| `goose` | `goose` |
+| `codewhale` | `codewhale` |
+| `oh-my-pi` | `omp` |
+
+The `oh-my-pi` agent is driven by the `omp` CLI - see <https://omp.sh/docs/cli> (source:
+<https://github.com/can1357/oh-my-pi>).
+
+### Model families (goose / codewhale / oh-my-pi)
 
 Each family is reachable through every listed provider, so `bifrost/goose/<family>` and `nvidia/goose/<family>` serve
 the same three models. The generated catalog holds 42 `provider/agent/family` keys (5 single-family harnesses + 42
@@ -244,7 +257,7 @@ family keys = 47 harnesses in total).
 Legacy names and the bare `provider/agent` keys are still accepted and resolve to a canonical harness (aliases may
 chain): `anthropic/claude` -> `anthropic/claude-code`, `gemini/antigravity` -> `google/antigravity`,
 `copilot/copilot` -> `microsoft/copilot`, `goose/goose` -> `nvidia/goose` -> `nvidia/goose/nvidia`,
-`bifrost/goose` -> `bifrost/goose/enterprise-closed`, `openrouter/pi` -> `openrouter/pi/openrouter`,
+`bifrost/goose` -> `bifrost/goose/enterprise-closed`, `openrouter/oh-my-pi` -> `openrouter/oh-my-pi/openrouter`,
 `nvidia/codewhale` -> `nvidia/codewhale/professional-open`, `bifrost/codewhale` -> `bifrost/codewhale/enterprise-open`.
 
 Adaptive tier switching is tier-aware: the strategy ladder is filtered down to the tiers the active harness actually

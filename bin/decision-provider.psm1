@@ -169,7 +169,7 @@ function Get-DecisionDefaultProviderForAgent {
         'codex' { return 'openai' }
         'copilot' { return 'microsoft-copilot' }
         'antigravity' { return 'gemini' }
-        { $_ -in @('pi','opencode','codewhale','goose') } { return 'openrouter' }
+        { $_ -in @('oh-my-pi','opencode','codewhale','goose') } { return 'openrouter' }
         default { return '' }
     }
 }
@@ -179,7 +179,7 @@ function Test-DecisionProviderCompatible {
     $normalizedAgent = Get-DecisionAgentForSettings $Agent
     $default = Get-DecisionDefaultProviderForAgent $normalizedAgent
     if (-not $default) { return $true }
-    if ($normalizedAgent -in @('pi','opencode','codewhale','goose')) {
+    if ($normalizedAgent -in @('oh-my-pi','opencode','codewhale','goose')) {
         return $Provider -in @('openrouter','opencode','aisense','bifrost')
     }
     return $Provider -eq $default

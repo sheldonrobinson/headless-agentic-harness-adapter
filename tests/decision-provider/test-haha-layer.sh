@@ -186,7 +186,7 @@ assert_eq "catalog has opencode/opencode" "yes" "$([ -n "${HARNESS_MODEL_CATALOG
 assert_eq "catalog dropped legacy anthropic/claude key" "no" "$([ -n "${HARNESS_MODEL_CATALOG[anthropic/claude]:-}" ] && echo yes || echo no)"
 assert_eq "catalog dropped bare provider/agent key" "no" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/goose]:-}" ] && echo yes || echo no)"
 
-# 10b. Model families shared by goose / codewhale / pi
+# 10b. Model families shared by goose / codewhale / oh-my-pi
 assert_eq "model family count" "7" "$(printf '%s\n' "${!MODEL_FAMILY_CATALOG[@]}" | wc -l | tr -d ' ')"
 assert_eq "catalog entry count" "47" "$(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | wc -l | tr -d ' ')"
 
@@ -201,7 +201,7 @@ family_providers() {
 FAMILY_KEYS=0
 for _fam in groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open; do
     for _prov in $(family_providers "${_fam}"); do
-        for _agent in goose codewhale pi; do
+        for _agent in goose codewhale oh-my-pi; do
             _key="${_prov}/${_agent}/${_fam}"
             assert_eq "catalog has ${_key}" "yes" \
                 "$([ -n "${HARNESS_MODEL_CATALOG[${_key}]:-}" ] && echo yes || echo no)"
@@ -217,10 +217,10 @@ assert_eq "nvidia family pro model" "nvidia/nemotron-3.5-super-vl-120b-a12b" \
     "$(harness_entry_by_tier 'nvidia/goose/nvidia' pro | cut -d'|' -f1)"
 assert_eq "nvidia family lite model" "nvidia/nemotron-3.5-lightning-30b-a3b" \
     "$(harness_entry_by_tier 'nvidia/goose/nvidia' lite | cut -d'|' -f1)"
-assert_eq "openrouter pi pro model corrected" "recursive/flint-v1.1:free" \
-    "$(harness_entry_by_tier 'openrouter/pi/openrouter' pro | cut -d'|' -f1)"
-assert_eq "openrouter pi lite model corrected" "liquid/lfm-3-1.7b:free" \
-    "$(harness_entry_by_tier 'openrouter/pi/openrouter' lite | cut -d'|' -f1)"
+assert_eq "openrouter oh-my-pi pro model corrected" "recursive/flint-v1.1:free" \
+    "$(harness_entry_by_tier 'openrouter/oh-my-pi/openrouter' pro | cut -d'|' -f1)"
+assert_eq "openrouter oh-my-pi lite model corrected" "liquid/lfm-3-1.7b:free" \
+    "$(harness_entry_by_tier 'openrouter/oh-my-pi/openrouter' lite | cut -d'|' -f1)"
 assert_eq "groq hosted ultra model" "openai/gpt-oss-120b" \
     "$(harness_entry_by_tier 'groq/goose/groq-hosted' ultra | cut -d'|' -f1)"
 assert_eq "enterprise closed ultra model" "mistralai/mistral-large-4-1t-a52b" \
@@ -228,7 +228,7 @@ assert_eq "enterprise closed ultra model" "mistralai/mistral-large-4-1t-a52b" \
 assert_eq "enterprise open pro model" "z-ai/glm-5.3-flash" \
     "$(harness_entry_by_tier 'bifrost/goose/enterprise-open' pro | cut -d'|' -f1)"
 assert_eq "professional open ultra model" "stepfun-ai/step-5-preview" \
-    "$(harness_entry_by_tier 'bifrost/pi/professional-open' ultra | cut -d'|' -f1)"
+    "$(harness_entry_by_tier 'bifrost/oh-my-pi/professional-open' ultra | cut -d'|' -f1)"
 assert_eq "family entry provider is bifrost" "bifrost" \
     "$(harness_entry_by_tier 'bifrost/codewhale/professional-open' ultra | cut -d'|' -f2)"
 assert_eq "family entry provider is groq" "groq" \
@@ -241,7 +241,7 @@ assert_eq "alias copilot/copilot resolves" "microsoft/copilot" "$(resolve_harnes
 assert_eq "alias goose/goose resolves" "nvidia/goose/nvidia" "$(resolve_harness_name 'goose/goose' || true)"
 assert_eq "alias nvidia/goose resolves" "nvidia/goose/nvidia" "$(resolve_harness_name 'nvidia/goose' || true)"
 assert_eq "alias bifrost/goose resolves" "bifrost/goose/enterprise-closed" "$(resolve_harness_name 'bifrost/goose' || true)"
-assert_eq "alias openrouter/pi resolves" "openrouter/pi/openrouter" "$(resolve_harness_name 'openrouter/pi' || true)"
+assert_eq "alias openrouter/oh-my-pi resolves" "openrouter/oh-my-pi/openrouter" "$(resolve_harness_name 'openrouter/oh-my-pi' || true)"
 assert_eq "alias nvidia/codewhale resolves" "nvidia/codewhale/professional-open" "$(resolve_harness_name 'nvidia/codewhale' || true)"
 assert_eq "alias bifrost/codewhale resolves" "bifrost/codewhale/enterprise-open" "$(resolve_harness_name 'bifrost/codewhale' || true)"
 assert_eq "canonical harness resolves to itself" "openai/codex" "$(resolve_harness_name 'openai/codex' || true)"
@@ -250,18 +250,18 @@ assert_eq "alias harness agent" "claude" "$(get_harness_agent 'anthropic/claude'
 assert_eq "antigravity harness agent" "agy" "$(get_harness_agent 'google/antigravity')"
 assert_eq "family harness agent goose" "goose" "$(get_harness_agent 'nvidia/goose/nvidia')"
 assert_eq "family harness agent codewhale" "codewhale" "$(get_harness_agent 'bifrost/codewhale/enterprise-open')"
-assert_eq "family harness agent pi" "pi" "$(get_harness_agent 'openrouter/pi/openrouter')"
+assert_eq "family harness agent oh-my-pi" "oh-my-pi" "$(get_harness_agent 'openrouter/oh-my-pi/openrouter')"
 assert_eq "agent agy maps to harness" "google/antigravity" "$(get_harness_for_agent 'agy')"
 assert_eq "agent codewhale maps to harness" "nvidia/codewhale/professional-open" "$(get_harness_for_agent 'codewhale')"
 assert_eq "agent goose maps to harness" "nvidia/goose/nvidia" "$(get_harness_for_agent 'goose')"
-assert_eq "agent pi maps to harness" "openrouter/pi/openrouter" "$(get_harness_for_agent 'pi')"
+assert_eq "agent oh-my-pi maps to harness" "openrouter/oh-my-pi/openrouter" "$(get_harness_for_agent 'oh-my-pi')"
 
 assert_eq "profile spec resolves legacy alias" "nvidia/goose/nvidia" \
     "$(set_profile_spec 'goose/goose' ultra >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
 assert_eq "profile spec resolves bare provider/agent alias" "nvidia/goose/nvidia" \
     "$(set_profile_spec 'nvidia/goose' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
-assert_eq "profile spec resolves canonical harness" "openrouter/pi/openrouter" \
-    "$(set_profile_spec 'openrouter/pi|lite' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
+assert_eq "profile spec resolves canonical harness" "openrouter/oh-my-pi/openrouter" \
+    "$(set_profile_spec 'openrouter/oh-my-pi|lite' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
 assert_eq "profile spec resolves family harness" "bifrost/goose/enterprise-closed" \
     "$(set_profile_spec 'bifrost/goose|ultra' >/dev/null 2>&1; printf '%s' "${_PS_HARNESS}")"
 assert_eq "profile spec rejects unknown harness" "1" \

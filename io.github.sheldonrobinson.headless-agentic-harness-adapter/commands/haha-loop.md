@@ -62,7 +62,7 @@ CRITICAL RULE: If a completion promise (`<promise>...</promise>`) is configured,
   `--max-autonomous-retries` times.
 - **Harness / provider selection:** `--profile <harness>` or `--profile <harness>|<tier>` selects from the refreshed
   catalog (tiers `ultra`, `pro`, `lite`). Single-family harnesses are `anthropic/claude-code`, `openai/codex`,
-  `google/antigravity`, `microsoft/copilot` and `opencode/opencode`. The `goose`, `codewhale` and `pi` agents can each
+  `google/antigravity`, `microsoft/copilot` and `opencode/opencode`. The `goose`, `codewhale` and `oh-my-pi` agents can each
   serve all seven model families (`groq-hosted`, `openrouter`, `openrouter-nvidia`, `nvidia`, `enterprise-closed`,
   `enterprise-open`, `professional-open`) through their listed providers (`bifrost`, `groq`, `openrouter`, `nvidia`),
   addressed as `provider/agent/family` (e.g. `bifrost/goose/enterprise-open`, `nvidia/codewhale/professional-open`).

@@ -114,7 +114,7 @@ dp_default_provider_for_agent() {
         codex) echo "openai" ;;
         copilot) echo "microsoft-copilot" ;;
         antigravity) echo "gemini" ;;
-        pi|opencode|codewhale|goose) echo "openrouter" ;;
+        oh-my-pi|opencode|codewhale|goose) echo "openrouter" ;;
         *) echo "" ;;
     esac
 }
@@ -126,7 +126,7 @@ dp_provider_compatible() {
     [ -z "${_dppc_default}" ] && return 0
     case "${_dppc_agent}" in
         claude-code|codex|copilot|antigravity) [ "${_dppc_provider}" = "${_dppc_default}" ] ;;
-        pi|opencode|codewhale|goose)
+        oh-my-pi|opencode|codewhale|goose)
             case " openrouter opencode aisense bifrost " in *" ${_dppc_provider} "*) return 0 ;; *) return 1 ;; esac ;;
         *) return 0 ;;
     esac

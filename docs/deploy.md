@@ -195,7 +195,7 @@ Profiles are resolved from the dynamic harness catalog (see
 | `--profile openai/codex\|lite` | `openai/codex` harness at the `lite` tier |
 
 Harness keys are either `provider/agent` (single-family harnesses) or `provider/agent/family` (the `goose`, `codewhale`
-and `pi` agents with one of the seven model families). Legacy names such as `nvidia/goose` still resolve through the
+and `oh-my-pi` agents with one of the seven model families). Legacy names such as `nvidia/goose` still resolve through the
 alias map.
 
 Adaptive switching moves a session between the tiers of the active harness (`ultra` -> `pro` -> `lite`)

@@ -119,7 +119,7 @@
     },
     {
       "name": "Haha_list_harnesses",
-      "description": "List all available AI harnesses. Single-family harnesses: anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode. The goose, codewhale and pi agents each serve all 7 model families (groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open) through the providers listed in the adapter list, addressed as provider/agent/family."
+      "description": "List all available AI harnesses. Single-family harnesses: anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode. The goose, codewhale and oh-my-pi agents each serve all 7 model families (groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open) through the providers listed in the adapter list, addressed as provider/agent/family."
     },
     {
       "name": "Haha_get_models",

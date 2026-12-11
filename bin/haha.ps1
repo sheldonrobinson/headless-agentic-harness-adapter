@@ -173,7 +173,7 @@ $script:MonitorAgent = Coalesce $env:HAHA_MONITOR_AGENT 'goose'
 # Two kinds of harness keys:
 #   provider/agent         - a harness serving a single model family
 #   provider/agent/family  - a harness serving one model family out of the
-#                            shared families that goose / codewhale / pi can use
+#                            shared families that goose / codewhale / oh-my-pi can use
 #
 # Each entry: @{ model = 'model-name'; provider = 'provider-name'; tier = 'lite|pro|ultra' }
 $script:HarnessModelCatalog = @{
@@ -204,7 +204,7 @@ $script:HarnessModelCatalog = @{
     )
 }
 
-# Model families that the goose / codewhale / pi agents can serve.
+# Model families that the goose / codewhale / oh-my-pi agents can serve.
 # Each family lists the providers that can serve it; the same models are then
 # offered under every provider/agent/family key.
 $script:ModelFamilyCatalog = @{
@@ -218,9 +218,10 @@ $script:ModelFamilyCatalog = @{
 }
 
 # Agents that can serve every model family.
-$script:MultiFamilyAgents = @('goose','codewhale','pi')
+$script:MultiFamilyAgents = @('goose','codewhale','oh-my-pi')
 
-# Harness -> agent CLI mapping (which CLI binary drives the harness)
+# Harness -> agent mapping (the agent id used to dispatch an invocation).
+# The CLI binary is resolved in the invocation branch, e.g. oh-my-pi -> omp.
 $script:HarnessAgents = @{
     'anthropic/claude-code' = 'claude'
     'openai/codex'          = 'codex'
@@ -253,7 +254,7 @@ $script:HarnessAliases = @{
     'gemini/antigravity' = 'google/antigravity'
     'copilot/copilot'    = 'microsoft/copilot'
     'goose/goose'        = 'nvidia/goose'
-    'openrouter/pi'      = 'openrouter/pi/openrouter'
+    'openrouter/oh-my-pi'      = 'openrouter/oh-my-pi/openrouter'
     'nvidia/codewhale'   = 'nvidia/codewhale/professional-open'
     'bifrost/codewhale'  = 'bifrost/codewhale/enterprise-open'
     'nvidia/goose'       = 'nvidia/goose/nvidia'
@@ -274,8 +275,8 @@ $script:AgentHarnesses = @{
     'copilot'     = 'microsoft/copilot'
     'microsoft'   = 'microsoft/copilot'
     'opencode'    = 'opencode/opencode'
-    'pi'          = 'openrouter/pi/openrouter'
-    'openrouter'  = 'openrouter/pi/openrouter'
+    'oh-my-pi'          = 'openrouter/oh-my-pi/openrouter'
+    'openrouter'  = 'openrouter/oh-my-pi/openrouter'
     'codewhale'   = 'nvidia/codewhale/professional-open'
     'nvidia'      = 'nvidia/codewhale/professional-open'
     'bifrost'     = 'bifrost/codewhale/enterprise-open'
@@ -290,7 +291,7 @@ $script:ProviderCatalog = @{
     'google'     = @{ apiKeyEnv='GEMINI_API_KEY'; baseUrl='https://generativelanguage.googleapis.com/v1beta'; cli='gemini-api'; apiFamily='Interactions'; decisionsUrl='https://generativelanguage.googleapis.com/v1beta/decisions'; decisionsModel='gemini-decision-1'; docs='https://aistudio.google.com/docs' }
     'microsoft'  = @{ apiKeyEnv='GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='SystemOne'; decisionsUrl='http://api.individual.githubcopilot.com/v1/systemone'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
     'opencode'   = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/inference'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/inference/systemone/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
-    'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='pi'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
+    'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='omp'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
     'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl=''; decisionsModel=''; docs='https://build.nvidia.com/' }
     'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/decisions'; decisionsModel='vllm-sr/d3-mini'; docs='https://docs.getbifrost.ai/' }
     'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://console.groq.com/docs/' }
@@ -305,7 +306,7 @@ $script:DecisionCompatibility = @{
     'codex' = @{ decisionProviders=@('openai'); aiProviders=@('openai'); defaultDecisionProvider='openai' }
     'copilot' = @{ decisionProviders=@('microsoft-copilot'); aiProviders=@('microsoft'); defaultDecisionProvider='microsoft-copilot' }
     'antigravity' = @{ decisionProviders=@('gemini'); aiProviders=@('google'); defaultDecisionProvider='gemini' }
-    'pi' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
+    'oh-my-pi' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
     'opencode' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
     'codewhale' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
     'goose' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
@@ -1012,7 +1013,7 @@ function Call-WorkerLlm {
             'agy'         { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
             'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
             'opencode'  { return opencode run --model $WorkerModel $prompt 2>$null }
-            'pi'        { return pi --model $WorkerModel $prompt 2>$null }
+            'oh-my-pi'        { return omp --model $WorkerModel $prompt 2>$null }
             'codewhale' { return codewhale run --model $WorkerModel $prompt 2>$null }
             'goose' {
                 $gooseParams = @("task=$Task", "sessionId=$SessionId")
@@ -1075,7 +1076,7 @@ function Call-ReviewerLlm {
             'agy'         { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
             'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
             'opencode'  { return opencode run --model $ReviewerModel $prompt 2>$null }
-            'pi'        { return pi --model $ReviewerModel $prompt 2>$null }
+            'oh-my-pi'        { return omp --model $ReviewerModel $prompt 2>$null }
             'codewhale' { return codewhale run --model $ReviewerModel $prompt 2>$null }
             'goose' {
                 $gooseParams = @("task=$Task", "work=$Work", "summary=$Summary", "sessionId=$SessionId")
@@ -1144,7 +1145,7 @@ function Call-MonitorLlm {
             'agy'         { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
             'copilot'     { return $Prompt | copilot -p --allow-all-tools 2>$null }
             'opencode'    { return opencode run --model $MonitorModel $Prompt 2>$null }
-            'pi'          { return pi --model $MonitorModel $Prompt 2>$null }
+            'oh-my-pi'          { return omp --model $MonitorModel $Prompt 2>$null }
             'codewhale'   { return codewhale run --model $MonitorModel $Prompt 2>$null }
             'goose' {
                 $env:GOOSE_MODEL = $MonitorModel
@@ -1221,7 +1222,7 @@ function Call-DecisionModel {
             'agy'         { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
             'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
             'opencode'  { return opencode run --model $DecisionModel $prompt 2>$null }
-            'pi'        { return pi --model $DecisionModel $prompt 2>$null }
+            'oh-my-pi'        { return omp --model $DecisionModel $prompt 2>$null }
             'codewhale' { return codewhale run --model $DecisionModel $prompt 2>$null }
             'goose' {
                 $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")
@@ -3242,13 +3243,13 @@ function global:Handle-ListTools {
                     maxIterations            = @{ type = 'integer'; description = 'Maximum number of iterations (-1 for unlimited, default: 10)' }
                     workerModel              = @{ type = 'string'; description = "Worker LLM model name (e.g., 'claude-3-5-sonnet')" }
                     workerProvider           = @{ type = 'string'; description = 'Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
-                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
+                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, oh-my-pi, codewhale, default: 'goose')" }
                     reviewerModel            = @{ type = 'string'; description = "Reviewer LLM model name (e.g., 'gpt-4o')" }
                     reviewerProvider         = @{ type = 'string'; description = 'Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
-                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
+                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, oh-my-pi, codewhale, default: 'goose')" }
                     monitorModel             = @{ type = 'string'; description = 'Monitoring agent model name (fallback supervisor)' }
                     monitorProvider          = @{ type = 'string'; description = 'Monitoring agent provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
-                    monitorAgent             = @{ type = 'string'; description = "Monitoring agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
+                    monitorAgent             = @{ type = 'string'; description = "Monitoring agent CLI (goose, claude, codex, agy, copilot, opencode, oh-my-pi, codewhale, default: 'goose')" }
                     crossModelReviewEnforced = @{ type = 'boolean'; description = 'Enforce cross-model review validation between worker and reviewer (default: true)' }
                     workGuidelines           = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines         = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
@@ -3451,13 +3452,13 @@ function global:Handle-ListTools {
                     maxIterations            = @{ type = 'integer'; description = 'Maximum number of iterations (-1 for unlimited, default: 10)' }
                     workerModel              = @{ type = 'string'; description = 'Worker model name' }
                     workerProvider           = @{ type = 'string'; description = 'Worker provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
-                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
+                    workerAgent              = @{ type = 'string'; description = "Worker agent CLI (goose, claude, codex, agy, copilot, opencode, oh-my-pi, codewhale, default: 'goose')" }
                     reviewerModel            = @{ type = 'string'; description = 'Reviewer model name' }
                     reviewerProvider         = @{ type = 'string'; description = 'Reviewer provider (anthropic, openai, google, microsoft, opencode, openrouter, nvidia, bifrost, groq)' }
-                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
+                    reviewerAgent            = @{ type = 'string'; description = "Reviewer agent CLI (goose, claude, codex, agy, copilot, opencode, oh-my-pi, codewhale, default: 'goose')" }
                     monitorModel             = @{ type = 'string'; description = 'Monitor model name' }
                     monitorProvider          = @{ type = 'string'; description = 'Monitor provider' }
-                    monitorAgent             = @{ type = 'string'; description = "Monitor agent CLI (goose, claude, codex, agy, copilot, opencode, pi, codewhale, default: 'goose')" }
+                    monitorAgent             = @{ type = 'string'; description = "Monitor agent CLI (goose, claude, codex, agy, copilot, opencode, oh-my-pi, codewhale, default: 'goose')" }
                     crossModelReviewEnforced = @{ type = 'boolean'; description = 'Enforce cross-model review validation (default: true)' }
                     workGuidelines           = @{ type = 'string'; description = 'Path to work recipe or guidelines file' }
                     reviewGuidelines         = @{ type = 'string'; description = 'Path to review recipe or guidelines file' }
@@ -3484,7 +3485,7 @@ function global:Handle-ListTools {
             inputSchema = @{
                 type       = 'object'
                 properties = @{
-                    harness = @{ type = 'string'; description = "Harness name (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose)" }
+                    harness = @{ type = 'string'; description = "Harness name (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode, openrouter/oh-my-pi, nvidia/codewhale, bifrost/codewhale, nvidia/goose, bifrost/goose)" }
                 }
                 required   = @('harness')
             }

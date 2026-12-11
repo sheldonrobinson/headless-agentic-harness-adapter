@@ -192,7 +192,7 @@ See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic
 
 `Haha_list_harnesses` exposes `decisionCompatibility`, derived from the reference compatibility matrix:
 `claude-code` → TypeSafe, `codex` → OpenAI, `copilot` → Microsoft Copilot, `antigravity` → Gemini,
-and `pi` / `opencode` / `codewhale` / `goose` → OpenRouter (default), OpenCode, AISense, or Bifrost.
+and `oh-my-pi` / `opencode` / `codewhale` / `goose` → OpenRouter (default), OpenCode, AISense, or Bifrost.
 When decision mode is not off and no provider is configured, settings select the matrix default for the worker agent. Set `HAHA_DECISION_AUTO_PROVIDER=false` to disable that selection. Explicit provider/model overrides remain supported; incompatible explicit providers are reported in diagnostics/fallbackReason.
 
 `Haha_get_config` returns `decisionDiagnostics`, which includes the resolved `provider` (and the identical
@@ -285,7 +285,7 @@ Harness keys come in two shapes:
 
 - `provider/agent` - a single-family harness (one provider, one agent CLI).
 - `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
-  `pi` agents can each serve every model family listed below.
+  `oh-my-pi` agents can each serve every model family listed below.
 
 Select a harness with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`).
 
@@ -299,7 +299,20 @@ Select a harness with `--profile <harness>` or `--profile <harness>|<tier>` (tie
 | `microsoft/copilot` | `microsoft` | `copilot` |
 | `opencode/opencode` | `opencode` | `opencode` |
 
-### Model families (goose / codewhale / pi)
+### Multi-family agents
+
+The three multi-family agents are driven by these CLIs:
+
+| Agent | Agent CLI |
+|---|---|
+| `goose` | `goose` |
+| `codewhale` | `codewhale` |
+| `oh-my-pi` | `omp` |
+
+The `oh-my-pi` agent is driven by the `omp` CLI - see <https://omp.sh/docs/cli> (source:
+<https://github.com/can1357/oh-my-pi>).
+
+### Model families (goose / codewhale / oh-my-pi)
 
 Each family is reachable through every listed provider, so `bifrost/goose/<family>` and `nvidia/goose/<family>` serve
 the same three models. The generated catalog holds 42 `provider/agent/family` keys (5 single-family harnesses + 42
@@ -327,7 +340,7 @@ Legacy names and the bare `provider/agent` keys still resolve (aliases may chain
 | `goose/goose` | `nvidia/goose` -> `nvidia/goose/nvidia` |
 | `nvidia/goose` | `nvidia/goose/nvidia` |
 | `bifrost/goose` | `bifrost/goose/enterprise-closed` |
-| `openrouter/pi` | `openrouter/pi/openrouter` |
+| `openrouter/oh-my-pi` | `openrouter/oh-my-pi/openrouter` |
 | `nvidia/codewhale` | `nvidia/codewhale/professional-open` |
 | `bifrost/codewhale` | `bifrost/codewhale/enterprise-open` |
 

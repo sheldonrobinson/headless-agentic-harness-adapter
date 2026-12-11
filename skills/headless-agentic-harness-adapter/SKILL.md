@@ -300,7 +300,7 @@ A **harness** comes in two shapes:
 
 - `provider/agent` - a single-family harness (one provider, one agent CLI).
 - `provider/agent/family` - one model family served through `provider` by the `agent` CLI. The `goose`, `codewhale` and
-  `pi` agents can each serve every model family listed below.
+  `oh-my-pi` agents can each serve every model family listed below.
 
 **Single-family harnesses:**
 
@@ -312,7 +312,18 @@ A **harness** comes in two shapes:
 | `microsoft/copilot` | `microsoft` | `copilot` | `mai-code-2` / `mai-code-2-flash` / - / `mai-code-1.1-flash` |
 | `opencode/opencode` | `opencode` | `opencode` | `qwen4-max-free` / `mimo-v2.6-flash-free` / - / `hy4-flash-free` |
 
-**Model families** (each reachable through every listed provider, for each of the `goose`, `codewhale` and `pi` agents -
+**Multi-family agents** (the agent name is the harness key segment; the CLI is the binary that runs it):
+
+| Agent | Agent CLI |
+|---|---|
+| `goose` | `goose` |
+| `codewhale` | `codewhale` |
+| `oh-my-pi` | `omp` |
+
+The `oh-my-pi` agent is driven by the `omp` CLI - see <https://omp.sh/docs/cli> (source:
+<https://github.com/can1357/oh-my-pi>).
+
+**Model families** (each reachable through every listed provider, for each of the `goose`, `codewhale` and `oh-my-pi` agents -
 42 generated `provider/agent/family` keys, 47 harnesses in total):
 
 | Family | Providers | `ultra` | `pro` | `lite` |
@@ -336,7 +347,7 @@ chain):
 | `goose/goose` | `nvidia/goose` -> `nvidia/goose/nvidia` |
 | `nvidia/goose` | `nvidia/goose/nvidia` |
 | `bifrost/goose` | `bifrost/goose/enterprise-closed` |
-| `openrouter/pi` | `openrouter/pi/openrouter` |
+| `openrouter/oh-my-pi` | `openrouter/oh-my-pi/openrouter` |
 | `nvidia/codewhale` | `nvidia/codewhale/professional-open` |
 | `bifrost/codewhale` | `bifrost/codewhale/enterprise-open` |
 
@@ -353,7 +364,7 @@ do not have.
 | `google` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-api` | Interactions | `https://generativelanguage.googleapis.com/v1beta/decisions` | `gemini-decision-1` |
 | `microsoft` | `GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | SystemOne | `http://api.individual.githubcopilot.com/v1/systemone` | `microsoft-decision-1.1` |
 | `opencode` | `OPENCODE_API_KEY` | `https://opencode.ai/inference` | `opencode` | Inference | `https://opencode.ai/inference/systemone/v1/systemone` | `jev-1.13-free` |
-| `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/` | `pi` | Response | `https://openrouter.ai/api/alpha/decisions` | `perplexity/pplx-decider-v1.3:free` |
+| `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/` | `omp` | Response | `https://openrouter.ai/api/alpha/decisions` | `perplexity/pplx-decider-v1.3:free` |
 | `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | - | - |
 | `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/decisions` | `vllm-sr/d3-mini` |
 | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/` | - | Responses | - | - |
@@ -452,7 +463,7 @@ They never terminate the MCP server. A single-harness failure does not discard t
 |---------|--------|----------|---------|
 | `anthropic/claude-code` | claude-3-5-sonnet | claude-3-5-sonnet | claude-3-5-sonnet |
 | `bifrost/goose/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
-| `openrouter/pi/openrouter` | particle-1 | recursive/flint-v1.1 | liquid/lfm-3-1.7b |
+| `openrouter/oh-my-pi/openrouter` | particle-1 | recursive/flint-v1.1 | liquid/lfm-3-1.7b |
 | `nvidia/codewhale/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
 
 Use `Haha_list_harnesses` and `Haha_get_models` to inspect available harnesses at runtime.
@@ -500,7 +511,7 @@ because no Anthropic Decisions contract has been verified.
 | `codex` | `openai` |
 | `copilot` | `microsoft-copilot` |
 | `antigravity` | `gemini` |
-| `pi`, `opencode`, `codewhale`, `goose` | `openrouter` (default), `opencode`, `aisense`, `bifrost` |
+| `oh-my-pi`, `opencode`, `codewhale`, `goose` | `openrouter` (default), `opencode`, `aisense`, `bifrost` |
 
 `Haha_list_harnesses` exposes this matrix as `decisionCompatibility`. When a decision provider is not configured
 explicitly, the matrix default for the worker agent is selected (set `HAHA_DECISION_AUTO_PROVIDER=false` to disable).
