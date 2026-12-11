@@ -123,8 +123,6 @@ function Get-HahaDecisionEnv {
     param([string]$Suffix, [string]$Default = '')
     $v = [Environment]::GetEnvironmentVariable("HAHA_DECISION_$Suffix")
     if ($null -ne $v -and $v -ne '') { return $v }
-    $legacy = [Environment]::GetEnvironmentVariable("RALPH_DECISION_$Suffix")
-    if ($null -ne $legacy -and $legacy -ne '') { return $legacy }
     return $Default
 }
 
@@ -1212,7 +1210,7 @@ function Test-DecisionThresholds {
     Never throws for provider failures: failures are reported through the
     normalized result (status error / abstained) with a fallbackReason.
 #>
-function Invoke-RalphDecisionProvider {
+function Invoke-HahaDecisionProvider {
     param(
         [string]$Provider,
         [string]$Model,
@@ -1290,7 +1288,7 @@ function Invoke-RalphDecisionProvider {
     $requestFile = ''
     if ($Provider -eq 'openai' -and $Settings.transport -ne 'rest') {
         try {
-            $requestFile = Join-Path ([System.IO.Path]::GetTempPath()) ("ralph-decision-$([System.IO.Path]::GetRandomFileName()).json")
+            $requestFile = Join-Path ([System.IO.Path]::GetTempPath()) ("haha-decision-$([System.IO.Path]::GetRandomFileName()).json")
             [System.IO.File]::WriteAllText($requestFile, $bodyJson, (New-Object System.Text.UTF8Encoding($false)))
         } catch {
             $requestFile = ''
@@ -1349,7 +1347,7 @@ Export-ModuleMember -Function @(
     'Get-CdpProbabilities',
     'ConvertTo-NormalizedDecision',
     'Test-DecisionThresholds',
-    'Invoke-RalphDecisionProvider'
+    'Invoke-HahaDecisionProvider'
 )
 
 

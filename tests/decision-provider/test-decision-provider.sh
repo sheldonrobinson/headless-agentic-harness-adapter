@@ -220,8 +220,8 @@ assert_eq "openrouter supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.s
 SETTINGS=$(HAHA_DECISION_PROVIDER=aisense dp_get_settings null)
 assert_eq "aisense supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
 
-# HAHA env wins over legacy RALPH env; provider aliases normalize.
-SETTINGS=$(HAHA_DECISION_PROVIDER=google RALPH_DECISION_PROVIDER=openai dp_get_settings '{"decisionMode":"shadow"}')
+# HAHA env configures the provider; aliases normalize.
+SETTINGS=$(HAHA_DECISION_PROVIDER=google dp_get_settings '{"decisionMode":"shadow"}')
 assert_eq "haha env wins and google normalizes" "gemini" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
 SETTINGS=$(HAHA_DECISION_PROVIDER=microsoft dp_get_settings '{"decisionMode":"shadow"}')
 assert_eq "microsoft alias maps to copilot" "microsoft-copilot" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"

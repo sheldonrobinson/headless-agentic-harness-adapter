@@ -140,10 +140,10 @@ Assert-Eq 'long evidence truncated' 'true' $ev.truncated
 #     retry loop can be exercised without a network.
 function New-RequestStub {
     param([int[]]$Codes, [string]$RetryAfter = '', [string]$ErrorMessage = '')
-    $global:RalphStubState = @{ codes = @($Codes); retryAfter = $RetryAfter; error = $ErrorMessage }
+    $global:HahaStubState = @{ codes = @($Codes); retryAfter = $RetryAfter; error = $ErrorMessage }
     return {
         param($Uri, $Headers, $Body, $TimeoutSeconds)
-        $state = $global:RalphStubState
+        $state = $global:HahaStubState
         $code = 200
         if ($state.codes.Count -gt 0) {
             $code = [int]$state.codes[0]
@@ -225,13 +225,11 @@ Assert-Eq 'openrouter supported' 'True' "$($settings.supported)"
 $settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'aisense';  })
 Assert-Eq 'aisense supported' 'True' "$($settings.supported)"
 
-# HAHA env wins over legacy RALPH env; provider aliases normalize.
+# HAHA env configures the provider; aliases normalize.
 $env:HAHA_DECISION_PROVIDER = 'google'
-$env:RALPH_DECISION_PROVIDER = 'openai'
 $settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow' })
 Assert-Eq 'haha env wins and google normalizes' 'gemini' $settings.provider
 Remove-Item Env:HAHA_DECISION_PROVIDER -ErrorAction SilentlyContinue
-Remove-Item Env:RALPH_DECISION_PROVIDER -ErrorAction SilentlyContinue
 $settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; decisionServiceProvider = 'microsoft' })
 Assert-Eq 'microsoft alias maps to copilot' 'microsoft-copilot' $settings.provider
 Assert-Eq 'copilot default model' 'microsoft-decision-1.1' $settings.model

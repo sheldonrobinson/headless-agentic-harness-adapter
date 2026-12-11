@@ -1278,7 +1278,7 @@ get_status() {
         _gs_decision_service_metadata="${_gs_ds_meta}"
     fi
     _gs_pending_hints="[]"
-    _gs_hints=$(get_Haha_hints "${_gs_session}")
+    _gs_hints=$(get_haha_hints "${_gs_session}")
     if [ -n "${_gs_hints}" ]; then
         _gs_pending_hints="${_gs_hints}"
     fi
@@ -1842,7 +1842,7 @@ ${_pro_output}"
 #   shadow - call both, the existing reviewer decides, record agreement etc.
 #   hybrid - the typed judgment routes the review, conservatively
 
-get_Haha_hints() {
+get_haha_hints() {
     _grh_file="$(get_state_file "${1:-default}" "hints.json")"
     if [ ! -f "${_grh_file}" ]; then
         echo "[]"
@@ -1881,8 +1881,8 @@ add_Haha_hint() {
     echo "${_arh_hint}"
 }
 
-get_Haha_hint_text() {
-    _grht_hints=$(get_Haha_hints "${1:-default}")
+get_haha_hint_text() {
+    _grht_hints=$(get_haha_hints "${1:-default}")
     _grht_text=$(printf '%s' "${_grht_hints}" | jq -r 'map("- [" + (.type // "guidance") + "] " + (.text // "")) | join("\n")' 2>/dev/null || echo "")
     echo "${_grht_text}"
 }
@@ -1958,8 +1958,8 @@ get_decision_service_metadata() {
     cat "${_gdsm_file}"
 }
 
-invoke_Haha_monitor_stage() {
-    # invoke_Haha_monitor_stage <session> <stage> <iteration> <task> <work> <summary> <feedback> <guidelines> [hints_json]
+invoke_haha_monitor_stage() {
+    # invoke_haha_monitor_stage <session> <stage> <iteration> <task> <work> <summary> <feedback> <guidelines> [hints_json]
     _irms_session="${1:-default}"
     _irms_stage="${2:-work}"
     _irms_iteration="${3:-1}"
@@ -1980,7 +1980,7 @@ invoke_Haha_monitor_stage() {
     _irms_model=$(printf '%s' "${_irms_settings}" | jq -r '.model // ""')
     _irms_supported=$(printf '%s' "${_irms_settings}" | jq -r '.supported // false')
 
-    _irms_hint_text=$(get_Haha_hint_text "${_irms_session}")
+    _irms_hint_text=$(get_haha_hint_text "${_irms_session}")
 
     # The decision provider is a callable service - the monitor can invoke it
     # directly to check whether it should interrupt the current stage.
@@ -2006,7 +2006,7 @@ invoke_Haha_monitor_stage() {
         _irms_n=$((_irms_n + 1))
     done
     if [ "${_irms_hint_count}" -gt 0 ]; then
-        _irms_hint_text=$(get_Haha_hint_text "${_irms_session}")
+        _irms_hint_text=$(get_haha_hint_text "${_irms_session}")
     fi
 
     _irms_verdict=$(dp_thresholds "${_irms_normalized}" "${_irms_settings}")
@@ -2037,8 +2037,8 @@ invoke_Haha_monitor_stage() {
         '{action:"continue",interrupted:false,reason:$reason,hints:$hints,hintText:$hintText,decision:$decision}'
 }
 
-invoke_generative_Haha_review() {
-    # invoke_generative_Haha_review <task> <work> <summary> <iteration> <session> \
+invoke_generative_haha_review() {
+    # invoke_generative_haha_review <task> <work> <summary> <iteration> <session> \
     #   <reviewerModel> <reviewerProvider> <reviewerAgent> <reviewGuidelines> \
     #   [monitorModel] [monitorProvider] [monitorAgent] [existing] [hints] [forcedDecision]
     _igrr_task="$1"
@@ -2086,8 +2086,8 @@ invoke_generative_Haha_review() {
         '{decision:$decision,feedback:$feedback,raw:$raw,failed:$failed}'
 }
 
-invoke_Haha_review() {
-    # invoke_Haha_review <task> <work> <summary> <feedback> <iteration> <session> \
+invoke_haha_review() {
+    # invoke_haha_review <task> <work> <summary> <feedback> <iteration> <session> \
     #   <reviewerModel> <reviewerProvider> <reviewerAgent> <reviewGuidelines> \
     #   [monitorModel] [monitorProvider] [monitorAgent] [existing] [hints] [reportedTests]
     _irr_task="$1"
@@ -2109,7 +2109,7 @@ invoke_Haha_review() {
 
     # The decision provider is now a standalone callable service - it is NOT
     # invoked here. The generative reviewer handles the actual review.
-    _irr_gen=$(invoke_generative_Haha_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
+    _irr_gen=$(invoke_generative_haha_review "${_irr_task}" "${_irr_work}" "${_irr_summary}" "${_irr_iteration}" "${_irr_session}" "${_irr_rm}" "${_irr_rp}" "${_irr_ra}" "${_irr_rg}" "${_irr_mm}" "${_irr_mp}" "${_irr_ma}" "${_irr_existing}" "${_irr_hints}" "")
     jq -nc --argjson gen "${_irr_gen}" \
         '{decision:$gen.decision,feedback:$gen.feedback,raw:$gen.raw,failed:$gen.failed,providerResult:null,agreement:null,blocked:false,fallbackReason:null}'
 }
@@ -2494,7 +2494,7 @@ run_cli() {
         fi
 
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
-        _rc_monitor_work=$(invoke_Haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+        _rc_monitor_work=$(invoke_haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
         _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
         _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
         _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
@@ -2521,7 +2521,7 @@ run_cli() {
                         fi
                     fi
                     add_hint "${_rc_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _rc_monitor_work=$(invoke_Haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+                    _rc_monitor_work=$(invoke_haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
                     _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
                     if [ "${_rc_mw_interrupted}" != "true" ]; then
                         _rc_autonomous_resolved="true"
@@ -2535,7 +2535,7 @@ run_cli() {
                     exit 1
                 fi
                 # Re-check monitor after resolution
-                _rc_monitor_work=$(invoke_Haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
+                _rc_monitor_work=$(invoke_haha_monitor_stage "${_rc_session}" "work" "${_rc_iter}" "${_rc_task}" "" "" "${_rc_feedback}" "${_rc_wg}")
                 _rc_mw_interrupted=$(printf '%s' "${_rc_monitor_work}" | jq -r '.interrupted // false')
                 _rc_mw_reason=$(printf '%s' "${_rc_monitor_work}" | jq -r '.reason // ""')
                 _rc_mw_hints=$(printf '%s' "${_rc_monitor_work}" | jq -r '.hintText // ""')
@@ -2641,7 +2641,7 @@ run_cli() {
         echo "Reviewer: ${_rc_rm} (${_rc_rp}) via ${_rc_ra}"
 
         # --- MONITOR STAGE (wraps the Review stage) ---
-        _rc_monitor_review=$(invoke_Haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+        _rc_monitor_review=$(invoke_haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
         _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
         _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
         _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
@@ -2668,7 +2668,7 @@ run_cli() {
                         fi
                     fi
                     add_hint "${_rc_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _rc_monitor_review=$(invoke_Haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+                    _rc_monitor_review=$(invoke_haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
                     _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
                     if [ "${_rc_mr_interrupted}" != "true" ]; then
                         _rc_autonomous_resolved="true"
@@ -2682,7 +2682,7 @@ run_cli() {
                     exit 1
                 fi
                 # Re-check monitor after resolution
-                _rc_monitor_review=$(invoke_Haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
+                _rc_monitor_review=$(invoke_haha_monitor_stage "${_rc_session}" "review" "${_rc_iter}" "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_rg}")
                 _rc_mr_interrupted=$(printf '%s' "${_rc_monitor_review}" | jq -r '.interrupted // false')
                 _rc_mr_reason=$(printf '%s' "${_rc_monitor_review}" | jq -r '.reason // ""')
                 _rc_mr_hints=$(printf '%s' "${_rc_monitor_review}" | jq -r '.hintText // ""')
@@ -2710,7 +2710,7 @@ run_cli() {
             fi
         fi
 
-        _rc_review=$(invoke_Haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+        _rc_review=$(invoke_haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
 
         _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
         if [ "${_rc_failed}" = "true" ]; then
@@ -2734,7 +2734,7 @@ run_cli() {
                     fi
                     add_hint "${_rc_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
                     sleep "${_rc_backoff}"
-                    _rc_review=$(invoke_Haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+                    _rc_review=$(invoke_haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
                     _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
                     if [ "${_rc_failed}" != "true" ]; then
                         _rc_rrl_resolved="true"
@@ -2754,7 +2754,7 @@ run_cli() {
                         _rc_throttle="${_SAP_TD}"; _rc_retries="${_SAP_MR}"
                     fi
                     echo "[ADAPTIVE] Retrying review phase with upgraded profile '${_rc_cur_prof}'" >&2
-                    _rc_review=$(invoke_Haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
+                    _rc_review=$(invoke_haha_review "${_rc_task}" "${_rc_work}" "${_rc_summary}" "${_rc_feedback}" "${_rc_iter}" "${_rc_session}" "${_rc_rm}" "${_rc_rp}" "${_rc_ra}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_existing}" "${_rc_mr_hints}" "")
                     _rc_failed=$(printf '%s' "${_rc_review}" | jq -r '.failed // false')
                 fi
             fi
@@ -3378,7 +3378,7 @@ handle_run() {
         fi
 
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
-        _hrun_monitor_work=$(invoke_Haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+        _hrun_monitor_work=$(invoke_haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
         _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
         _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
         _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
@@ -3403,7 +3403,7 @@ handle_run() {
                         fi
                     fi
                     add_hint "${_hrun_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _hrun_monitor_work=$(invoke_Haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+                    _hrun_monitor_work=$(invoke_haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
                     _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
                     if [ "${_hrun_mw_interrupted}" != "true" ]; then
                         _hrun_autonomous_resolved="true"
@@ -3421,7 +3421,7 @@ handle_run() {
                     return
                 fi
                 # Re-check monitor after resolution
-                _hrun_monitor_work=$(invoke_Haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
+                _hrun_monitor_work=$(invoke_haha_monitor_stage "${_hrun_session}" "work" "${_hrun_i}" "${_hrun_task}" "" "" "${_hrun_feedback}" "${_hrun_wg}")
                 _hrun_mw_interrupted=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.interrupted // false')
                 _hrun_mw_reason=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.reason // ""')
                 _hrun_mw_hints=$(printf '%s' "${_hrun_monitor_work}" | jq -r '.hintText // ""')
@@ -3516,7 +3516,7 @@ handle_run() {
         set_work "${_hrun_session}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_i}"
 
         # --- MONITOR STAGE (wraps the Review stage) ---
-        _hrun_monitor_review=$(invoke_Haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+        _hrun_monitor_review=$(invoke_haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
         _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
         _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
         _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
@@ -3541,7 +3541,7 @@ handle_run() {
                         fi
                     fi
                     add_hint "${_hrun_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
-                    _hrun_monitor_review=$(invoke_Haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+                    _hrun_monitor_review=$(invoke_haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
                     _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
                     if [ "${_hrun_mr_interrupted}" != "true" ]; then
                         _hrun_autonomous_resolved="true"
@@ -3559,7 +3559,7 @@ handle_run() {
                     return
                 fi
                 # Re-check monitor after resolution
-                _hrun_monitor_review=$(invoke_Haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
+                _hrun_monitor_review=$(invoke_haha_monitor_stage "${_hrun_session}" "review" "${_hrun_i}" "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_rg}")
                 _hrun_mr_interrupted=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.interrupted // false')
                 _hrun_mr_reason=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.reason // ""')
                 _hrun_mr_hints=$(printf '%s' "${_hrun_monitor_review}" | jq -r '.hintText // ""')
@@ -3583,7 +3583,7 @@ handle_run() {
             fi
         fi
 
-        _hrun_review=$(invoke_Haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+        _hrun_review=$(invoke_haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
 
         _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
         _hrun_rrl_resolved="false"
@@ -3606,7 +3606,7 @@ handle_run() {
                     fi
                     add_hint "${_hrun_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true
                     sleep "${_hrun_backoff}"
-                    _hrun_review=$(invoke_Haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+                    _hrun_review=$(invoke_haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
                     _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
                     if [ "${_hrun_failed}" != "true" ]; then
                         _hrun_rrl_resolved="true"
@@ -3625,7 +3625,7 @@ handle_run() {
                         _hrun_max_iter="${_SAP_MI}"; _hrun_backoff="${_SAP_IB}"
                         _hrun_throttle="${_SAP_TD}"; _hrun_retries="${_SAP_MR}"
                     fi
-                    _hrun_review=$(invoke_Haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
+                    _hrun_review=$(invoke_haha_review "${_hrun_task}" "${_hrun_work}" "${_hrun_summary}" "${_hrun_feedback}" "${_hrun_i}" "${_hrun_session}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_ra}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_existing}" "${_hrun_mr_hints}" "")
                     _hrun_failed=$(printf '%s' "${_hrun_review}" | jq -r '.failed // false')
                 fi
             fi
@@ -4027,65 +4027,65 @@ handle_tools_list() {
     json_response "${_htl_id}" "${_htl_res}"
 }
 
-# Dispatch a named tool invocation (supports both Haha_* and ralf_loop_* aliases)
+# Dispatch a named tool invocation
 dispatch_Haha_tool() {
     _drt_id="${1}"
     _drt_name="${2}"
     _drt_args="${3:-"{}"}"
 
     case "${_drt_name}" in
-        Haha_initialize|ralf_loop_initialize)
+        Haha_initialize)
             handle_Haha_initialize "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_get_task|ralf_loop_get_task)
+        Haha_get_task)
             handle_get_task "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_submit_work|ralf_loop_submit_work)
+        Haha_submit_work)
             handle_submit_work "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_get_work|ralf_loop_get_work)
+        Haha_get_work)
             handle_get_work "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_submit_review|ralf_loop_submit_review)
+        Haha_submit_review)
             handle_submit_review "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_get_feedback|ralf_loop_get_feedback)
+        Haha_get_feedback)
             handle_get_feedback "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_decide|ralf_loop_decide)
+        Haha_decide)
             handle_decide "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_add_hint|ralf_loop_add_hint)
+        Haha_add_hint)
             handle_add_hint "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_resume|ralf_loop_resume)
+        Haha_resume)
             handle_resume "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_harness_adapter_run|ralf_harness_adapter_run)
+        Haha_harness_adapter_run)
             handle_harness_adapter_run "${_drt_id}" "${_drt_args}"
             ;;
         Haha_harness_adapter_run_multi)
             handle_harness_adapter_run_multi "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_get_status|ralf_loop_get_status)
+        Haha_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_get_config|ralf_loop_get_config)
+        Haha_get_config)
             handle_get_config "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_reset|ralf_loop_reset)
+        Haha_reset)
             handle_reset "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_block|ralf_loop_block)
+        Haha_block)
             handle_block "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_run|ralf_loop_run)
+        Haha_run)
             handle_run "${_drt_id}" "${_drt_args}"
             ;;
-          Haha_list_harnesses|ralf_loop_list_harnesses)
+          Haha_list_harnesses)
               handle_list_harnesses "${_drt_id}" "${_drt_args}"
               ;;
-          Haha_get_models|ralf_loop_get_models)
+          Haha_get_models)
               handle_get_models "${_drt_id}" "${_drt_args}"
               ;;
         *)
@@ -4204,7 +4204,7 @@ mcp_custom_method_handler() {
     _mcmh_notif="${4:-false}"
 
     case "${_mcmh_method}" in
-        Haha_*|ralf_loop_*)
+        Haha_*)
             dispatch_Haha_tool "${_mcmh_id}" "${_mcmh_method}" "${_mcmh_params}"
             ;;
         *)

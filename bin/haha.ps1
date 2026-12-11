@@ -52,7 +52,7 @@ function JsonToDict {
 # =============================================================================
 $script:PluginRoot = if ($env:PLUGIN_ROOT) { $env:PLUGIN_ROOT } else { Split-Path -Parent $script:ScriptDir }
 $script:Workspace = if ($env:WORKSPACE) { $env:WORKSPACE } else { (Get-Location).Path }
-$script:RalphStateBase = if ($env:Haha_STATE_BASE) {
+$script:HahaStateBase = if ($env:Haha_STATE_BASE) {
     $env:Haha_STATE_BASE
 }
 elseif ($env:PLUGIN_DATA) {
@@ -61,7 +61,7 @@ elseif ($env:PLUGIN_DATA) {
 else {
     Join-Path $script:Workspace '.Haha'
 }
-$script:RalphRecipeDir = Coalesce $env:Haha_RECIPE_DIR (Join-Path $script:PluginRoot 'recipes')
+$script:HahaRecipeDir = Coalesce $env:Haha_RECIPE_DIR (Join-Path $script:PluginRoot 'recipes')
 $script:SafeCommands = @('ls', 'pwd', 'echo', 'date', 'cat', 'mkdir', 'rm', 'cp', 'mv', 'jq')
 $script:CmdTimeout = 30
 
@@ -106,8 +106,8 @@ $script:ReviewerModel = Coalesce $env:Haha_REVIEWER_MODEL ''
 $script:ReviewerProvider = Coalesce $env:Haha_REVIEWER_PROVIDER ''
 $script:ReviewerAgent = Coalesce $env:Haha_REVIEWER_AGENT 'goose'
 $script:MaxIterations = [int](Coalesce $env:Haha_MAX_ITERATIONS 10)
-$script:WorkGuidelines = Coalesce $env:Haha_WORK_GUIDELINES (Join-Path $script:RalphRecipeDir 'Haha-work.yaml')
-$script:ReviewGuidelines = Coalesce $env:Haha_REVIEW_GUIDELINES (Join-Path $script:RalphRecipeDir 'Haha-review.yaml')
+$script:WorkGuidelines = Coalesce $env:Haha_WORK_GUIDELINES (Join-Path $script:HahaRecipeDir 'Haha-work.yaml')
+$script:ReviewGuidelines = Coalesce $env:Haha_REVIEW_GUIDELINES (Join-Path $script:HahaRecipeDir 'Haha-review.yaml')
 $script:MonitorModel = Coalesce $env:Haha_MONITOR_MODEL ''
 $script:MonitorProvider = Coalesce $env:Haha_MONITOR_PROVIDER (Coalesce $env:Haha_MONITON_PROVIDER '')
 $script:MonitorAgent = Coalesce $env:Haha_MONITOR_AGENT 'goose'
@@ -427,8 +427,8 @@ if ($env:Haha_PROFILE) {
         $script:MonitorProvider = $harnessSpec.MonitorProvider
         $script:MonitorAgent = $harnessSpec.Agent
         $script:MaxIterations = 30
-        $script:WorkGuidelines = Join-Path $script:RalphRecipeDir 'Haha-work.yaml'
-        $script:ReviewGuidelines = Join-Path $script:RalphRecipeDir 'Haha-review.yaml'
+        $script:WorkGuidelines = Join-Path $script:HahaRecipeDir 'Haha-work.yaml'
+        $script:ReviewGuidelines = Join-Path $script:HahaRecipeDir 'Haha-review.yaml'
         $script:CurrentProfile = $harnessSpec.Spec
         Write-Host "[PROFILE] Loaded dynamic harness profile: $($harnessSpec.Spec) (model: $($script:WorkerModel), provider: $($script:WorkerProvider))" -ForegroundColor Cyan
     }
@@ -442,7 +442,7 @@ if ($env:Haha_PROFILE) {
 # =============================================================================
 function Get-StateDir {
     param([string]$SessionId = 'default')
-    return Join-Path $script:RalphStateBase $SessionId
+    return Join-Path $script:HahaStateBase $SessionId
 }
 
 function Get-StateFile {
@@ -805,7 +805,7 @@ function Get-Status {
 
     # Decision provider layer (typed Decisions API) state
     $decisionServiceMetadata = Get-DecisionServiceMetadata -SessionId $SessionId
-    $pendingHints = @(Get-RalphHints -SessionId $SessionId)
+    $pendingHints = @(Get-HahaHints -SessionId $SessionId)
     $monitorCheckpoint = Get-MonitorCheckpoint -SessionId $SessionId
     if ($monitorCheckpoint -and (Coalesce $monitorCheckpoint['status'] '') -eq 'interrupted') {
         $phase = 'INTERRUPTED'
@@ -1397,7 +1397,7 @@ function Get-SessionConfigDict {
     return JsonToDict $config
 }
 
-function Get-RalphDecisionSettings {
+function Get-HahaDecisionSettings {
     param([string]$SessionId = 'default')
     $cfg = Get-SessionConfigDict -SessionId $SessionId
     if (-not $cfg -or $cfg.Count -eq 0) { $cfg = @{} }
@@ -1406,7 +1406,7 @@ function Get-RalphDecisionSettings {
 
 # --- HINTS -------------------------------------------------------------------
 
-function Get-RalphHints {
+function Get-HahaHints {
     param([string]$SessionId = 'default')
     $file = Get-StateFile -SessionId $SessionId -FileName 'hints.json'
     if (-not (Test-Path $file)) { return @() }
@@ -1418,11 +1418,11 @@ function Get-RalphHints {
     } catch { return @() }
 }
 
-function Add-RalphHint {
+function Add-HahaHint {
     param([string]$SessionId = 'default', [string]$Text = '', [string]$Type = 'guidance', [string]$Source = 'manual')
     if (-not $Text) { return $null }
     Ensure-StateDir -SessionId $SessionId
-    $hints = @(Get-RalphHints -SessionId $SessionId)
+    $hints = @(Get-HahaHints -SessionId $SessionId)
     $hint = [ordered]@{
         id        = ('hint-' + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
         text      = $Text
@@ -1437,9 +1437,9 @@ function Add-RalphHint {
     return [PSCustomObject]$hint
 }
 
-function Get-RalphHintText {
+function Get-HahaHintText {
     param([string]$SessionId = 'default')
-    $hints = @(Get-RalphHints -SessionId $SessionId)
+    $hints = @(Get-HahaHints -SessionId $SessionId)
     if ($hints.Count -eq 0) { return '' }
     $lines = @()
     foreach ($hint in $hints) {
@@ -1520,7 +1520,7 @@ function Get-DecisionServiceMetadata {
 
 # --- MONITOR STAGE (wraps Work and Review; interrupt + hints) ----------------
 
-function Invoke-RalphMonitorStage {
+function Invoke-HahaMonitorStage {
     param(
         [string]$SessionId = 'default',
         [string]$Stage = 'work',
@@ -1543,10 +1543,10 @@ function Invoke-RalphMonitorStage {
     }
 
     # Hints are always injected when present.
-    $sessionHintText = Get-RalphHintText -SessionId $SessionId
+    $sessionHintText = Get-HahaHintText -SessionId $SessionId
     if ($sessionHintText) { $result.hintText = $sessionHintText }
 
-    $settings = Get-RalphDecisionSettings -SessionId $SessionId
+    $settings = Get-HahaDecisionSettings -SessionId $SessionId
 
     # The decision provider is a callable service - the monitor can invoke it
     # directly to check whether it should interrupt the current stage.
@@ -1556,15 +1556,15 @@ function Invoke-RalphMonitorStage {
     }
 
     $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $Guidelines -Stage 'monitor' -Iteration $Iteration -Hints $PendingHints
-    $normalized = Invoke-RalphDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'Haha_monitor' -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
+    $normalized = Invoke-HahaDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'Haha_monitor' -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
     $result.decision = $normalized
 
     $providerHints = @()
     if ($normalized['hints']) { $providerHints = @($normalized['hints']) }
     foreach ($hint in $providerHints) {
-        Add-RalphHint -SessionId $SessionId -Text $hint -Type 'guidance' -Source 'decision-provider' | Out-Null
+        Add-HahaHint -SessionId $SessionId -Text $hint -Type 'guidance' -Source 'decision-provider' | Out-Null
     }
-    if ($providerHints.Count -gt 0) { $result.hintText = Get-RalphHintText -SessionId $SessionId }
+    if ($providerHints.Count -gt 0) { $result.hintText = Get-HahaHintText -SessionId $SessionId }
 
     $verdict = Test-DecisionThresholds -Normalized $normalized -Settings $settings
     if ($verdict.accepted -and $verdict.decision -eq 'INTERRUPT') {
@@ -1585,7 +1585,7 @@ function Invoke-RalphMonitorStage {
 
 # --- GENERATIVE REVIEW (unchanged reviewer behaviour, reused by all modes) ---
 
-function Invoke-GenerativeRalphReview {
+function Invoke-GenerativeHahaReview {
     param(
         [string]$Task, [string]$Work, [string]$Summary, [int]$Iteration, [string]$SessionId,
         [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent,
@@ -1617,7 +1617,7 @@ function Invoke-GenerativeRalphReview {
 
 # --- REVIEW ORCHESTRATION (decision provider AROUND the reviewer) ------------
 
-function Invoke-RalphReview {
+function Invoke-HahaReview {
     param(
         [string]$Task, [string]$Work, [string]$Summary, [string]$Feedback,
         [int]$Iteration, [string]$SessionId,
@@ -1643,7 +1643,7 @@ function Invoke-RalphReview {
         Hints           = $Hints
     }
 
-    $gen = Invoke-GenerativeRalphReview @reviewParams
+    $gen = Invoke-GenerativeHahaReview @reviewParams
     return [ordered]@{
         decision       = $gen.decision
         feedback       = $gen.feedback
@@ -1908,7 +1908,7 @@ function Run-Cli {
     if ($workspace) {
         $resolvedWs = Resolve-Path -Path $workspace -ErrorAction SilentlyContinue
         $script:Workspace = if ($resolvedWs) { $resolvedWs.Path } else { $workspace }
-        $script:RalphStateBase = Join-Path $script:Workspace '.Haha'
+        $script:HahaStateBase = Join-Path $script:Workspace '.Haha'
     }
 
     $taskInput = if ($positionalArgs.Count -gt 0) { $positionalArgs[-1] } else { '' }
@@ -2044,7 +2044,7 @@ function Run-Cli {
         Write-Host "Worker: $workerModel ($workerProvider) via $workerAgent"
 
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
-        $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
+        $monitorWork = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
         if ($monitorWork.interrupted) {
             if (-not $interactiveMode) {
                 $resolved = $false
@@ -2067,8 +2067,8 @@ function Run-Cli {
                         }
                     }
                     # Inject a hint to proceed
-                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the work despite the previous interrupt. Use the hints and context from the session to continue." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
-                    $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                    Add-HahaHint -SessionId $sessionId -Text "Proceed with the work despite the previous interrupt. Use the hints and context from the session to continue." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorWork = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
                     if (-not $monitorWork.interrupted) { $resolved = $true; break }
                 }
                 if (-not $resolved) {
@@ -2077,7 +2077,7 @@ function Run-Cli {
                     exit 1
                 }
                 # Re-check monitor after resolution attempt
-                $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                $monitorWork = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $iteration -Task $task -Feedback $feedback -Guidelines $workGuidelines
                 if ($monitorWork.interrupted) {
                     Write-Host ">> INTERRUPTED at the WORK stage - the decision provider requested an interrupt." -ForegroundColor Yellow
                     Write-Host "Reason: $($monitorWork.reason)"
@@ -2116,7 +2116,7 @@ function Run-Cli {
                         }
                     }
                     # Inject a hint to retry
-                    Add-RalphHint -SessionId $sessionId -Text "Retry the work after a rate limit. Use a different model or tier if available." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Add-HahaHint -SessionId $sessionId -Text "Retry the work after a rate limit. Use a different model or tier if available." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
                     Start-Sleep -Seconds $initialBackoff
                     $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $iteration -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1))
                     if (-not ($workerOutput -like 'RATE_LIMIT_EXCEEDED*') -and $workerOutput) { $rateLimitResolved = $true; break }
@@ -2156,7 +2156,7 @@ function Run-Cli {
         Write-Host "Reviewer: $reviewerModel ($reviewerProvider) via $reviewerAgent"
 
         # --- MONITOR STAGE (wraps the Review stage) ---
-        $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+        $monitorReview = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
         if ($monitorReview.interrupted) {
             if (-not $interactiveMode) {
                 $resolved = $false
@@ -2179,8 +2179,8 @@ function Run-Cli {
                         }
                     }
                     # Inject a hint to proceed
-                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the review despite the previous interrupt. Use the hints and context from the session to continue." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
-                    $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                    Add-HahaHint -SessionId $sessionId -Text "Proceed with the review despite the previous interrupt. Use the hints and context from the session to continue." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorReview = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
                     if (-not $monitorReview.interrupted) { $resolved = $true; break }
                 }
                 if (-not $resolved) {
@@ -2189,7 +2189,7 @@ function Run-Cli {
                     exit 1
                 }
                 # Re-check monitor after resolution attempt
-                $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                $monitorReview = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $iteration -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
                 if ($monitorReview.interrupted) {
                     Write-Host ">> INTERRUPTED at the REVIEW stage - the decision provider requested an interrupt." -ForegroundColor Yellow
                     Write-Host "Reason: $($monitorReview.reason)"
@@ -2207,7 +2207,7 @@ function Run-Cli {
             }
         }
 
-        $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
+        $reviewResult = Invoke-HahaReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
 
         if ($reviewResult.failed) {
             $reviewRateLimitResolved = $false
@@ -2227,9 +2227,9 @@ function Run-Cli {
                             Write-Host "[AUTONOMOUS] Switched to profile $currentProfile" -ForegroundColor Cyan
                         }
                     }
-                    Add-RalphHint -SessionId $sessionId -Text "Retry the review after a rate limit. Use a different model or tier if available." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Add-HahaHint -SessionId $sessionId -Text "Retry the review after a rate limit. Use a different model or tier if available." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
                     Start-Sleep -Seconds $initialBackoff
-                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
+                    $reviewResult = Invoke-HahaReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
                     if (-not $reviewResult.failed) { $reviewRateLimitResolved = $true; break }
                 }
             } elseif ($enableAdaptive) {
@@ -2242,7 +2242,7 @@ function Run-Cli {
                     $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
                     $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
                     $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
-                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
+                    $reviewResult = Invoke-HahaReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $iteration -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting (($script:CLISessionId -ne '') -or ($iteration -gt 1)) -Hints $monitorReview.hintText
                 }
             }
             if (-not $reviewRateLimitResolved -and $reviewResult.failed) {
@@ -2576,7 +2576,7 @@ function Handle-AddHint {
     if (-not $text) {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'text is required')
     }
-    $hint = Add-RalphHint -SessionId $sessionId -Text $text -Type $type -Source $source
+    $hint = Add-HahaHint -SessionId $sessionId -Text $text -Type $type -Source $source
     $status = Get-Status -SessionId $sessionId
     $result = [ordered]@{
         success    = $true
@@ -2647,14 +2647,14 @@ function Handle-HarnessAdapterRun {
     }
 
     # Import the adapter functions if not already loaded
-    if (-not (Get-Command 'Invoke-RalphHarnessAdapterRun' -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command 'Invoke-HahaHarnessAdapterRun' -ErrorAction SilentlyContinue)) {
         $adapterPath = Join-Path $script:ScriptDir 'haha-harness-adapter.ps1'
         if (Test-Path $adapterPath) {
             . $adapterPath
         }
     }
 
-    $result = Invoke-RalphHarnessAdapterRun -Task $task -Harness $harness -MaxIterations $maxIterations `
+    $result = Invoke-HahaHarnessAdapterRun -Task $task -Harness $harness -MaxIterations $maxIterations `
         -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
         -SessionId $sessionId -Tier $tier
 
@@ -2851,7 +2851,7 @@ function Handle-Run {
     for ($i = 1; $i -le $maxIterations; $i++) {
         if ($i -lt $resumeFromIterationRun) { continue }
         # --- MONITOR STAGE (wraps Work and Review; can interrupt and inject hints) ---
-        $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
+        $monitorWork = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
         if ($monitorWork.interrupted) {
             if (-not $interactiveModeRun) {
                 $resolved = $false
@@ -2869,8 +2869,8 @@ function Handle-Run {
                             break
                         }
                     }
-                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
-                    $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                    Add-HahaHint -SessionId $sessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorWork = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
                     if (-not $monitorWork.interrupted) { $resolved = $true; break }
                 }
                 if (-not $resolved) {
@@ -2888,7 +2888,7 @@ function Handle-Run {
                     }
                     return json-response -Id $Id -Result ([PSCustomObject]$result)
                 }
-                $monitorWork = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
+                $monitorWork = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'work' -Iteration $i -Task $task -Feedback $feedback -Guidelines $workGuidelines
                 if ($monitorWork.interrupted) {
                     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
                     $result = [ordered]@{
@@ -2936,7 +2936,7 @@ function Handle-Run {
                             $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
                         }
                     }
-                    Add-RalphHint -SessionId $sessionId -Text "Retry the work after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Add-HahaHint -SessionId $sessionId -Text "Retry the work after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
                     Start-Sleep -Seconds $initialBackoff
                     $workerOutput = Call-WorkerLlm -Task $task -Feedback $feedback -Iteration $i -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -WorkerAgent $workerAgent -WorkGuidelines $workGuidelines -IsExisting ($i -gt 1)
                     if (-not ($workerOutput -like 'RATE_LIMIT_EXCEEDED*') -and $workerOutput) { $workRateLimitResolvedRun = $true; break }
@@ -2971,7 +2971,7 @@ function Handle-Run {
         Set-Work -SessionId $sessionId -Work $work -Summary $summary -Iteration $i
 
         # --- MONITOR STAGE (wraps the Review stage) ---
-        $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+        $monitorReview = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
         if ($monitorReview.interrupted) {
             if (-not $interactiveModeRun) {
                 $resolved = $false
@@ -2989,8 +2989,8 @@ function Handle-Run {
                             break
                         }
                     }
-                    Add-RalphHint -SessionId $sessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
-                    $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                    Add-HahaHint -SessionId $sessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    $monitorReview = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
                     if (-not $monitorReview.interrupted) { $resolved = $true; break }
                 }
                 if (-not $resolved) {
@@ -3008,7 +3008,7 @@ function Handle-Run {
                     }
                     return json-response -Id $Id -Result ([PSCustomObject]$result)
                 }
-                $monitorReview = Invoke-RalphMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
+                $monitorReview = Invoke-HahaMonitorStage -SessionId $sessionId -Stage 'review' -Iteration $i -Task $task -Work $work -Summary $summary -Feedback $feedback -Guidelines $reviewGuidelines
                 if ($monitorReview.interrupted) {
                     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
                     $result = [ordered]@{
@@ -3039,7 +3039,7 @@ function Handle-Run {
             }
         }
 
-        $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
+        $reviewResult = Invoke-HahaReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
 
         if ($reviewResult.failed) {
             $reviewRateLimitResolvedRun = $false
@@ -3056,9 +3056,9 @@ function Handle-Run {
                             $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
                         }
                     }
-                    Add-RalphHint -SessionId $sessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
+                    Add-HahaHint -SessionId $sessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null
                     Start-Sleep -Seconds $initialBackoff
-                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
+                    $reviewResult = Invoke-HahaReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
                     if (-not $reviewResult.failed) { $reviewRateLimitResolvedRun = $true; break }
                 }
             } elseif ($enableAdaptive) {
@@ -3070,7 +3070,7 @@ function Handle-Run {
                     $reviewerModel = $sw.reviewerModel; $reviewerProvider = $sw.reviewerProvider; $reviewerAgent = $sw.reviewerAgent
                     $monitorModel = $sw.monitorModel; $monitorProvider = $sw.monitorProvider; $monitorAgent = $sw.monitorAgent
                     $maxIterations = $sw.maxIterations; $initialBackoff = $sw.initialBackoff; $throttleDelay = $sw.throttleDelay; $maxRetries = $sw.maxRetries
-                    $reviewResult = Invoke-RalphReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
+                    $reviewResult = Invoke-HahaReview -Task $task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $sessionId -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -ReviewerAgent $reviewerAgent -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
                 }
             }
             if (-not $reviewRateLimitResolvedRun -and $reviewResult.failed) {
@@ -3495,7 +3495,7 @@ function Handle-GetModels {
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
 
-function Invoke-RalphToolDispatch {
+function Invoke-HahaToolDispatch {
     param($Id, [string]$ToolName, $ToolArgs)
     switch -Regex ($ToolName) {
         '^Haha_initialize$'    { return Handle-Initialize   -Id $Id -Params $ToolArgs }
@@ -3507,7 +3507,7 @@ function Invoke-RalphToolDispatch {
         '^Haha_decide$'    { return Handle-Decide    -Id $Id -Params $ToolArgs }
         '^Haha_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
 '^Haha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
-'^haha_harness_adapter_run$|^ral(ph|f)_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
+'^Haha_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
 '^haha_harness_adapter_run_multi$' { return Handle-HarnessAdapterRunMulti -Id $Id -Params $ToolArgs }
 
         '^Haha_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
@@ -3532,13 +3532,13 @@ function global:Handle-ToolsCall {
     else {
         @{}
     }
-    return Invoke-RalphToolDispatch -Id $Id -ToolName $toolName -ToolArgs $toolArgs
+    return Invoke-HahaToolDispatch -Id $Id -ToolName $toolName -ToolArgs $toolArgs
 }
 
 function global:Invoke-McpCustomMethod {
     param($Id, [string]$Method, [System.Collections.IDictionary]$Params = @{}, [bool]$IsNotification = $false)
     if ($Method -match '^Haha_') {
-        return Invoke-RalphToolDispatch -Id $Id -ToolName $Method -ToolArgs $Params
+        return Invoke-HahaToolDispatch -Id $Id -ToolName $Method -ToolArgs $Params
     }
     if (-not $IsNotification -and $null -ne $Id -and $Id -ne 'null' -and [string]$Id -ne '') {
         return json-response -Id $Id -Error (mcp-error -Code -32601 -Message "Method not found: $Method")

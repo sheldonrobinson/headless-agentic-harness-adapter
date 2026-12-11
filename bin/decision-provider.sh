@@ -173,7 +173,7 @@ dp_get_settings() {
     [ -z "${_dpgs_provider}" ] && _dpgs_provider=$(dp_env "HAHA_DECISION_PROVIDER" "")
     _dpgs_provider=$(dp_normalize_provider "${_dpgs_provider}")
     _dpgs_agent=$(dp_agent_for_config "${_dpgs_cfg}")
-    _dpgs_auto=$(dp_env_any "true" "HAHA_DECISION_AUTO_PROVIDER" "RALPH_DECISION_AUTO_PROVIDER")
+    _dpgs_auto=$(dp_env "HAHA_DECISION_AUTO_PROVIDER" "true")
     if [ -z "${_dpgs_provider}" ] && [ "${_dpgs_mode}" != "off" ] && [ "${_dpgs_auto}" != "false" ] && [ "${_dpgs_auto}" != "0" ]; then
         _dpgs_provider=$(dp_default_provider_for_agent "${_dpgs_agent}")
     fi

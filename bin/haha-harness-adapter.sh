@@ -22,7 +22,7 @@ DEFAULT_HARNESS="anthropic/claude-code"
 
 # When sourced standalone, load the engine. When haha.sh sources this file the
 # functions already exist, so this is a no-op and cannot recurse.
-if ! command -v invoke_Haha_monitor_stage >/dev/null 2>&1; then
+if ! command -v invoke_haha_monitor_stage >/dev/null 2>&1; then
     . "${SCRIPT_DIR}/haha.sh"
 fi
 
@@ -141,7 +141,7 @@ invoke_haha_harness_adapter_run() {
 
         # Monitor Work stage
         local _ra_monitor_work
-        _ra_monitor_work=$(invoke_Haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
+        _ra_monitor_work=$(invoke_haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
         local _ra_mw_interrupted
         _ra_mw_interrupted=$(printf '%s' "${_ra_monitor_work}" | jq -r '.interrupted // false')
 
@@ -150,7 +150,7 @@ invoke_haha_harness_adapter_run() {
             local _ra_mw_attempt=1
             while [ "${_ra_mw_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
                 if [ "${_ra_mw_attempt}" -eq 1 ]; then add_hint "${_ra_session}" "Proceed with the work despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true; fi
-                _ra_monitor_work=$(invoke_Haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
+                _ra_monitor_work=$(invoke_haha_monitor_stage "${_ra_session}" "work" "${_ra_i}" "${_ra_task}" "" "" "${_ra_feedback}" "${_ra_wg}")
                 _ra_mw_interrupted=$(printf '%s' "${_ra_monitor_work}" | jq -r '.interrupted // false')
                 if [ "${_ra_mw_interrupted}" != "true" ]; then
                     _ra_mw_resolved="true"
@@ -226,7 +226,7 @@ invoke_haha_harness_adapter_run() {
 
         # Monitor Review stage
         local _ra_monitor_review
-        _ra_monitor_review=$(invoke_Haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
+        _ra_monitor_review=$(invoke_haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
         local _ra_mr_interrupted
         _ra_mr_interrupted=$(printf '%s' "${_ra_monitor_review}" | jq -r '.interrupted // false')
 
@@ -235,7 +235,7 @@ invoke_haha_harness_adapter_run() {
             local _ra_mr_attempt=1
             while [ "${_ra_mr_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
                 if [ "${_ra_mr_attempt}" -eq 1 ]; then add_hint "${_ra_session}" "Proceed with the review despite the previous interrupt." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true; fi
-                _ra_monitor_review=$(invoke_Haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
+                _ra_monitor_review=$(invoke_haha_monitor_stage "${_ra_session}" "review" "${_ra_i}" "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_rg}")
                 _ra_mr_interrupted=$(printf '%s' "${_ra_monitor_review}" | jq -r '.interrupted // false')
                 if [ "${_ra_mr_interrupted}" != "true" ]; then
                     _ra_mr_resolved="true"
@@ -258,7 +258,7 @@ invoke_haha_harness_adapter_run() {
         _ra_mr_hints=$(printf '%s' "${_ra_monitor_review}" | jq -r '.hintText // ""')
 
         local _ra_review
-        _ra_review=$(invoke_Haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
+        _ra_review=$(invoke_haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
             "${_ra_rm}" "${_ra_rp}" "${_ra_agent}" "${_ra_rg}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" "${_ra_existing_rev}" "${_ra_mr_hints}" "")
 
         local _ra_failed
@@ -271,7 +271,7 @@ invoke_haha_harness_adapter_run() {
             while [ "${_ra_rr_attempt}" -le "${_ra_max_autonomous_retries}" ]; do
                 if [ "${_ra_rr_attempt}" -eq 1 ]; then add_hint "${_ra_session}" "Retry the review after a rate limit." "guidance" "autonomous-resolver" >/dev/null 2>&1 || true; fi
                 sleep $(( _ra_backoff * _ra_rr_attempt > 60 ? 60 : _ra_backoff * _ra_rr_attempt ))
-                _ra_review=$(invoke_Haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
+                _ra_review=$(invoke_haha_review "${_ra_task}" "${_ra_work}" "${_ra_summary}" "${_ra_feedback}" "${_ra_i}" "${_ra_session}" \
                     "${_ra_rm}" "${_ra_rp}" "${_ra_agent}" "${_ra_rg}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" "${_ra_existing_rev}" "${_ra_mr_hints}" "")
                 _ra_failed=$(printf '%s' "${_ra_review}" | jq -r '.failed // false')
                 if [ "${_ra_failed}" != "true" ]; then

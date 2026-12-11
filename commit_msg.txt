@@ -1,0 +1,26 @@
+refactor(ralph): remove legacy aliases and canonicalize internal names
+
+Clean up legacy compatibility surface:
+
+- Remove ralf_loop_*/ralf_harness_* MCP dispatch aliases in bash and the
+  PowerShell harness-alias dispatch pattern; only Haha_* tool names remain.
+- Remove RALPH_DECISION_* environment fallbacks; PowerShell now reads
+  HAHA_DECISION_* only, matching bash.
+- Rename internal PowerShell engine/adapter helpers from Ralph to Haha:
+  Invoke-HahaToolDispatch, Invoke-HahaMonitorStage, Invoke-HahaReview,
+  Invoke-GenerativeHahaReview, Get/Add-HahaHint(s), Invoke-HahaDecisionProvider,
+  Invoke-HahaHarnessAdapterRun, and HahaStateBase/HahaRecipeDir variables.
+- Rename bash engine helpers to canonical lowercase forms:
+  invoke_haha_monitor_stage, invoke_haha_review,
+  invoke_generative_haha_review, get_haha_hint_text/get_haha_hints.
+- Script runners now default to the `haha` target and current
+  skills/haha + io.github.sheldonrobinson.haha paths; setup scripts renamed
+  from setup-ha-ha.* to setup-haha.*.
+- Canonicalize packaging/mcpb/mcp.template.json server/env names to haha/Haha_*.
+- Remove the one-off replace_ha_ha_to_haha.ps1 migration helper.
+- Update tests and stub helpers to the canonical names.
+
+Historical reference documents are intentionally left unchanged.
+
+Verification: all 6 suites pass (614 assertions, 0 failures); bash syntax
+checks pass and modified PowerShell files parse without errors.

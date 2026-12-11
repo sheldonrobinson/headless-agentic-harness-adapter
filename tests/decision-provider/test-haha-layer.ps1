@@ -79,29 +79,29 @@ Assert-Eq 'decision revise threshold default' '0.80' $script:DecisionReviseMinPr
 Assert-Eq 'decision timeout default' '30' $script:DecisionTimeoutSeconds
 
 # 1. Hints are stored and rendered
-$hint = Add-RalphHint -SessionId $session -Text 'Prefer small diffs' -Type 'guidance' -Source 'manual'
+$hint = Add-HahaHint -SessionId $session -Text 'Prefer small diffs' -Type 'guidance' -Source 'manual'
 Assert-True 'hint id present' ([bool]($hint.id))
-Assert-Eq 'hint count' '1' (@(Get-RalphHints -SessionId $session).Count)
-Assert-Eq 'hint text' '- [guidance] Prefer small diffs' (Get-RalphHintText -SessionId $session)
+Assert-Eq 'hint count' '1' (@(Get-HahaHints -SessionId $session).Count)
+Assert-Eq 'hint text' '- [guidance] Prefer small diffs' (Get-HahaHintText -SessionId $session)
 
 # 2. Monitor stage in off mode never changes loop behaviour but still injects hints
 Set-Config -SessionId $session -WorkerModel 'wm' -WorkerProvider 'wp' -ReviewerModel 'rm' -ReviewerProvider 'rp' `
     -MaxIterations 10 -CrossModelEnforced $true -WorkerAgent 'goose' -ReviewerAgent 'goose' `
     -DecisionModel 'goose' -DecisionProvider 'goal-tree' -DecisionAgent 'goose' -DecisionStrategy 'goal-tree' `
     -DecisionMode 'off'
-$mon = Invoke-RalphMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
+$mon = Invoke-HahaMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
 Assert-Eq 'off mode action' 'continue' $mon.action
 Assert-Eq 'off mode not interrupted' 'False' $mon.interrupted
 Assert-Eq 'off mode injects hints' '- [guidance] Prefer small diffs' $mon.hintText
 
 # 3. Hybrid mode without a configured provider degrades to continue
 Set-Config -SessionId $session -DecisionMode 'hybrid'
-$mon = Invoke-RalphMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
+$mon = Invoke-HahaMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
 Assert-Eq 'hybrid without provider action' 'continue' $mon.action
 Assert-Eq 'hybrid without provider reason' "decision provider status 'error'" $mon.reason
 
 # 4. Review orchestration in off mode uses only the generative reviewer
-$rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
+$rev = Invoke-HahaReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'no-such-agent'
 Assert-Eq 'off mode review failed (no reviewer)' 'True' $rev.failed
 Assert-Eq 'off mode review has no provider result' '<null>' $rev.providerResult
@@ -140,7 +140,7 @@ Assert-Eq 'metadata history lines' '1' (@(Get-Content $historyFile)).Count
 # ---------------------------------------------------------------------------
 Set-Config -SessionId $session -DecisionMode 'hybrid' -DecisionServiceProvider 'gemini' -DecisionServiceModel 'gemini-decision-1'
 
-$global:RalphStubProviderResult = [ordered]@{
+$global:HahaStubProviderResult = [ordered]@{
     schemaVersion      = 1
     provider           = 'gemini'
     model              = 'gemini-decision-1'
@@ -153,44 +153,44 @@ $global:RalphStubProviderResult = [ordered]@{
     probabilities       = [ordered]@{ ship = 0.02; revise = 0.94; insufficient_evidence = 0.04 }
     fallbackReason      = $null
 }
-$global:RalphStubReviewerOutput = "DECISION: REVISE"
+$global:HahaStubReviewerOutput = "DECISION: REVISE"
 
-function Invoke-RalphDecisionProvider {
+function Invoke-HahaDecisionProvider {
     param($Provider, $Model, $Question, $Options, $Evidence, $Settings)
-    return $global:RalphStubProviderResult
+    return $global:HahaStubProviderResult
 }
 
 function Call-ReviewerLlm {
     param($Task, $Work, $Summary, $Iteration, $SessionId, $ReviewerModel, $ReviewerProvider, $ReviewerAgent,
           $ReviewGuidelines, $IsExisting = $false, $Hints = '', $ForcedDecision = '')
-    return $global:RalphStubReviewerOutput
+    return $global:HahaStubReviewerOutput
 }
 
 # 7a. Reviewer returns REVISE without feedback -> REVISE with empty feedback (no blocking)
-$rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
+$rev = Invoke-HahaReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
 Assert-Eq 'reviewer revise without feedback not blocked' 'False' $rev.blocked
 Assert-Eq 'reviewer revise without feedback decision' 'REVISE' $rev.decision
 Assert-Eq 'reviewer revise without feedback stays empty' '' $rev.feedback
 
 # 7b. Reviewer returns SHIP -> SHIP
-$global:RalphStubReviewerOutput = "DECISION: SHIP"
-$rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
+$global:HahaStubReviewerOutput = "DECISION: SHIP"
+$rev = Invoke-HahaReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
 Assert-Eq 'reviewer ship decision' 'SHIP' $rev.decision
 Assert-Eq 'reviewer ship not blocked' 'False' $rev.blocked
 
 # 7c. Reviewer returns REVISE with actionable feedback -> REVISE with that feedback
-$global:RalphStubReviewerOutput = "DECISION: REVISE`nFEEDBACK: the parser drops the last record"
-$rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
+$global:HahaStubReviewerOutput = "DECISION: REVISE`nFEEDBACK: the parser drops the last record"
+$rev = Invoke-HahaReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
 Assert-Eq 'reviewer revise with feedback decision' 'REVISE' $rev.decision
 Assert-Eq 'reviewer revise with feedback text' 'the parser drops the last record' $rev.feedback
 Assert-Eq 'reviewer revise with feedback not blocked' 'False' $rev.blocked
 
 # 7d. Reviewer returns SHIP -> SHIP (decision provider is a standalone service, not part of review)
-$global:RalphStubReviewerOutput = "DECISION: SHIP"
-$rev = Invoke-RalphReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
+$global:HahaStubReviewerOutput = "DECISION: SHIP"
+$rev = Invoke-HahaReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'goose'
 Assert-Eq 'reviewer confirmed ship' 'SHIP' $rev.decision
 Assert-Eq 'reviewer confirmed ship not blocked' 'False' $rev.blocked

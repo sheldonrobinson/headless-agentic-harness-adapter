@@ -74,7 +74,7 @@ function Resolve-HarnessSettings {
 }
 
 # --- ADAPTER RUN: Headless Haha Loop ----------------------------------------
-function Invoke-RalphHarnessAdapterRun {
+function Invoke-HahaHarnessAdapterRun {
     param(
         [string]$Task,
         [string]$Harness = $script:DefaultHarness,
@@ -132,21 +132,21 @@ function Invoke-RalphHarnessAdapterRun {
         Write-AdapterLog "`n=== Iteration $i / $MaxIterations ==="
 
         # Monitor Work stage
-        $monitorWork = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
+        $monitorWork = Invoke-HahaMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
         if ($monitorWork.interrupted) {
             Write-AdapterLog "[ADAPTER] INTERRUPTED at WORK stage: $($monitorWork.reason)"
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
                 Write-AdapterLog "[ADAPTER] Auto-resolve attempt $attempt/$MaxAutonomousRetries"
-                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
-                $monitorWork = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
+                if ($attempt -eq 1) { Add-HahaHint -SessionId $SessionId -Text "Proceed with the work despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
+                $monitorWork = Invoke-HahaMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
                 if (-not $monitorWork.interrupted) { $resolved = $true; break }
             }
             if (-not $resolved) {
                 Write-AdapterLog "[ADAPTER] Failed to resolve WORK-stage interrupt after $MaxAutonomousRetries attempts."
                 return @{ success = $false; interrupted = $true; stage = 'work'; reason = $monitorWork.reason; sessionId = $SessionId; iteration = $i }
             }
-            $monitorWork = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
+            $monitorWork = Invoke-HahaMonitorStage -SessionId $SessionId -Stage 'work' -Iteration $i -Task $Task -Feedback $feedback -Guidelines $WorkGuidelines
             if ($monitorWork.interrupted) {
                 Write-AdapterLog "[ADAPTER] Still interrupted at WORK stage."
                 return @{ success = $false; interrupted = $true; stage = 'work'; reason = $monitorWork.reason; sessionId = $SessionId; iteration = $i }
@@ -163,7 +163,7 @@ function Invoke-RalphHarnessAdapterRun {
             Write-AdapterLog "[ADAPTER] WORK $workRetryReason on iteration $i"
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Retry the work after $workRetryReason." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
+                if ($attempt -eq 1) { Add-HahaHint -SessionId $SessionId -Text "Retry the work after $workRetryReason." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
                 Start-Sleep -Seconds ([Math]::Min(60, 5 * $attempt))
                 $workerOutput = Call-WorkerLlm -Task $Task -Feedback $feedback -Iteration $i -SessionId $SessionId `
                     -WorkerModel $settings.WorkerModel -WorkerProvider $settings.WorkerProvider -WorkerAgent $settings.Agent `
@@ -191,20 +191,20 @@ function Invoke-RalphHarnessAdapterRun {
         Write-AdapterLog "Work submitted. Summary: $summary"
 
         # Monitor Review stage
-        $monitorReview = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
+        $monitorReview = Invoke-HahaMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
         if ($monitorReview.interrupted) {
             Write-AdapterLog "[ADAPTER] INTERRUPTED at REVIEW stage: $($monitorReview.reason)"
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
-                $monitorReview = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
+                if ($attempt -eq 1) { Add-HahaHint -SessionId $SessionId -Text "Proceed with the review despite the previous interrupt." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
+                $monitorReview = Invoke-HahaMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
                 if (-not $monitorReview.interrupted) { $resolved = $true; break }
             }
             if (-not $resolved) {
                 Write-AdapterLog "[ADAPTER] Failed to resolve REVIEW-stage interrupt after $MaxAutonomousRetries attempts."
                 return @{ success = $false; interrupted = $true; stage = 'review'; reason = $monitorReview.reason; sessionId = $SessionId; iteration = $i }
             }
-            $monitorReview = Invoke-RalphMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
+            $monitorReview = Invoke-HahaMonitorStage -SessionId $SessionId -Stage 'review' -Iteration $i -Task $Task -Work $work -Summary $summary -Feedback $feedback -Guidelines $ReviewGuidelines
             if ($monitorReview.interrupted) {
                 Write-AdapterLog "[ADAPTER] Still interrupted at REVIEW stage."
                 return @{ success = $false; interrupted = $true; stage = 'review'; reason = $monitorReview.reason; sessionId = $SessionId; iteration = $i }
@@ -212,7 +212,7 @@ function Invoke-RalphHarnessAdapterRun {
         }
 
         # Reviewer
-        $reviewResult = Invoke-RalphReview -Task $Task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $SessionId `
+        $reviewResult = Invoke-HahaReview -Task $Task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $SessionId `
             -ReviewerModel $settings.ReviewerModel -ReviewerProvider $settings.ReviewerProvider -ReviewerAgent $settings.Agent `
             -ReviewGuidelines $ReviewGuidelines -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
 
@@ -220,9 +220,9 @@ function Invoke-RalphHarnessAdapterRun {
             Write-AdapterLog "[ADAPTER] REVIEW phase failed on iteration $i."
             $resolved = $false
             for ($attempt = 1; $attempt -le $MaxAutonomousRetries; $attempt++) {
-                if ($attempt -eq 1) { Add-RalphHint -SessionId $SessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
+                if ($attempt -eq 1) { Add-HahaHint -SessionId $SessionId -Text "Retry the review after a rate limit." -Type 'guidance' -Source 'autonomous-resolver' | Out-Null }
                 Start-Sleep -Seconds ([Math]::Min(60, 5 * $attempt))
-                $reviewResult = Invoke-RalphReview -Task $Task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $SessionId `
+                $reviewResult = Invoke-HahaReview -Task $Task -Work $work -Summary $summary -Feedback $feedback -Iteration $i -SessionId $SessionId `
                     -ReviewerModel $settings.ReviewerModel -ReviewerProvider $settings.ReviewerProvider -ReviewerAgent $settings.Agent `
                     -ReviewGuidelines $ReviewGuidelines -IsExisting ($i -gt 1) -Hints $monitorReview.hintText
                 if (-not $reviewResult.failed) { $resolved = $true; break }
@@ -310,7 +310,7 @@ function Invoke-HahaHarnessAdapterRunMulti {
 
     $hahaPath = Join-Path (Get-AdapterVar 'ScriptDir' (Split-Path -Parent $PSCommandPath)) 'haha.ps1'
     $adapterPath = $PSCommandPath
-    $stateBase = Get-AdapterVar 'RalphStateBase' $env:Haha_STATE_BASE
+    $stateBase = Get-AdapterVar 'HahaStateBase' $env:Haha_STATE_BASE
     if (-not $stateBase) { $stateBase = Join-Path (Get-AdapterVar 'Workspace' (Get-Location).Path) '.Haha' }
     $logDir = Join-Path $stateBase 'adapter-logs'
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null
@@ -342,7 +342,7 @@ function Invoke-HahaHarnessAdapterRunMulti {
             }
             Invoke-Expression $prefix
             . $AdapterPath
-            Invoke-RalphHarnessAdapterRun -Task $Task -Harness $Harness -MaxIterations $MaxIterations `
+            Invoke-HahaHarnessAdapterRun -Task $Task -Harness $Harness -MaxIterations $MaxIterations `
                 -MaxAutonomousRetries $MaxAutonomousRetries -WorkGuidelines $WorkGuidelines `
                 -ReviewGuidelines $ReviewGuidelines -SessionId $SessionId -Tier $Tier
         } -ArgumentList $Task, $sessionId, $h, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $hahaPath, $adapterPath, $stateBase, $scriptDirLine, $realScriptDir, $logFile
@@ -399,7 +399,7 @@ function Invoke-HahaHarnessAdapterRunMulti {
 # Export only when loaded as a real module; dot-sourced contexts (MCP handlers,
 # Start-Job workers) keep the functions in the caller's scope instead.
 if ($MyInvocation.MyCommand.ScriptBlock.Module) {
-    Export-ModuleMember -Function Invoke-RalphHarnessAdapterRun, Invoke-HahaHarnessAdapterRunMulti, Resolve-HarnessSettings
+    Export-ModuleMember -Function Invoke-HahaHarnessAdapterRun, Invoke-HahaHarnessAdapterRunMulti, Resolve-HarnessSettings
 }
 
 

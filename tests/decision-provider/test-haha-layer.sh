@@ -49,24 +49,24 @@ echo "== bash Haha decision layer =="
 # 1. Hints are stored and rendered
 HINT=$(add_Haha_hint "${SESSION}" "Prefer small diffs" "guidance" "manual")
 assert_eq "hint id present" "true" "$(printf '%s' "${HINT}" | jq -r '(.id // "") | length > 0')"
-assert_eq "hint count" "1" "$(get_Haha_hints "${SESSION}" | jq -r 'length')"
-assert_eq "hint text" "- [guidance] Prefer small diffs" "$(get_Haha_hint_text "${SESSION}")"
+assert_eq "hint count" "1" "$(get_haha_hints "${SESSION}" | jq -r 'length')"
+assert_eq "hint text" "- [guidance] Prefer small diffs" "$(get_haha_hint_text "${SESSION}")"
 
 # 2. Monitor stage in off mode never changes loop behaviour but still injects hints
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "off" "" "" "0.95" "0.80" "30"
-MON=$(invoke_Haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
+MON=$(invoke_haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
 assert_eq "off mode action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
 assert_eq "off mode not interrupted" "false" "$(printf '%s' "${MON}" | jq -r '.interrupted')"
 assert_eq "off mode injects hints" "- [guidance] Prefer small diffs" "$(printf '%s' "${MON}" | jq -r '.hintText')"
 
 # 3. Hybrid mode without a configured provider degrades to continue
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "" "" "0.95" "0.80" "30"
-MON=$(invoke_Haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
+MON=$(invoke_haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
 assert_eq "hybrid without provider action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
 assert_eq "hybrid without provider reason" "decision provider status error" "$(printf '%s' "${MON}" | jq -r '.reason')"
 
 # 4. Review orchestration in off mode uses only the generative reviewer
-REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "off mode review failed (no reviewer)" "true" "$(printf '%s' "${REV}" | jq -r '.failed')"
 assert_eq "off mode review has no provider result" "null" "$(printf '%s' "${REV}" | jq -r '.providerResult')"
 assert_eq "off mode review not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
@@ -117,28 +117,28 @@ dp_invoke() { printf '%s' "${STUB_PROVIDER_RESULT}"; }
 call_llm_reviewer() { printf '%s\n' "${STUB_REVIEWER_OUTPUT}"; }
 
 # 8a. Reviewer returns REVISE without feedback -> REVISE with empty feedback (no blocking)
-REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer revise without feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 assert_eq "reviewer revise without feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer revise without feedback stays empty" "" "$(printf '%s' "${REV}" | jq -r '.feedback')"
 
 # 8b. Reviewer returns SHIP -> SHIP
 STUB_REVIEWER_OUTPUT="DECISION: SHIP"
-REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer ship decision" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer ship not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
 # 8c. Reviewer returns REVISE with actionable feedback -> REVISE with that feedback
 STUB_REVIEWER_OUTPUT="DECISION: REVISE
 FEEDBACK: the parser drops the last record"
-REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer revise with feedback decision" "REVISE" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer revise with feedback text" "the parser drops the last record" "$(printf '%s' "${REV}" | jq -r '.feedback')"
 assert_eq "reviewer revise with feedback not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
 # 8d. Reviewer returns SHIP -> SHIP (decision provider is a standalone service, not part of review)
 STUB_REVIEWER_OUTPUT="DECISION: SHIP"
-REV=$(invoke_Haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
+REV=$(invoke_haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
 assert_eq "reviewer confirmed ship" "SHIP" "$(printf '%s' "${REV}" | jq -r '.decision')"
 assert_eq "reviewer confirmed ship not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 assert_eq "reviewer confirmed ship agreement is null" "null" "$(printf '%s' "${REV}" | jq -r '.agreement')"
@@ -366,7 +366,7 @@ assert_eq "multi result session ids" "multi-ok-test-0|multi-ok-test-1" \
     "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].sessionId] | join("|")')"
 
 ENGINE_FNS_OK="yes"
-for _fn in call_llm_worker parse_worker_output invoke_Haha_monitor_stage invoke_Haha_review; do
+for _fn in call_llm_worker parse_worker_output invoke_haha_monitor_stage invoke_haha_review; do
     if ! command -v "${_fn}" >/dev/null 2>&1; then ENGINE_FNS_OK="no"; fi
 done
 assert_eq "adapter engine functions exist" "yes" "${ENGINE_FNS_OK}"
