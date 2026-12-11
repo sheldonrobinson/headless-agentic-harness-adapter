@@ -25,7 +25,7 @@ fi
 # =============================================================================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MCP_SERVER_NAME="Haha"
-MCP_SERVER_VERSION="1.2.3"
+MCP_SERVER_VERSION="1.3.0"
 # The repository VERSION file is the single source of truth for the package
 # version. The literal above is only a fallback for packaged layouts where the
 # VERSION file is not shipped alongside the engine.
