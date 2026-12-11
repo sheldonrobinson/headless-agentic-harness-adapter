@@ -269,14 +269,18 @@ assert_eq "profile spec rejects unknown harness" "1" \
 
 # The families expose ultra/pro/lite, so the tier ladder is filtered down to
 # the tiers the active harness actually has.
+# The tier list is captured once and matched without `grep -q`: `grep -q`
+# exits on the first match and closes the pipe, which makes the producing
+# `printf` fail with "write error: Broken pipe" on Linux.
+HAHA_FAMILY_TIERS="$(harness_tiers 'nvidia/goose/nvidia')"
 assert_eq "family harness exposes ultra tier" "yes" \
-    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx ultra && echo yes || echo no)"
+    "$(printf '%s\n' "${HAHA_FAMILY_TIERS}" | grep -x ultra >/dev/null && echo yes || echo no)"
 assert_eq "family harness exposes pro tier" "yes" \
-    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx pro && echo yes || echo no)"
+    "$(printf '%s\n' "${HAHA_FAMILY_TIERS}" | grep -x pro >/dev/null && echo yes || echo no)"
 assert_eq "family harness exposes lite tier" "yes" \
-    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx lite && echo yes || echo no)"
+    "$(printf '%s\n' "${HAHA_FAMILY_TIERS}" | grep -x lite >/dev/null && echo yes || echo no)"
 assert_eq "family harness has no plus tier" "no" \
-    "$(harness_tiers 'nvidia/goose/nvidia' | grep -qx plus && echo yes || echo no)"
+    "$(printf '%s\n' "${HAHA_FAMILY_TIERS}" | grep -x plus >/dev/null && echo yes || echo no)"
 
 # Adaptive switching only understands harness|tier specs; the legacy static
 # profile names are gone.
@@ -352,11 +356,16 @@ assert_eq "multi rejects unknown harness" "false" "$(printf '%s' "${MULTI_FAIL}"
 assert_eq "multi unknown harness error" "Unknown harness: not-a/harness" "$(printf '%s' "${MULTI_FAIL}" | jq -r '.error // empty')"
 
 # Stub the single-run adapter to verify concurrent aggregation without LLM calls.
-invoke_haha_harness_adapter_run() {
-    echo "{\"success\":true,\"decision\":\"SHIP\",\"sessionId\":\"$7\",\"iterations\":1,\"feedback\":\"\"}"
-    return 0
-}
-MULTI_OK=$(invoke_haha_harness_adapter_run_multi "anthropic/claude-code openai/codex" "demo task" 1 1 "" "" "multi-ok-test" 2>/dev/null || true)
+# The stub lives in a subshell so it never leaks into the rest of the suite and
+# so the override is always visible to the multi-run worker (which runs the
+# per-harness job as a subshell of this shell).
+MULTI_OK=$( {
+    invoke_haha_harness_adapter_run() {
+        echo "{\"success\":true,\"decision\":\"SHIP\",\"sessionId\":\"$7\",\"iterations\":1,\"feedback\":\"\"}"
+        return 0
+    }
+    invoke_haha_harness_adapter_run_multi "anthropic/claude-code openai/codex" "demo task" 1 1 "" "" "multi-ok-test"
+} 2>/dev/null || true )
 assert_eq "multi total harnesses" "2" "$(printf '%s' "${MULTI_OK}" | jq -r '.totalHarnesses')"
 assert_eq "multi succeeded harnesses" "2" "$(printf '%s' "${MULTI_OK}" | jq -r '.succeededHarnesses')"
 assert_eq "multi aggregate success" "true" "$(printf '%s' "${MULTI_OK}" | jq -r '.success')"
@@ -364,6 +373,23 @@ assert_eq "multi result harness order" "anthropic/claude-code|openai/codex" \
     "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].harness] | join("|")')"
 assert_eq "multi result session ids" "multi-ok-test-0|multi-ok-test-1" \
     "$(printf '%s' "${MULTI_OK}" | jq -r '[.results[].sessionId] | join("|")')"
+
+# A worker that overruns the timeout must be reported as timed out instead of
+# silently succeeding. This also covers the process-group kill that terminates
+# the worker tree.
+MULTI_TIMEOUT=$( {
+    invoke_haha_harness_adapter_run() {
+        sleep 20
+        echo '{"success":true,"decision":"SHIP"}'
+        return 0
+    }
+    invoke_haha_harness_adapter_run_multi "anthropic/claude-code" "demo task" 1 1 "" "" "multi-timeout-test" ultra 0 1
+} 2>/dev/null || true )
+assert_eq "multi timeout aggregate flag" "true" "$(printf '%s' "${MULTI_TIMEOUT}" | jq -r '.timedOut')"
+assert_eq "multi timeout result flag" "true" "$(printf '%s' "${MULTI_TIMEOUT}" | jq -r '.results[0].timedOut')"
+assert_eq "multi timeout aggregate success" "false" "$(printf '%s' "${MULTI_TIMEOUT}" | jq -r '.success')"
+assert_eq "multi timeout result error" "timeout after 1 seconds" \
+    "$(printf '%s' "${MULTI_TIMEOUT}" | jq -r '.results[0].result.error')"
 
 ENGINE_FNS_OK="yes"
 for _fn in call_llm_worker parse_worker_output invoke_haha_monitor_stage invoke_haha_review; do

@@ -424,13 +424,33 @@ invoke_haha_harness_adapter_run_multi() {
     fi
     local _mha_tmpdir
     _mha_tmpdir="$(mktemp -d 2>/dev/null || mktemp -d -t haha-multi)"
-    trap 'rm -rf "${_mha_tmpdir}"' RETURN
+    # Capture the caller's job-control mode before the trap is installed, so
+    # the trap can always restore the exact prior state. Job control is
+    # toggled below to give each worker its own process group.
+    _HAHA_ADAPTER_MONITOR_PREV="off"
+    case "$-" in *m*) _HAHA_ADAPTER_MONITOR_PREV="on";; esac
+    trap 'case "${_HAHA_ADAPTER_MONITOR_PREV:-off}" in on) set -m ;; *) set +m ;; esac; rm -rf "${_mha_tmpdir}"' RETURN
     local _mha_log_dir="${HAHA_STATE_BASE}/adapter-logs"
     mkdir -p "${_mha_log_dir}"
     # Log lifecycle: drop logs older than 7 days, then enforce a total size cap
     # so a long-running workspace cannot fill the disk with adapter logs.
     find "${_mha_log_dir}" -type f -name '*.log' -mtime +7 -delete 2>/dev/null || true
     adapter_prune_logs_by_size "${_mha_log_dir}"
+
+    # Worker process-group isolation.
+    #
+    # `setsid` can only exec a real executable, never a shell function, and the
+    # per-harness worker is a shell function that depends on the engine state
+    # loaded into this shell (worker/reviewer/monitor helpers live in
+    # haha.sh). Invoking it through `setsid` therefore failed on every host
+    # that provides setsid - i.e. all Linux hosts: the worker never started,
+    # the result file stayed empty and every harness reported "no result".
+    #
+    # Bash job control solves this instead: with monitor mode enabled a
+    # background job is placed in its own process group, so a timeout can kill
+    # the whole tree with `kill -- -<pid>`, while the worker still runs as a
+    # subshell of this shell and sees every function and variable.
+    set -m 2>/dev/null || true
 
     local _mha_pids=()
     local _mha_started=()
@@ -442,21 +462,21 @@ invoke_haha_harness_adapter_run_multi() {
         local _mha_session_id="${_mha_session_prefix}-${_mha_i}"
         local _mha_result_file="${_mha_tmpdir}/result_${_mha_i}.json"
         local _mha_log_file="${_mha_log_dir}/${_mha_session_id}.log"
-        if command -v setsid >/dev/null 2>&1; then
-            setsid invoke_haha_harness_adapter_run \
-                "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
-                "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" "${_mha_tier}" \
-                > "${_mha_result_file}" 2> "${_mha_log_file}" &
-        else
-            invoke_haha_harness_adapter_run \
-                "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
-                "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" "${_mha_tier}" \
-                > "${_mha_result_file}" 2> "${_mha_log_file}" &
-        fi
+        invoke_haha_harness_adapter_run \
+            "${_mha_task}" "${_mha_h}" "${_mha_max_iter}" "${_mha_max_autonomous_retries}" \
+            "${_mha_wg}" "${_mha_rg}" "${_mha_session_id}" "${_mha_tier}" \
+            > "${_mha_result_file}" 2> "${_mha_log_file}" &
         _mha_pids+=("$!")
         _mha_started+=("${SECONDS}")
         _mha_i=$((_mha_i + 1))
     done
+
+    # Restore the caller's job-control mode before waiting, so completed jobs
+    # do not emit job-status notifications on stderr.
+    case "${_HAHA_ADAPTER_MONITOR_PREV}" in
+        on) set -m ;;
+        *) set +m ;;
+    esac
 
     local _mha_results=()
     local _mha_durations=()
