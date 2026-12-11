@@ -60,6 +60,24 @@ foreach ($pkg in $serverObj.packages) {
 }
 Assert-Eq 'server.json release identifiers use the version' 'True' $identifiersOk
 
+# --- Display name / title contract -------------------------------------------
+# The packaging scripts regenerate server.json from scratch, so the title they
+# emit must match the checked-in manifest. Otherwise the next release build
+# silently reverts the title to whatever the script hardcodes.
+$registryTitle = 'Headless Agentic Harness Adapter'
+Assert-Eq 'server.json title' $registryTitle ([string]$serverObj.title)
+Assert-Eq 'mcpb display name (sh)' "$registryTitle (Bash)" `
+    ([string](Get-Content -LiteralPath (Join-Path $RepoRoot 'packaging\mcpb\manifest.sh.json') -Raw | ConvertFrom-Json).display_name)
+Assert-Eq 'mcpb display name (pwsh)' "$registryTitle (PowerShell)" `
+    ([string](Get-Content -LiteralPath (Join-Path $RepoRoot 'packaging\mcpb\manifest.pwsh.json') -Raw | ConvertFrom-Json).display_name)
+
+$shPackaging = Get-Content -LiteralPath (Join-Path $RepoRoot 'bin\package-mcpb.sh') -Raw
+$pwshPackaging = Get-Content -LiteralPath (Join-Path $RepoRoot 'bin\package-mcpb.ps1') -Raw
+Assert-Eq 'bash packaging script emits the same title' '1' `
+    ([regex]::Matches($shPackaging, '"title":\s*"' + [regex]::Escape($registryTitle) + '"').Count)
+Assert-Eq 'powershell packaging script emits the same title' '1' `
+    ([regex]::Matches($pwshPackaging, 'title\s*=\s*"' + [regex]::Escape($registryTitle) + '"').Count)
+
 # The engine must report the VERSION file value as its MCP server version.
 $requests = @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'

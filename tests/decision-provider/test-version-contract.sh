@@ -40,6 +40,19 @@ assert_eq "packaging manifest (pwsh) version" "${VERSION}" "$(jq -r '.version' "
 assert_eq "server.json package versions" "${VERSION}" "$(jq -r '[.packages[].version] | unique | join(",")' "${REPO_ROOT}/server.json")"
 assert_eq "server.json release identifiers use the version" "true" "$(jq -r --arg v "${VERSION}" 'all(.packages[].identifier; contains("/v" + $v + "/"))' "${REPO_ROOT}/server.json")"
 
+# --- Display name / title contract -------------------------------------------
+# The packaging scripts regenerate server.json from scratch, so the title they
+# emit must match the checked-in manifest. Otherwise the next release build
+# silently reverts the title to whatever the script hardcodes.
+REGISTRY_TITLE="Headless Agentic Harness Adapter"
+assert_eq "server.json title" "${REGISTRY_TITLE}" "$(jq -r '.title' "${REPO_ROOT}/server.json")"
+assert_eq "mcpb display name (sh)" "${REGISTRY_TITLE} (Bash)" "$(jq -r '.display_name' "${REPO_ROOT}/packaging/mcpb/manifest.sh.json")"
+assert_eq "mcpb display name (pwsh)" "${REGISTRY_TITLE} (PowerShell)" "$(jq -r '.display_name' "${REPO_ROOT}/packaging/mcpb/manifest.pwsh.json")"
+assert_eq "bash packaging script emits the same title" "1" \
+    "$(grep -cE "\"title\":[[:space:]]*\"${REGISTRY_TITLE}\"" "${REPO_ROOT}/bin/package-mcpb.sh")"
+assert_eq "powershell packaging script emits the same title" "1" \
+    "$(grep -cE "title[[:space:]]*=[[:space:]]*\"${REGISTRY_TITLE}\"" "${REPO_ROOT}/bin/package-mcpb.ps1")"
+
 # The engines must report the VERSION file value as their MCP server version.
 ENGINE_VERSION=$(printf '%s\n' \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \

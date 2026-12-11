@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "haha.sh",
-  "display_name": "Haha Wiggum Loop (Bash)",
+  "display_name": "Headless Agentic Harness Adapter (Bash)",
   "version": "1.2.3",
   "description": "Autonomous iterative AI development MCP server (Bash edition for Linux/macOS) with spec-driven worker/reviewer SHIP/REVISE loops and the goal-tree decision model (COMPLETE / REVISIT / INDETERMINATE).",
   "author": {

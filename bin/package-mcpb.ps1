@@ -274,7 +274,7 @@ try {
     $serverManifest = [ordered]@{
         "`$schema"    = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
         name          = "io.github.$RepoOwner/$RepoName"
-        title         = "Haha Wiggum Loop"
+        title         = "Headless Agentic Harness Adapter"
         description   = "Autonomous iterative AI development MCP server with spec-driven worker/reviewer SHIP/REVISE loops."
         version       = $Version
         websiteUrl    = "https://$RepoOwner.github.io/$RepoName"
