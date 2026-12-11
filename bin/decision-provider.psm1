@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    decision-provider.psm1 - Optional typed Decisions API provider layer for the Ralph Loop.
+    decision-provider.psm1 - Optional typed Decisions API provider layer for the Haha Loop.
 
 .DESCRIPTION
-    This module implements the SEPARATE, OPTIONAL decision-provider layer that wraps Ralph's
+    This module implements the SEPARATE, OPTIONAL decision-provider layer that wraps Haha's
     existing generative review flow. It is intentionally NOT a reviewer model: Decisions APIs
-    return typed judgments and probabilities, never the actionable written feedback Ralph
+    return typed judgments and probabilities, never the actionable written feedback Haha
     requires on REVISE. The generative reviewer therefore remains responsible for feedback,
     confirmation and fallback.
 
@@ -122,8 +122,22 @@ function Get-CdpEnvBool {
 function Get-HahaDecisionEnv {
     param([string]$Suffix, [string]$Default = '')
     $v = [Environment]::GetEnvironmentVariable("HAHA_DECISION_$Suffix")
+    if ([string]::IsNullOrEmpty($v)) {
+        # Deprecated mixed-case alias (Haha_DECISION_*) - honoured for one cycle.
+        $v = [Environment]::GetEnvironmentVariable("Haha_DECISION_$Suffix")
+    }
     if ($null -ne $v -and $v -ne '') { return $v }
     return $Default
+}
+
+function Get-HahaDecisionQuestion {
+    <#
+    .SYNOPSIS
+    Canonical decision question identifiers shared by the engine and provider layer.
+    #>
+    param([ValidateSet('review', 'monitor')][string]$Name = 'review')
+    if ($Name -eq 'monitor') { return $script:MonitorQuestion }
+    return $script:ReviewQuestion
 }
 
 function ConvertTo-NormalizedDecisionProvider {
@@ -209,6 +223,7 @@ function Get-DecisionProviderSettings {
 
     $provider = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceProvider') ''
     if (-not $provider) { $provider = Get-HahaDecisionEnv 'PROVIDER' '' }
+    $providerAlias = [string]$provider
     $provider = ConvertTo-NormalizedDecisionProvider $provider
     $agentName = Get-CdpValue (Get-CdpProp -Object $Config -Name 'workerAgent') ''
     if (-not $agentName) { $agentName = Get-CdpValue (Get-CdpProp -Object $Config -Name 'reviewerAgent') 'goose' }
@@ -291,6 +306,8 @@ function Get-DecisionProviderSettings {
     return [ordered]@{
         mode                    = $mode
         provider                = $provider
+        normalizedProvider      = $provider
+        alias                   = $providerAlias
         displayName             = Get-DecisionProviderDisplayName $provider
         fallbackReason          = $fallbackReason
         agent                   = $agentName
@@ -1325,6 +1342,7 @@ function Invoke-HahaDecisionProvider {
 Export-ModuleMember -Function @(
     'Get-DecisionProviderSettings',
     'Get-HahaDecisionEnv',
+    'Get-HahaDecisionQuestion',
     'ConvertTo-NormalizedDecisionProvider',
     'Get-DecisionProviderDisplayName',
     'Get-DecisionAgentForSettings',

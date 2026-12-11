@@ -89,7 +89,7 @@ Models:
 # GitHub Copilot (Microsoft)
 Name: copilot
 provider: microsoft
-api-key: GITHUB_TOKEN
+api-key: COPILOT_GITHUB_TOKEN
 Documentation:
   - https://docs.github.com/en/copilot
   - https://github.com/features/copilot
@@ -112,7 +112,7 @@ Documentation:
 ### Decisions API
 Provider: Microsoft
 CLI: copilot
-api-key: GITHUB_TOKEN
+api-key: COPILOT_GITHUB_TOKEN
 URL: http://api.individual.githubcopilot.com/v1/decisions
 Source:  https://github.com/github/copilot-cli
 Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
@@ -151,34 +151,34 @@ Documentation: https://opencode.ai/docs/api#tag-generate
 Models:
  - jev-1.13-free, free
 
-# Pi
-Name: pi
+# oh-my-pi
+Name: oh-my-pi
 provider: openrouter
 api-key: OPENROUTER_API_KEY
 Documentation:
-  - https://docs.pi.dev/latest
+  - https://omp.sh/docs
   - https://openrouter.ai/docs/
 Models:
  - meta/muse-ember-1.1:free, capable, free
  - recursive/flint-v1.1:free, efficient, free
  - liquid/lfm-3-1.7b:free, fast, free
 ### Agent Harness
-CLI: pi
-Source: https://github.com/earendil-works/pi
-Documentation: https://docs.pi.dev/latest/cli
+CLI: omp
+Source: https://github.com/can1357/oh-my-pi
+Documentation: https://omp.sh/docs/cli
 ### REST API
 URL: https://openrouter.ai/api/
-CLI: pi
+CLI: omp
 api-family: Response
-Source: https://github.com/earendil-works/pi
+Source: https://github.com/can1357/oh-my-pi
 Documentation:
   - https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
-CLI: pi
+CLI: jev-cli
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
-Source:  https://github.com/earendil-works/pi
+Source:  https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
   - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free?view=api
@@ -563,7 +563,7 @@ Models: vllm-sr/d3-mini
 ### Microsoft
 Provider: Microsoft
 CLI: copilot
-api-key: GITHUB_TOKEN
+api-key: COPILOT_GITHUB_TOKEN
 URL: http://api.individual.githubcopilot.com/v1/decisions
 Source:  https://github.com/github/copilot-cli
 Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
@@ -609,7 +609,7 @@ Models:
 | codex        | OpenAI                                   | openai                                                                                                              |
 | copilot      | Microsoft                                | microsoft                                                                                                           |
 | antigravity  | Google                                   | google                                                                                                              |
-| pi           | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| oh-my-pi     | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
 | opencode     | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
 | codewhale    | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
 | goose        | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |

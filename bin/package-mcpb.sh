@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env sh
+#!/usr/bin/env sh
 # =============================================================================
 # package-mcpb.sh (POSIX sh compliant)
 # Builds multi-package MCPB bundles (Haha.sh.mcpb and
@@ -58,10 +58,15 @@ EOF
 done
 
 if [ -z "${VERSION}" ]; then
-    if [ -f "${REPO_ROOT}/plugin.json" ] && command -v jq >/dev/null 2>&1; then
-        VERSION="$(jq -r '.version // "1.1.0"' "${REPO_ROOT}/plugin.json")"
-    else
-        VERSION="1.1.0"
+    # The repository VERSION file is the single source of truth.
+    if [ -f "${REPO_ROOT}/VERSION" ]; then
+        VERSION="$(tr -d '[:space:]' < "${REPO_ROOT}/VERSION")"
+    fi
+    if [ -z "${VERSION}" ] && [ -f "${REPO_ROOT}/plugin.json" ] && command -v jq >/dev/null 2>&1; then
+        VERSION="$(jq -r '.version // empty' "${REPO_ROOT}/plugin.json")"
+    fi
+    if [ -z "${VERSION}" ]; then
+        VERSION="1.2.3"
     fi
 fi
 
@@ -116,8 +121,8 @@ render_platform_mcp_json() {
             "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${PLUGIN_ROOT}/bin/haha.ps1", "--stdio"],
             "cwd": "${PLUGIN_ROOT}",
             "env": {
-                "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
-                "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+                "HAHA_STATE_BASE": "${PLUGIN_DATA}/state",
+                "HAHA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
             }
         }' > "${dest_path}"
     elif command -v jq >/dev/null 2>&1; then
@@ -192,17 +197,18 @@ for rel in \
     "bin/haha-harness-adapter.sh" \
     "bin/script-runner" \
     "bin/script-runner.sh" \
-    "skills/Haha/SKILL.md" \
-    "skills/Haha/references/checklist.md" \
-    "skills/Haha/references/spec-template.md" \
-    "skills/Haha/scripts/setup-Haha-loop.sh" \
-    "skills/Haha/scripts/start-http-server.sh" \
-    "io.github.sheldonrobinson.Haha/hooks/hooks.json" \
-    "io.github.sheldonrobinson.Haha/hooks/stop-hook.sh" \
-    "io.github.sheldonrobinson.Haha/commands/Haha-loop.md" \
-    "io.github.sheldonrobinson.Haha/commands/cancel-Haha.md" \
-    "io.github.sheldonrobinson.Haha/commands/help.md" \
+    "skills/haha/SKILL.md" \
+    "skills/haha/references/checklist.md" \
+    "skills/haha/references/spec-template.md" \
+    "skills/haha/scripts/setup-haha.sh" \
+    "skills/haha/scripts/start-http-server.sh" \
+    "io.github.sheldonrobinson.haha/hooks/hooks.json" \
+    "io.github.sheldonrobinson.haha/hooks/stop-hook.sh" \
+    "io.github.sheldonrobinson.haha/commands/haha-loop.md" \
+    "io.github.sheldonrobinson.haha/commands/cancel-haha.md" \
+    "io.github.sheldonrobinson.haha/commands/help.md" \
     "plugin.json" \
+    "VERSION" \
     "LICENSE" \
     "README.md"
 do
@@ -235,17 +241,18 @@ for rel in \
     "bin/script-runner" \
     "bin/script-runner.ps1" \
     "bin/script-runner.cmd" \
-    "skills/Haha/SKILL.md" \
-    "skills/Haha/references/checklist.md" \
-    "skills/Haha/references/spec-template.md" \
-    "skills/Haha/scripts/setup-Haha-loop.ps1" \
-    "skills/Haha/scripts/start-http-server.ps1" \
-    "io.github.sheldonrobinson.Haha/hooks/hooks.json" \
-    "io.github.sheldonrobinson.Haha/hooks/stop-hook.ps1" \
-    "io.github.sheldonrobinson.Haha/commands/Haha-loop.md" \
-    "io.github.sheldonrobinson.Haha/commands/cancel-Haha.md" \
-    "io.github.sheldonrobinson.Haha/commands/help.md" \
+    "skills/haha/SKILL.md" \
+    "skills/haha/references/checklist.md" \
+    "skills/haha/references/spec-template.md" \
+    "skills/haha/scripts/setup-haha.ps1" \
+    "skills/haha/scripts/start-http-server.ps1" \
+    "io.github.sheldonrobinson.haha/hooks/hooks.json" \
+    "io.github.sheldonrobinson.haha/hooks/stop-hook.ps1" \
+    "io.github.sheldonrobinson.haha/commands/haha-loop.md" \
+    "io.github.sheldonrobinson.haha/commands/cancel-haha.md" \
+    "io.github.sheldonrobinson.haha/commands/help.md" \
     "plugin.json" \
+    "VERSION" \
     "LICENSE" \
     "README.md"
 do
@@ -293,12 +300,12 @@ cat > "${SERVER_JSON_PATH}" <<EOF
       ],
       "environmentVariables": [
         {
-          "name": "Haha_STATE_BASE",
+          "name": "HAHA_STATE_BASE",
           "description": "Directory path where active Haha Loop state and iteration history are stored",
           "isRequired": false
         },
         {
-          "name": "Haha_RECIPE_DIR",
+          "name": "HAHA_RECIPE_DIR",
           "description": "Directory path containing workflow recipe JSON files",
           "isRequired": false
         }
@@ -322,12 +329,12 @@ cat > "${SERVER_JSON_PATH}" <<EOF
       ],
       "environmentVariables": [
         {
-          "name": "Haha_STATE_BASE",
+          "name": "HAHA_STATE_BASE",
           "description": "Directory path where active Haha Loop state and iteration history are stored",
           "isRequired": false
         },
         {
-          "name": "Haha_RECIPE_DIR",
+          "name": "HAHA_RECIPE_DIR",
           "description": "Directory path containing workflow recipe JSON files",
           "isRequired": false
         }

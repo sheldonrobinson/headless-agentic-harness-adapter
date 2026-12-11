@@ -1,0 +1,17 @@
+{
+  "provider": "typesafe",
+  "model": "jev-latest",
+  "apiKeyEnv": "TYPESAFE_API_KEY",
+  "endpoint": "https://api.typesafe.ai/v1/systemone",
+  "authHeader": "Authorization: Bearer ",
+  "bodyAssertions": [
+    { "path": ".model", "expected": "jev-latest" },
+    { "path": ".questions | type", "expected": "object" },
+    { "path": ".questions.haha_review.type", "expected": "choice" },
+    { "path": ".questions.haha_review.criteria | has(\"ship\")", "expected": "true" },
+    { "path": ".questions.haha_review.criteria.ship", "expected": "All acceptance criteria are supported by the supplied evidence; no revision is needed" },
+    { "path": ".questions.haha_review.criteria | length", "expected": "3" },
+    { "path": ".state | type", "expected": "string" },
+    { "path": ".input", "expected": null }
+  ]
+}

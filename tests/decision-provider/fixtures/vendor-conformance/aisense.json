@@ -1,0 +1,15 @@
+{
+  "provider": "aisense",
+  "model": "rules",
+  "apiKeyEnv": "",
+  "endpoint": "https://aisenseapi.com/services/v1/decide",
+  "authHeader": null,
+  "bodyAssertions": [
+    { "path": ".model", "expected": "rules" },
+    { "path": ".questions | type", "expected": "array" },
+    { "path": ".questions[0].type", "expected": "choice" },
+    { "path": ".questions[0].name", "expected": "haha_review" },
+    { "path": ".questions[0].choices | length", "expected": "3" },
+    { "path": ".questions[0].choices[0].value", "expected": "ship" }
+  ]
+}

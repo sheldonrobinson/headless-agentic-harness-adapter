@@ -1,0 +1,78 @@
+#!/usr/bin/env pwsh
+# Version contract test (PowerShell).
+#
+# The repository VERSION file is the single source of truth for the package
+# version. Every manifest and both engines must agree with it, otherwise the
+# published artifacts drift from the source tree.
+#
+# Usage: pwsh -File tests/decision-provider/test-version-contract.ps1
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$TestDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = (Resolve-Path (Join-Path $TestDir '..\..')).Path
+
+$script:Pass = 0
+$script:Fail = 0
+
+function Assert-Eq {
+    param([string]$Name, $Expected, $Actual)
+    $e = if ($null -eq $Expected) { '<null>' } else { [string]$Expected }
+    $a = if ($null -eq $Actual) { '<null>' } else { [string]$Actual }
+    if ($e -eq $a) {
+        $script:Pass++
+        Write-Output "  ok   $Name"
+    }
+    else {
+        $script:Fail++
+        Write-Output "  FAIL $Name : expected '$e' but got '$a'"
+    }
+}
+
+Write-Output '== powershell version contract =='
+
+$versionFile = Join-Path $RepoRoot 'VERSION'
+Assert-Eq 'VERSION file exists' 'True' (Test-Path -LiteralPath $versionFile)
+
+$version = ((Get-Content -LiteralPath $versionFile -Raw) -replace '\s', '')
+Assert-Eq 'VERSION is a semantic version' 'True' ([bool]($version -match '^\d+\.\d+\.\d+([-.+][0-9A-Za-z.-]+)?$'))
+
+function Get-JsonVersion {
+    param([string]$RelativePath)
+    $obj = Get-Content -LiteralPath (Join-Path $RepoRoot $RelativePath) -Raw | ConvertFrom-Json
+    return [string]$obj.version
+}
+
+Assert-Eq 'plugin.json version' $version (Get-JsonVersion 'plugin.json')
+Assert-Eq 'server.json version' $version (Get-JsonVersion 'server.json')
+Assert-Eq 'bpkg.json version' $version (Get-JsonVersion 'bpkg.json')
+Assert-Eq 'packaging manifest (sh) version' $version (Get-JsonVersion 'packaging\mcpb\manifest.sh.json')
+Assert-Eq 'packaging manifest (pwsh) version' $version (Get-JsonVersion 'packaging\mcpb\manifest.pwsh.json')
+
+$serverObj = Get-Content -LiteralPath (Join-Path $RepoRoot 'server.json') -Raw | ConvertFrom-Json
+$pkgVersions = @($serverObj.packages | ForEach-Object { [string]$_.version } | Sort-Object -Unique)
+Assert-Eq 'server.json package versions' $version ($pkgVersions -join ',')
+
+$identifiersOk = $true
+foreach ($pkg in $serverObj.packages) {
+    if (-not ([string]$pkg.identifier).Contains("/v$version/")) { $identifiersOk = $false }
+}
+Assert-Eq 'server.json release identifiers use the version' 'True' $identifiersOk
+
+# The engine must report the VERSION file value as its MCP server version.
+$requests = @(
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+) -join "`n"
+$raw = $requests | & pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RepoRoot 'bin\haha.ps1') --stdio 2>$null
+$engineVersion = ''
+foreach ($line in $raw) {
+    if (-not $line) { continue }
+    $obj = $null
+    try { $obj = $line | ConvertFrom-Json } catch { continue }
+    if ($obj.PSObject.Properties['id'] -and $obj.id -eq 1) { $engineVersion = [string]$obj.result.serverInfo.version }
+}
+Assert-Eq 'powershell engine serverInfo.version' $version $engineVersion
+
+Write-Output "== passed: $script:Pass, failed: $script:Fail =="
+exit $script:Fail

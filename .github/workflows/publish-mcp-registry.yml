@@ -43,7 +43,7 @@ jobs:
           elif [[ -n "${{ github.event.release.tag_name }}" ]]; then
             RAW_VER="${{ github.event.release.tag_name }}"
           else
-            RAW_VER="$(jq -r '.version // "1.1.0"' plugin.json)"
+            RAW_VER="$(jq -r '.version // "1.2.3"' plugin.json)"
           fi
           VERSION="${RAW_VER#v}"
           TAG="v${VERSION}"
@@ -62,10 +62,10 @@ jobs:
       - name: Upload MCPB artifacts to workflow run
         uses: actions/upload-artifact@v4
         with:
-          name: ralph-wiggum-loop-mcpb-${{ steps.meta.outputs.tag }}
+          name: haha-mcpb-${{ steps.meta.outputs.tag }}
           path: |
-            dist/ralph-wiggum-loop.sh.mcpb
-            dist/ralph-wiggum-loop.pwsh.mcpb
+            dist/Haha.sh.mcpb
+            dist/Haha.pwsh.mcpb
             server.json
 
       - name: Create or update GitHub Release with MCPB bundles
@@ -78,15 +78,15 @@ jobs:
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "Uploading MCPB bundles to existing release ${TAG}..."
             gh release upload "${TAG}" \
-              dist/ralph-wiggum-loop.sh.mcpb \
-              dist/ralph-wiggum-loop.pwsh.mcpb \
+              dist/Haha.sh.mcpb \
+              dist/Haha.pwsh.mcpb \
               server.json \
               --clobber
           else
             echo "Creating GitHub release ${TAG} and uploading MCPB bundles..."
             gh release create "${TAG}" \
-              dist/ralph-wiggum-loop.sh.mcpb \
-              dist/ralph-wiggum-loop.pwsh.mcpb \
+              dist/Haha.sh.mcpb \
+              dist/Haha.pwsh.mcpb \
               server.json \
               --title "${TAG}" \
               --generate-notes

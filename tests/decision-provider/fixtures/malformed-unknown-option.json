@@ -1,8 +1,8 @@
-﻿{
+{
   "answers": [
     {
       "type": "choice",
-      "question": "Haha_review",
+      "question": "haha_review",
       "selected": "maybe",
       "probability": 0.5
     }

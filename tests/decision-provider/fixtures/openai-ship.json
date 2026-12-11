@@ -1,9 +1,9 @@
-﻿{
+{
   "model": "gpt-6-luna",
   "answers": [
     {
       "type": "choice",
-      "question": "Haha_review",
+      "question": "haha_review",
       "selected": "ship",
       "probability": 0.97,
       "confidence": 0.93,

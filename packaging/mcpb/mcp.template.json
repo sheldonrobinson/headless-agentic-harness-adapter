@@ -7,8 +7,8 @@
       "args": {{MCP_STDIO_ARGS_JSON}},
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
-        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HAHA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HAHA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
     "haha-http": {

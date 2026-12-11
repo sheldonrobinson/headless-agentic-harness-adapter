@@ -1,10 +1,10 @@
-﻿---
-description: "Explain the HaHa Wiggum Loop plugin, OS-specific MCP servers, Agent Skills (.agents/skills/), hooks, and Streamable HTTP setup"
+---
+description: "Explain the Haha Wiggum Loop plugin, OS-specific MCP servers, Agent Skills (.agents/skills/), hooks, and Streamable HTTP setup"
 ---
 
-# HaHa Wiggum Loop Plugin Help
+# Haha Wiggum Loop Plugin Help
 
-Explain the **HaHa Wiggum Loop** plugin capabilities and OS-specific execution rules to the user:
+Explain the **Haha Wiggum Loop** plugin capabilities and OS-specific execution rules to the user:
 
 1. **Agent Skills Location (`.agents/skills/ha-ha/`)**:
    - Conforms to the [Agent Skills Specification](https://agentskills.io/specification).
@@ -29,7 +29,7 @@ Explain the **HaHa Wiggum Loop** plugin capabilities and OS-specific execution r
    - **CLI Mode:**
      - Linux/macOS: `./bin/script-runner.sh ha-ha "<task>" --profile nvidia/goose/nvidia|pro`
      - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 ha-ha "<task>" --profile nvidia/goose/nvidia|pro`
-   - **In-Session Stop Hook Mode (`.agents/HaHa-loop.local.md`):**
-     - Linux/macOS: `./bin/script-runner.sh setup-HaHa-loop "<task>" --max-iterations 20 --completion-promise "DONE"`
-     - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-HaHa-loop "<task>" --max-iterations 20 --completion-promise "DONE"`
+   - **In-Session Stop Hook Mode (`.agents/haha-loop.local.md`):**
+     - Linux/macOS: `./bin/script-runner.sh setup-Haha-loop "<task>" --max-iterations 20 --completion-promise "DONE"`
+     - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-Haha-loop "<task>" --max-iterations 20 --completion-promise "DONE"`
 

@@ -50,8 +50,8 @@
         "--stdio"
       ],
       "env": {
-        "Haha_STATE_BASE": "${__dirname}/.agents/state",
-        "Haha_RECIPE_DIR": "${__dirname}/recipes"
+        "HAHA_STATE_BASE": "${__dirname}/.agents/state",
+        "HAHA_RECIPE_DIR": "${__dirname}/recipes"
       }
     }
   },

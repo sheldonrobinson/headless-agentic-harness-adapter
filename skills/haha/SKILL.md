@@ -20,34 +20,34 @@ metadata:
 
 Per the [Agent Skills Specification](https://agentskills.io/specification), install this skill to the canonical cross-client `.agents/skills/` directory so any Agent Skills-compatible client (Goose, VS Code Copilot, OpenAI Codex, Cursor, Claude Code, etc.) discovers it automatically:
 
-- **Project-level install (`<project>/.agents/skills/Haha/`):**
+- **Project-level install (`<project>/.agents/skills/haha/`):**
   ```bash
   mkdir -p .agents/skills
-  cp -R skills/Haha .agents/skills/Haha
-  cp -R bin io.github.sheldonrobinson.Haha .agents/skills/Haha/
+  cp -R skills/haha .agents/skills/haha
+  cp -R bin io.github.sheldonrobinson.haha .agents/skills/haha/
   ```
   ```powershell
   New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-  Copy-Item -Recurse -Force skills/Haha .agents/skills/Haha
-  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.Haha .agents/skills/Haha
+  Copy-Item -Recurse -Force skills/haha .agents/skills/haha
+  Copy-Item -Recurse -Force bin, io.github.sheldonrobinson.haha .agents/skills/haha
   ```
-- **User-level install (`~/.agents/skills/Haha/`):**
+- **User-level install (`~/.agents/skills/haha/`):**
   ```bash
   mkdir -p ~/.agents/skills
-  cp -R skills/Haha ~/.agents/skills/Haha
-  cp -R bin io.github.sheldonrobinson.Haha ~/.agents/skills/Haha/
+  cp -R skills/haha ~/.agents/skills/haha
+  cp -R bin io.github.sheldonrobinson.haha ~/.agents/skills/haha/
   ```
 - **Via Skill Installers (`npx skills` / `openskills`):**
   ```bash
   npx skills add sheldonrobinson/Haha
   ```
-  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.Haha` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
+  Generic skill installers may copy only the skill subdirectory. If `bin` or `io.github.sheldonrobinson.haha` is absent afterward, copy it from the repository root into the installed skill directory as shown above.
 
 ---
 
 ## Prerequisites
 
-- **Both implementations require [`jq`](https://jqlang.org/) on `PATH`.** Bash uses it for JSON processing throughout the CLI and MCP server. PowerShell also uses it: `bin/Haha.ps1` includes `jq` in `$script:SafeCommands` as an allowed command for loop operations. The PowerShell MCP JSON-RPC transport itself is implemented in PowerShell.
+- **Both implementations require [`jq`](https://jqlang.org/) on `PATH`.** Bash uses it for JSON processing throughout the CLI and MCP server. PowerShell also uses it: `bin/haha.ps1` includes `jq` in `$script:SafeCommands` as an allowed command for loop operations. The PowerShell MCP JSON-RPC transport itself is implemented in PowerShell.
 - **Windows:** Windows PowerShell 5.1+ or PowerShell 7+ (`pwsh`), plus `jq`.
 - **Linux / macOS:** Bash 4+ and `jq`; install `socat` or `nc` as well when using `streamable-http` mode.
 - **WSL:** Install `jq` inside the WSL distribution when using the Bash implementation there.
@@ -86,8 +86,8 @@ jq --version
 ## 1. Platform Selection Rules (Windows vs. Linux/macOS)
 
 The MCP server implementation and loop runner scripts are **OS-specific**:
-- **Linux & macOS** use **Bash** (`./bin/Haha.sh` powered by `./bin/mcp-sdk.sh`).
-- **Windows** uses **PowerShell** (`./bin/Haha.ps1` powered by `./bin/mcp-sdk.psm1`).
+- **Linux & macOS** use **Bash** (`./bin/haha.sh` powered by `./bin/mcp-sdk.sh`).
+- **Windows** uses **PowerShell** (`./bin/haha.ps1` powered by `./bin/mcp-sdk.psm1`).
 - **Polyglot Runner (`./bin/script-runner.sh` & `./bin/script-runner.ps1`):** A single polyglot script valid in both POSIX `sh`/`bash` and PowerShell that automatically dispatches to the right `.sh` or `.ps1` script for the host OS.
 
 Before starting a loop, invoking CLI scripts, or starting the Streamable HTTP service, **detect the host operating system** and use the matching MCP server and script variant:
@@ -98,11 +98,11 @@ Before starting a loop, invoking CLI scripts, or starting the Streamable HTTP se
 | **MCP `streamable-http` Server (`mcp.json`)** | `Haha-http` | `Haha-http` | `Haha-http` |
 | **Polyglot Script Runner (`script-runner`)** | `./bin/script-runner.sh <target> [args...]` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 <target> [args...]` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 <target> [args...]` |
 | **Loop Runner / MCP Entry Script** | `./bin/script-runner.sh Haha` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha` |
-| **In-Session Loop Setup Script** | `scripts/setup-Haha-loop.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-Haha-loop.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-Haha-loop.ps1` |
+| **In-Session Loop Setup Script** | `scripts/setup-haha.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-haha.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-haha.ps1` |
 | **Streamable HTTP Service Script** | `scripts/start-http-server.sh` | `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/start-http-server.ps1` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-http-server.ps1` |
 | **Session Stop Hook** | `./bin/script-runner.sh stop-hook` | `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook` | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 stop-hook` |
 
-*(Per the Agent Skills specification, relative paths like `scripts/setup-Haha-loop.sh` and `references/spec-template.md` are resolved relative to the skill root `.agents/skills/Haha/` or `skills/Haha/`.)*
+*(Per the Agent Skills specification, relative paths like `scripts/setup-haha.sh` and `references/spec-template.md` are resolved relative to the skill root `.agents/skills/haha/` or `skills/haha/`.)*
 
 ---
 
@@ -141,25 +141,25 @@ To run the full multi-model loop directly from the shell:
   *(If `pwsh` is not installed on Windows, replace `pwsh` with `powershell.exe`.)*
 
 ### Mode C: In-Session Self-Referential Stop-Hook Loop (OS-Specific)
-To run an iterative loop inside the current agent session where the Stop hook blocks premature exit and re-feeds the prompt until `<promise>DONE</promise>` is output (state stored in `.agents/Haha-loop.local.md`):
+To run an iterative loop inside the current agent session where the Stop hook blocks premature exit and re-feeds the prompt until `<promise>DONE</promise>` is output (state stored in `.agents/haha-loop.local.md`):
 
 - **Linux / macOS (Bash):**
   ```bash
-  scripts/setup-Haha-loop.sh \
+  scripts/setup-haha.sh \
     "Implement feature X and pass all tests" \
     --max-iterations 20 \
     --completion-promise "DONE"
   ```
-  To cancel: `rm -f .agents/Haha-loop.local.md`
+  To cancel: `rm -f .agents/haha-loop.local.md`
 
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-Haha-loop.ps1 `
+  pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/setup-haha.ps1 `
     "Implement feature X and pass all tests" `
     --max-iterations 20 \
     --completion-promise "DONE"
   ```
-  To cancel: `Remove-Item -Force .agents/Haha-loop.local.md -ErrorAction SilentlyContinue`
+  To cancel: `Remove-Item -Force .agents/haha-loop.local.md -ErrorAction SilentlyContinue`
 
 ---
 
@@ -214,7 +214,7 @@ On Linux and macOS, `bin/mcp-sdk.sh` serves the MCP Streamable HTTP transport ov
 
 3. **Start in Foreground (Direct CLI):**
    ```bash
-   ./bin/Haha.sh --streamable-http --host 127.0.0.1 --port 8080 --listen
+   ./bin/haha.sh --streamable-http --host 127.0.0.1 --port 8080 --listen
    ```
 
 4. **Check Status:**
@@ -229,11 +229,11 @@ On Linux and macOS, `bin/mcp-sdk.sh` serves the MCP Streamable HTTP transport ov
 
 ### 3.3 Streamable HTTP Environment Variables & Verification
 Both the Bash and PowerShell Streamable HTTP servers recognize these environment variables:
-- `MCP_TRANSPORT=streamable-http` Ã¢â‚¬â€ Selects Streamable HTTP transport mode
-- `MCP_HTTP_HOST=127.0.0.1` Ã¢â‚¬â€ Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
-- `MCP_HTTP_PORT=8080` Ã¢â‚¬â€ TCP port (default: `8080`)
-- `MCP_HTTP_ENDPOINT=/mcp` Ã¢â‚¬â€ HTTP path (default: `/mcp`)
-- `Haha_STATE_BASE` Ã¢â‚¬â€ Directory for persisting Haha Loop session state (defaults to `${PLUGIN_DATA}/state` or `.Haha`)
+- `MCP_TRANSPORT=streamable-http` — Selects Streamable HTTP transport mode
+- `MCP_HTTP_HOST=127.0.0.1` — Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
+- `MCP_HTTP_PORT=8080` — TCP port (default: `8080`)
+- `MCP_HTTP_ENDPOINT=/mcp` — HTTP path (default: `/mcp`)
+- `HAHA_STATE_BASE` — Directory for persisting Haha Loop session state (defaults to `${PLUGIN_DATA}/state` or `.haha`)
 
 To manually verify a running `streamable-http` server:
 - **Bash (`curl`):**
@@ -253,7 +253,7 @@ To manually verify a running `streamable-http` server:
 
 ## 4. Core Principles & Available MCP Tools
 
-1. **Fresh Context & Shared State on Disk:** State persists in `.Haha/` or `${PLUGIN_DATA}/state`, `.agents/Haha-loop.local.md`, `specs/`, and git history.
+1. **Fresh Context & Shared State on Disk:** State persists in `.haha/` or `${PLUGIN_DATA}/state`, `.agents/haha-loop.local.md`, `specs/`, and git history.
 2. **Backpressure via Tests & Cross-Model Review:** Automated tests, linters, and cross-model reviewer checks act as strict guardrails.
 3. **Verifiable Completion Signal:** The loop terminates early only when the Reviewer submits `SHIP` (`Haha_submit_review`) or the in-session agent outputs `<promise>DONE</promise>` after verifying all acceptance criteria.
 
@@ -263,8 +263,8 @@ To manually verify a running `streamable-http` server:
    - `REVISIT` - update the task; continue running the task updated with information from session/history.
    - `INDETERMINATE` - insufficient information to decide; child nodes are added to gather more information.
 
-   Configure via environment variables: `Haha_GOAL_DECISION_MODEL`, `Haha_GOAL_DECISION_PROVIDER`, `Haha_GOAL_DECISION_AGENT`,
-   `Haha_GOAL_DECISION_STRATEGY`. Exposed through the
+   Configure via environment variables: `HAHA_GOAL_DECISION_MODEL`, `HAHA_GOAL_DECISION_PROVIDER`, `HAHA_GOAL_DECISION_AGENT`,
+   `HAHA_GOAL_DECISION_STRATEGY`. Exposed through the
    `Haha_decide` MCP tool and reflected in `Haha_get_status` as `lastDecision`, `lastDecisionReasoning`,
    `lastDecisionChildNodes`, and `lastDecisionIteration`.
 
@@ -351,18 +351,18 @@ do not have.
 | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` | `ant` | Messages | - | - |
 | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/` | `openai` | Responses | `https://api.openai.com/v1/decisions` | `gpt-6-luna` |
 | `google` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-api` | Interactions | `https://generativelanguage.googleapis.com/v1beta/decisions` | `gemini-decision-1` |
-| `microsoft` | `GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | Response | `http://api.individual.githubcopilot.com/v1/decisions` | `microsoft-decision-1.1` |
+| `microsoft` | `GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | SystemOne | `http://api.individual.githubcopilot.com/v1/systemone` | `microsoft-decision-1.1` |
 | `opencode` | `OPENCODE_API_KEY` | `https://opencode.ai/inference` | `opencode` | Inference | `https://opencode.ai/inference/systemone/v1/systemone` | `jev-1.13-free` |
 | `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/` | `pi` | Response | `https://openrouter.ai/api/alpha/decisions` | `perplexity/pplx-decider-v1.3:free` |
-| `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | `https://aisenseapi.com/services/v1/decide` | - |
-| `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions` | `antdigital/lingdt-decision-fast-1.0:free` |
+| `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | - | - |
+| `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/decisions` | `vllm-sr/d3-mini` |
 | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/` | - | Responses | - | - |
 | `typesafe` | `TYPESAFE_API_KEY` | `https://api.typesafe.ai/v1` | `jev-cli` | SystemOne | `https://api.typesafe.ai/v1/systemone` | `jev-latest` |
-| `aisense` | - | `https://aisenseapi.com/services` | `jev-cli` | Decide | `https://aisenseapi.com/services/v1/decide` | - |
+| `aisense` | - | `https://aisenseapi.com/services` | `jev-cli` | Decide | `https://aisenseapi.com/services/v1/decide` | `rules` |
 
-Only the four providers wired into the typed Decisions layer in section 5 (`openai`, `azure-openai`, `gemini`,
-`microsoft-foundry`) are usable as `Haha_DECISION_PROVIDER` values. The remaining entries are catalog metadata for
-REST/CLI access.
+The typed Decisions layer in section 5 accepts `openai`, `azure-openai`, `gemini`, `microsoft-foundry`,
+`microsoft-copilot`, `openrouter`, `opencode`, `bifrost`, `typesafe`, and `aisense` as `HAHA_DECISION_PROVIDER`
+values. The remaining catalog entries are metadata for REST/CLI access.
 
 ---
 
@@ -405,9 +405,9 @@ catalog key, then executes the full Worker/Reviewer loop autonomously with autom
 
 1. **Harness resolution**: The adapter looks up the harness key in the dynamic catalog to resolve worker/reviewer/monitor models, providers, and agent CLIs
 2. **Session initialization**: Creates a Haha Loop session with the resolved configuration
-3. **Autonomous loop**: Runs Work â†’ Review iterations, with the Monitor Stage able to interrupt and inject hints
+3. **Autonomous loop**: Runs Work → Review iterations, with the Monitor Stage able to interrupt and inject hints
 4. **Interrupt resolution**: On interrupt, the adapter auto-resolves via adaptive tier switching, hint injection, and retry (up to `maxAutonomousRetries`)
-5. **Decision model phase**: After every review, the goal-tree decision model evaluates the current node to exactly one of `COMPLETE` (task completed - loop ends successfully), `REVISIT` (task updated with information from the session/history; loop continues), or `INDETERMINATE` (insufficient information - child nodes are added to gather more information; loop continues). The decision-model result takes precedence over the reviewer verdict, mirroring the main loop. Configure with `Haha_GOAL_DECISION_MODEL`, `Haha_GOAL_DECISION_PROVIDER`, `Haha_GOAL_DECISION_AGENT`, and `Haha_GOAL_DECISION_STRATEGY`
+5. **Decision model phase**: After every review, the goal-tree decision model evaluates the current node to exactly one of `COMPLETE` (task completed - loop ends successfully), `REVISIT` (task updated with information from the session/history; loop continues), or `INDETERMINATE` (insufficient information - child nodes are added to gather more information; loop continues). The decision-model result takes precedence over the reviewer verdict, mirroring the main loop. Configure with `HAHA_GOAL_DECISION_MODEL`, `HAHA_GOAL_DECISION_PROVIDER`, `HAHA_GOAL_DECISION_AGENT`, and `HAHA_GOAL_DECISION_STRATEGY`
 6. **Termination**: Returns `SHIP` (reviewer) or `COMPLETE` (decision model) on success, or `REVISE` with feedback for the next iteration
 
 ### Multi-harness runs
@@ -439,6 +439,10 @@ Each harness gets its own session (`<sessionIdPrefix>-0`, `-1`, ...) and log fil
 (0 = no timeout). The aggregate result contains `totalHarnesses`, `succeededHarnesses`, and a per-harness
 `results` array with `harness`, `sessionId`, the individual run `result`, `logFile`, and timing information.
 
+Adapter logs are pruned automatically: files older than 7 days are removed, and the oldest files are
+removed once the directory exceeds the size cap (default 50 MB, override with `HAHA_ADAPTER_LOG_MAX_MB`).
+`Haha_reset` also removes the adapter log artifacts belonging to that session.
+
 Failure results are structured JSON: `success: false` plus `error`, or `stage`/`reason` for loop failures.
 They never terminate the MCP server. A single-harness failure does not discard the other harness results.
 
@@ -467,7 +471,7 @@ Implementation files:
 |---|---|
 | `bin/decision-provider.psm1` | PowerShell provider adapters, normalized result schema, threshold gate |
 | `bin/decision-provider.sh` | Bash mirror of the same behaviour (parity-tested) |
-| `bin/Haha.ps1` / `bin/Haha.sh` | Review orchestration + monitor stage that call the layer |
+| `bin/haha.ps1` / `bin/haha.sh` | Review orchestration + monitor stage that call the layer |
 
 ### 5.1 Providers and roles
 
@@ -477,10 +481,29 @@ Implementation files:
 | `azure-openai` | `POST /openai/v1/decisions` | Azure deployment name | Typed judgment, separate credentials |
 | `gemini` | `POST /v1beta/decisions` | `gemini-decision-1` | Typed judgment |
 | `microsoft-foundry` | `POST /providers/microsoft/v1/systemone` | Foundry deployment | Typed judgment |
+| `microsoft-copilot` | `POST /v1/systemone` | `microsoft-decision-1.1` | Typed judgment (GitHub Copilot endpoint) |
+| `openrouter` | `POST /decisions` | `perplexity/pplx-decider-v1.3:free` | Typed judgment |
+| `opencode` | `POST /systemone` | `jev-1.13-free` | Typed judgment |
+| `bifrost` | `POST /decisions` | `vllm-sr/d3-mini` | Typed judgment |
+| `typesafe` | `POST /systemone` | `jev-latest` | Typed judgment |
+| `aisense` | `POST /v1/decide` | `rules` | Typed judgment (three kinds of rule question) |
 
 `codex`, `claude`, `agy`, `copilot`, and `goose` remain **agent/generative** harnesses. `openai` is the official OpenAI
 REST CLI (separate from Codex) and supports Decisions. `ant`/`anthropic-cli` is **not** registered as a typed provider
 because no Anthropic Decisions contract has been verified.
+
+### 5.1.1 Agent / decision-provider compatibility
+
+| Agent | Decision providers |
+|---|---|
+| `claude-code` | `typesafe` |
+| `codex` | `openai` |
+| `copilot` | `microsoft-copilot` |
+| `antigravity` | `gemini` |
+| `pi`, `opencode`, `codewhale`, `goose` | `openrouter` (default), `opencode`, `aisense`, `bifrost` |
+
+`Haha_list_harnesses` exposes this matrix as `decisionCompatibility`. When a decision provider is not configured
+explicitly, the matrix default for the worker agent is selected (set `HAHA_DECISION_AUTO_PROVIDER=false` to disable).
 
 ### 5.2 The common question
 
@@ -492,12 +515,12 @@ One common semantic question is used for the review flow:
 | `revise` | Specific requirements remain incomplete or incorrect |
 | `insufficient_evidence` | Evidence is incomplete, truncated, contradictory, or unsuitable |
 
-A second question, `Haha_monitor` (`proceed` / `interrupt`), drives the monitor stage.
+A second question, `haha_monitor` (`proceed` / `interrupt`), drives the monitor stage.
 
 The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
 It returns typed judgments and probabilities (not actionable written feedback). Configure with
-`Haha_DECISION_PROVIDER`, `Haha_DECISION_MODEL`, `Haha_DECISION_SHIP_MIN_PROBABILITY`,
-`Haha_DECISION_REVISE_MIN_PROBABILITY`, and `Haha_DECISION_TIMEOUT_SECONDS`.
+`HAHA_DECISION_PROVIDER`, `HAHA_DECISION_MODEL`, `HAHA_DECISION_SHIP_MIN_PROBABILITY`,
+`HAHA_DECISION_REVISE_MIN_PROBABILITY`, and `HAHA_DECISION_TIMEOUT_SECONDS`.
 
 The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
 for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
@@ -518,12 +541,12 @@ providers are never switched silently.
 ### 5.5 Configuration (non-secret)
 
 ```text
-Haha_DECISION_MODE=off|shadow|hybrid
-Haha_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry
-Haha_DECISION_MODEL=<model-or-deployment>
-Haha_DECISION_SHIP_MIN_PROBABILITY=0.95
-Haha_DECISION_REVISE_MIN_PROBABILITY=0.80
-Haha_DECISION_TIMEOUT_SECONDS=30
+HAHA_DECISION_MODE=off|shadow|hybrid
+HAHA_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry|microsoft-copilot|openrouter|opencode|bifrost|typesafe|aisense
+HAHA_DECISION_MODEL=<model-or-deployment>
+HAHA_DECISION_SHIP_MIN_PROBABILITY=0.95
+HAHA_DECISION_REVISE_MIN_PROBABILITY=0.80
+HAHA_DECISION_TIMEOUT_SECONDS=30
 ```
 
 Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-model`,
@@ -531,7 +554,7 @@ Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-mo
 Credentials stay in the environment (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`/`AZURE_OPENAI_TOKEN`, `GEMINI_API_KEY`,
 `MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`) and are never written to session state.
 
-Keep `Haha_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
+Keep `HAHA_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
 
 `OPENAI_BASE_URL` is honoured **only** by the native OpenAI adapter (default `https://api.openai.com/v1`). HTTPS is
 required except for localhost/loopback addresses, authorization is never forwarded across cross-origin redirects, and the
@@ -565,19 +588,19 @@ re-running with the same session ID.
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/Haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Resume from the interrupted checkpoint
-./bin/Haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
+./bin/haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
 ```
 
-**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically â€” adaptive tier
-switch, guidance hint injection, and retry â€” up to `--max-autonomous-retries` times. If all attempts fail, the loop
+**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically — adaptive tier
+switch, guidance hint injection, and retry — up to `--max-autonomous-retries` times. If all attempts fail, the loop
 blocks.
 
 ```bash
 # Auto-resolve blockers up to 5 times (default mode, no -i flag)
-./bin/Haha.sh "Implement feature X" \
+./bin/haha.sh "Implement feature X" \
   --profile nvidia/goose/nvidia|pro \
   --max-autonomous-retries 5
 ```
@@ -626,7 +649,7 @@ MCP manual-review compatibility. The Bash and PowerShell suites are twins and mu
 ## Bundled Resources
 - [references/spec-template.md](references/spec-template.md) - Specification template with acceptance criteria and testing backpressure checklist
 - [references/checklist.md](references/checklist.md) - Quality & review checklist for validating specifications and worker submissions
-- `scripts/setup-Haha-loop.sh` / `scripts/setup-Haha-loop.ps1` - Initialize an in-session stop-hook state file (`.agents/Haha-loop.local.md`)
+- `scripts/setup-haha.sh` / `scripts/setup-haha.ps1` - Initialize an in-session stop-hook state file (`.agents/haha-loop.local.md`)
 - `scripts/start-http-server.sh` / `scripts/start-http-server.ps1` - Start, check status, or stop the `streamable-http` MCP server (`http://127.0.0.1:8080/mcp`)
 
 

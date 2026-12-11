@@ -27,6 +27,16 @@ DP_REVIEW_QUESTION="haha_review"
 DP_REVIEW_OPTIONS='["ship","revise","insufficient_evidence"]'
 DP_MONITOR_QUESTION="haha_monitor"
 DP_MONITOR_OPTIONS='["proceed","interrupt"]'
+
+# Human-readable descriptions sent alongside each choice value. Kept in sync
+# with $script:OptionDescriptions in bin/decision-provider.psm1.
+DP_OPTION_DESCRIPTIONS='{
+  "ship":"All acceptance criteria are supported by the supplied evidence; no revision is needed",
+  "revise":"Specific requirements remain incomplete or incorrect",
+  "insufficient_evidence":"The evidence is incomplete, truncated, contradictory, or unsuitable for a reliable decision",
+  "proceed":"The stage may proceed; no interruption is required",
+  "interrupt":"Processing should be interrupted so a human or another system can supply guidance"
+}'
 DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","microsoft-copilot","openrouter","opencode","bifrost","typesafe","aisense"]'
 DP_SUPPORTED_MODES='["off","shadow","hybrid"]'
 
@@ -54,6 +64,10 @@ dp_env() {
     _dp_name="$1"
     _dp_default="${2:-}"
     _dp_value="$(printenv "${_dp_name}" 2>/dev/null || true)"
+    if [ -z "${_dp_value}" ] && [ "${_dp_name#HAHA_DECISION_}" != "${_dp_name}" ]; then
+        # Deprecated mixed-case alias (Haha_DECISION_*) - honoured for one cycle.
+        _dp_value="$(printenv "Haha_DECISION_${_dp_name#HAHA_DECISION_}" 2>/dev/null || true)"
+    fi
     if [ -n "${_dp_value}" ]; then
         echo "${_dp_value}"
     else
@@ -171,6 +185,7 @@ dp_get_settings() {
 
     _dpgs_provider=$(dp_json_get "${_dpgs_cfg}" "decisionServiceProvider" "")
     [ -z "${_dpgs_provider}" ] && _dpgs_provider=$(dp_env "HAHA_DECISION_PROVIDER" "")
+    _dpgs_provider_alias="${_dpgs_provider}"
     _dpgs_provider=$(dp_normalize_provider "${_dpgs_provider}")
     _dpgs_agent=$(dp_agent_for_config "${_dpgs_cfg}")
     _dpgs_auto=$(dp_env "HAHA_DECISION_AUTO_PROVIDER" "true")
@@ -262,11 +277,14 @@ dp_get_settings() {
         --arg displayName "$(dp_provider_display_name "${_dpgs_provider}")" \
         --arg fallbackReason "${_dpgs_fallback_reason}" \
         --arg agent "${_dpgs_agent}" \
+        --arg alias "${_dpgs_provider_alias}" \
         --argjson compatible "${_dpgs_compatible}" \
         --argjson supported "${_dpgs_supported}" \
         '{
             mode: $mode,
             provider: $provider,
+            normalizedProvider: $provider,
+            alias: $alias,
             model: $model,
             shipMinProbability: $shipMinProbability,
             reviseMinProbability: $reviseMinProbability,
@@ -448,6 +466,7 @@ dp_request_body() {
                 --arg input "${_dprb_evidence_text}" \
                 --arg question "${_dprb_question}" \
                 --argjson options "${_dprb_options}" \
+                --argjson descriptions "${DP_OPTION_DESCRIPTIONS}" \
                 '{
                     model: $model,
                     input: $input,
@@ -455,7 +474,7 @@ dp_request_body() {
                         {
                             name: $question,
                             type: "choice",
-                            choices: [ $options[] | { value: ., description: "" } ]
+                            choices: [ $options[] | { value: ., description: ($descriptions[.] // "") } ]
                         }
                     ]
                 }'
@@ -471,13 +490,14 @@ dp_request_body() {
                 --arg question "${_dprb_question}" \
                 --argjson options "${_dprb_options}" \
                 --arg field "${_dprb_field}" \
+                --argjson descriptions "${DP_OPTION_DESCRIPTIONS}" \
                 '{
                     model: $model,
                     ($field): $input,
                     questions: {
                         ($question): {
                             type: "choice",
-                            criteria: ( $options | map({ key: ., value: "" }) | from_entries )
+                            criteria: ( $options | map({ key: ., value: ($descriptions[.] // "") }) | from_entries )
                         }
                     }
                 }'

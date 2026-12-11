@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env sh
+#!/usr/bin/env sh
 # Haha Wiggum Loop - Streamable HTTP Service Manager (Linux / macOS - POSIX sh)
 # Starts, stops, or checks the status of the Streamable HTTP MCP server.
 
@@ -7,7 +7,7 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 resolve_plugin_root() {
-  if [ -n "${PLUGIN_ROOT:-}" ] && [ -f "${PLUGIN_ROOT}/bin/Haha.sh" ]; then
+  if [ -n "${PLUGIN_ROOT:-}" ] && [ -f "${PLUGIN_ROOT}/bin/haha.sh" ]; then
     printf '%s\n' "${PLUGIN_ROOT}"
     return 0
   fi
@@ -17,7 +17,7 @@ resolve_plugin_root() {
     "$(cd "${SCRIPT_DIR}/../../../.." 2>/dev/null && pwd || true)" \
     "$(pwd)"
   do
-    if [ -n "${cand}" ] && [ -f "${cand}/bin/Haha.sh" ]; then
+    if [ -n "${cand}" ] && [ -f "${cand}/bin/haha.sh" ]; then
       printf '%s\n' "${cand}"
       return 0
     fi
@@ -26,13 +26,13 @@ resolve_plugin_root() {
 }
 
 PLUGIN_ROOT="$(resolve_plugin_root)"
-SERVER_SCRIPT="${PLUGIN_ROOT}/bin/Haha.sh"
+SERVER_SCRIPT="${PLUGIN_ROOT}/bin/haha.sh"
 
 ACTION="start"
 HOST="${MCP_HTTP_HOST:-127.0.0.1}"
 PORT="${MCP_HTTP_PORT:-8080}"
 ENDPOINT="${MCP_HTTP_ENDPOINT:-/mcp}"
-STATE_DIR="${PLUGIN_DATA:-${PLUGIN_ROOT}/.Haha}"
+STATE_DIR="${PLUGIN_DATA:-${PLUGIN_ROOT}/.haha}"
 PID_FILE="${STATE_DIR}/Haha-http-server.pid"
 LOG_FILE="${STATE_DIR}/Haha-http-server.log"
 
@@ -59,7 +59,7 @@ while [ $# -gt 0 ]; do
 Haha Wiggum Loop - Streamable HTTP Service Manager (Linux/macOS)
 
 USAGE:
-  ./skills/Haha/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
+  ./skills/haha/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
 
 COMMANDS:
   start        Start the Streamable HTTP MCP server in the background (default)

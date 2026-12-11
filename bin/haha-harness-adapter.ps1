@@ -40,6 +40,53 @@ function Write-AdapterLog {
     if ($logFile -and $logFile.Value) { Add-Content -Path $logFile.Value -Value $Message -Encoding UTF8 }
 }
 
+# --- Process tree termination -------------------------------------------------
+# Stop-Job only tears down the PowerShell job; agent CLIs spawned by the job
+# (claude, goose, codex, ...) can survive as orphaned children. When the worker
+# records its own PID we can kill the whole tree with taskkill /T.
+function Remove-AdapterLogsOverSizeCap {
+    param([string]$LogDir)
+    # Log lifecycle: enforce a total size cap so a long-running workspace
+    # cannot fill the disk with adapter logs. The cap defaults to 50 MB and
+    # can be overridden with HAHA_ADAPTER_LOG_MAX_MB.
+    if (-not $LogDir -or -not (Test-Path -LiteralPath $LogDir)) { return }
+    $maxMb = 50
+    $configured = [Environment]::GetEnvironmentVariable('HAHA_ADAPTER_LOG_MAX_MB')
+    if ($configured -match '^\d+$') { $maxMb = [int]$configured }
+    $maxBytes = [int64]$maxMb * 1024 * 1024
+    $files = @(Get-ChildItem -LiteralPath $LogDir -Filter '*.log' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)
+    $total = [int64]0
+    foreach ($f in $files) { $total += [int64]$f.Length }
+    if ($total -le $maxBytes) { return }
+    foreach ($f in $files) {
+        if ($total -le $maxBytes) { break }
+        $total -= [int64]$f.Length
+        Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Stop-HahaProcessTree {
+    param([string]$PidFile)
+    if (-not $PidFile) { return }
+    try {
+        if (-not (Test-Path -LiteralPath $PidFile)) { return }
+        $targetPid = (Get-Content -LiteralPath $PidFile -Raw -ErrorAction SilentlyContinue)
+        if ([string]::IsNullOrWhiteSpace($targetPid)) { return }
+        $targetPid = $targetPid.Trim()
+        if ($targetPid -notmatch '^\d+$') { return }
+        # Never kill ourselves.
+        if ([int]$targetPid -eq $PID) { return }
+        $taskkill = Get-Command taskkill.exe -ErrorAction SilentlyContinue
+        if ($taskkill) {
+            & $taskkill.Source /PID $targetPid /T /F 2>$null | Out-Null
+        }
+    }
+    catch { Write-AdapterLog "[WARN] process-tree kill failed: $($_.Exception.Message)" }
+    finally {
+        try { if (Test-Path -LiteralPath $PidFile) { Remove-Item -LiteralPath $PidFile -Force -ErrorAction SilentlyContinue } } catch { }
+    }
+}
+
 # --- CORE: Resolve harness to worker/reviewer/monitor settings ----------------
 function Resolve-HarnessSettings {
     param(
@@ -93,8 +140,8 @@ function Invoke-HahaHarnessAdapterRun {
 
     if (-not $SessionId) { $SessionId = "haha-adapter-$([guid]::NewGuid().ToString('N').Substring(0, 12))" }
 
-    # Goal-tree decision model configuration: the dedicated Haha_GOAL_DECISION_*
-    # environment variables own this model; it never reads Haha_DECISION_*.
+    # Goal-tree decision model configuration: the dedicated HAHA_GOAL_DECISION_*
+    # environment variables own this model; it never reads HAHA_DECISION_*.
     $dmModel = Get-AdapterVar 'DecisionModel' $settings.WorkerModel
     $dmProvider = Get-AdapterVar 'DecisionProvider' $settings.WorkerProvider
     $dmAgent = Get-AdapterVar 'DecisionAgent' $settings.Agent
@@ -250,8 +297,8 @@ function Invoke-HahaHarnessAdapterRun {
         $decisionChildNodes = $dmParsed.childNodes
         Set-Decision -SessionId $SessionId -Decision $decisionModelResult -Reasoning $decisionReasoning -ChildNodes $decisionChildNodes -Iteration $i
         Write-AdapterLog "Decision Model: $decisionModelResult"
-        if ($decisionReasoning) { Write-Host "Reasoning: $decisionReasoning" }
-        if ($decisionChildNodes) { Write-Host "Child Nodes: $decisionChildNodes" }
+        if ($decisionReasoning) { Write-AdapterLog "Reasoning: $decisionReasoning" }
+        if ($decisionChildNodes) { Write-AdapterLog "Child Nodes: $decisionChildNodes" }
 
         if ($decisionModelResult -eq 'COMPLETE') {
             Write-AdapterLog "`n=== COMPLETE after $i iteration(s) (goal tree decision: COMPLETE) ==="
@@ -310,13 +357,12 @@ function Invoke-HahaHarnessAdapterRunMulti {
 
     $hahaPath = Join-Path (Get-AdapterVar 'ScriptDir' (Split-Path -Parent $PSCommandPath)) 'haha.ps1'
     $adapterPath = $PSCommandPath
-    $stateBase = Get-AdapterVar 'HahaStateBase' $env:Haha_STATE_BASE
-    if (-not $stateBase) { $stateBase = Join-Path (Get-AdapterVar 'Workspace' (Get-Location).Path) '.Haha' }
+    $stateBase = Get-AdapterVar 'HahaStateBase' $env:HAHA_STATE_BASE
+    if (-not $stateBase) { $stateBase = Join-Path (Get-AdapterVar 'Workspace' (Get-Location).Path) '.haha' }
     $logDir = Join-Path $stateBase 'adapter-logs'
     New-Item -ItemType Directory -Path $logDir -Force | Out-Null
     Get-ChildItem -Path $logDir -Filter '*.log' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) } | Remove-Item -Force -ErrorAction SilentlyContinue
-    $scriptDirLine = '$script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path'
-    $realScriptDir = Split-Path -Parent $hahaPath
+    Remove-AdapterLogsOverSizeCap -LogDir $logDir
 
     $jobs = @()
     $i = 0
@@ -328,32 +374,29 @@ function Invoke-HahaHarnessAdapterRunMulti {
         }
         $sessionId = "$SessionIdPrefix-$i"
         $logFile = Join-Path $logDir "$sessionId.log"
+        $pidFile = Join-Path $logDir "$sessionId.pid"
         $job = Start-Job -ScriptBlock {
-            param($Task, $SessionId, $Harness, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $HahaPath, $AdapterPath, $StateBase, $ScriptDirLine, $RealScriptDir, $LogFile)
-            $env:Haha_STATE_BASE = $StateBase
+            param($Task, $SessionId, $Harness, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $HahaPath, $AdapterPath, $StateBase, $LogFile, $PidFile)
+            $env:HAHA_STATE_BASE = $StateBase
+            # Load the engine functions without executing its main entry point.
+            $env:HAHA_NO_MAIN = '1'
             $script:AdapterLogFile = $LogFile
-            $source = Get-Content $HahaPath -Raw
-            $marker = '# MAIN ENTRY POINT'
-            $cut = $source.IndexOf($marker)
-            if ($cut -lt 0) { throw 'Could not locate the MAIN ENTRY POINT marker in haha.ps1' }
-            $prefix = $source.Substring(0, $cut)
-            if ($prefix.Contains($ScriptDirLine)) {
-                $prefix = $prefix.Replace($ScriptDirLine, "`$script:ScriptDir = '" + $RealScriptDir.Replace("'", "''") + "'")
-            }
-            Invoke-Expression $prefix
+            # Record the worker PID so a timeout can kill the whole process tree.
+            try { Set-Content -LiteralPath $PidFile -Value $PID -Encoding ASCII -ErrorAction SilentlyContinue } catch { }
+            . $HahaPath
             . $AdapterPath
             Invoke-HahaHarnessAdapterRun -Task $Task -Harness $Harness -MaxIterations $MaxIterations `
                 -MaxAutonomousRetries $MaxAutonomousRetries -WorkGuidelines $WorkGuidelines `
                 -ReviewGuidelines $ReviewGuidelines -SessionId $SessionId -Tier $Tier
-        } -ArgumentList $Task, $sessionId, $h, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $hahaPath, $adapterPath, $stateBase, $scriptDirLine, $realScriptDir, $logFile
-        $jobs += @{ Job = $job; Harness = $h; SessionId = $sessionId; LogFile = $logFile; Started = [DateTime]::UtcNow }
+        } -ArgumentList $Task, $sessionId, $h, $MaxIterations, $MaxAutonomousRetries, $WorkGuidelines, $ReviewGuidelines, $Tier, $hahaPath, $adapterPath, $stateBase, $logFile, $pidFile
+        $jobs += @{ Job = $job; Harness = $h; SessionId = $sessionId; LogFile = $logFile; PidFile = $pidFile; Started = [DateTime]::UtcNow }
         $i++
     }
 
     $results = @()
     foreach ($j in $jobs) {
         $resultObj = $null
-        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $timedOut = $false
         try {
             if ($TimeoutSeconds -gt 0) {
                 $remaining = $TimeoutSeconds - ([DateTime]::UtcNow - $j.Started).TotalSeconds
@@ -362,6 +405,10 @@ function Invoke-HahaHarnessAdapterRunMulti {
             else { Wait-Job -Job $j.Job | Out-Null }
 
             if ($j.Job.State -eq 'Running') {
+                $timedOut = $true
+                # Kill the worker process tree first (agent CLIs are child processes),
+                # then tear down the PowerShell job itself.
+                Stop-HahaProcessTree -PidFile $j.PidFile
                 Stop-Job -Job $j.Job -ErrorAction SilentlyContinue
                 $resultObj = @{ success = $false; timedOut = $true; error = "timeout after $TimeoutSeconds seconds" }
             }
@@ -378,21 +425,31 @@ function Invoke-HahaHarnessAdapterRunMulti {
         }
         catch { $resultObj = @{ success = $false; error = "harness job failed: $($_.Exception.Message)" } }
         finally {
+            Stop-HahaProcessTree -PidFile $j.PidFile
             Remove-Job -Job $j.Job -Force -ErrorAction SilentlyContinue
-            $sw.Stop()
         }
+        # Duration is measured from job start, not from collection time.
+        $durationMs = [int]([DateTime]::UtcNow - $j.Started).TotalMilliseconds
+        if ($durationMs -lt 0) { $durationMs = 0 }
         $results += [ordered]@{
-            Harness = $j.Harness; SessionId = $j.SessionId; Result = $resultObj
-            LogFile = $j.LogFile; DurationMs = $sw.ElapsedMilliseconds
+            harness        = $j.Harness
+            sessionId      = $j.SessionId
+            result         = $resultObj
+            logFile        = $j.LogFile
+            durationSeconds = [Math]::Round($durationMs / 1000.0, 3)
+            durationMs     = $durationMs
+            timedOut       = $timedOut
         }
     }
 
-    $succeeded = @($results | Where-Object { $_.Result.success })
-    return @{
-        success = ($succeeded.Count -eq $results.Count)
-        totalHarnesses = $results.Count
-        succeededHarnesses = $succeeded.Count
-        results = $results
+    $succeeded = @($results | Where-Object { $_.result.success })
+    $anyTimeout = @($results | Where-Object { $_.timedOut }).Count -gt 0
+    return [ordered]@{
+        success             = ($succeeded.Count -eq $results.Count)
+        totalHarnesses      = $results.Count
+        succeededHarnesses  = $succeeded.Count
+        timedOut            = $anyTimeout
+        results             = $results
     }
 }
 

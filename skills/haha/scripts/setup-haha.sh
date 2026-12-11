@@ -1,13 +1,13 @@
-﻿#!/usr/bin/env sh
+#!/usr/bin/env sh
 # Haha Wiggum Loop - In-Session Setup Script (POSIX sh compliant)
-# Creates state file (.agents/Haha-loop.local.md) for in-session Stop hook loops
+# Creates state file (.agents/haha-loop.local.md) for in-session Stop hook loops
 
 set -eu
 
 PROMPT=""
 MAX_ITERATIONS=0
 COMPLETION_PROMISE="DONE"
-STATE_FILE="${Haha_LOCAL_STATE_FILE:-.agents/Haha-loop.local.md}"
+STATE_FILE="${HAHA_LOCAL_STATE_FILE:-.agents/haha-loop.local.md}"
 
 is_non_neg_int() {
   case "${1:-}" in
@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
 Haha Wiggum Loop - Interactive self-referential development loop
 
 USAGE:
-  scripts/setup-Haha-loop.sh [PROMPT...] [OPTIONS]
+  scripts/setup-haha.sh [PROMPT...] [OPTIONS]
 
 ARGUMENTS:
   PROMPT...    Initial task or specification prompt to start the loop
@@ -63,7 +63,7 @@ HELP_EOF
 done
 
 if [ -z "$PROMPT" ]; then
-  echo "Error: No prompt provided. Usage: setup-Haha-loop.sh <PROMPT> [--max-iterations N] [--completion-promise TEXT]" >&2
+  echo "Error: No prompt provided. Usage: setup-haha.sh <PROMPT> [--max-iterations N] [--completion-promise TEXT]" >&2
   exit 1
 fi
 

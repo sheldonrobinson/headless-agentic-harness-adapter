@@ -1,4 +1,4 @@
-﻿{
+{
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "Haha",
   "version": "1.2.3",
@@ -25,12 +25,12 @@
     "self-improvement"
   ],
   "extensions": {
-    "io.github.sheldonrobinson.Haha": {
-      "hooks": "./io.github.sheldonrobinson.Haha/hooks/hooks.json",
+    "io.github.sheldonrobinson.haha": {
+      "hooks": "./io.github.sheldonrobinson.haha/hooks/hooks.json",
       "commands": [
-        "./io.github.sheldonrobinson.Haha/commands/Haha-loop.md",
-        "./io.github.sheldonrobinson.Haha/commands/cancel-Haha.md",
-        "./io.github.sheldonrobinson.Haha/commands/help.md"
+        "./io.github.sheldonrobinson.haha/commands/haha-loop.md",
+        "./io.github.sheldonrobinson.haha/commands/cancel-haha.md",
+        "./io.github.sheldonrobinson.haha/commands/help.md"
       ]
     }
   }

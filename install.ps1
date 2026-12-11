@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 
 <#
 .SYNOPSIS
@@ -226,16 +226,16 @@ $directoryMappings = @(
         Destination = $skillPath
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.Haha'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'io.github.sheldonrobinson.Haha'
+        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.haha'
+        Destination = Join-Path -Path $pluginPath -ChildPath 'io.github.sheldonrobinson.haha'
     },
     @{
         Source = Join-Path -Path $sourcePath -ChildPath 'bin'
         Destination = Join-Path -Path $skillPath -ChildPath 'bin'
     },
     @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.Haha'
-        Destination = Join-Path -Path $skillPath -ChildPath 'io.github.sheldonrobinson.Haha'
+        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.haha'
+        Destination = Join-Path -Path $skillPath -ChildPath 'io.github.sheldonrobinson.haha'
     }
 )
 

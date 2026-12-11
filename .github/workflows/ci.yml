@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bash:
+    name: Bash suites (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install -y jq
+
+      - name: Shell syntax check
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' f; do
+            echo "checking $f"
+            bash -n "$f"
+          done < <(find bin io.github.sheldonrobinson.haha skills -type f \( -name '*.sh' -o -name 'script-runner' \) -print0)
+
+      - name: Bash test suites
+        run: |
+          set -euo pipefail
+          for t in tests/decision-provider/test-decision-provider.sh \
+                   tests/decision-provider/test-haha-layer.sh \
+                   tests/decision-provider/test-mcp-tools.sh \
+                   tests/decision-provider/test-paths-contract.sh \
+                   tests/decision-provider/test-provider-catalog-parity.sh \
+                   tests/decision-provider/test-tool-coverage.sh \
+                   tests/decision-provider/test-vendor-conformance.sh \
+                   tests/decision-provider/test-version-contract.sh; do
+            echo "===== $t ====="
+            bash "$t"
+          done
+
+  powershell:
+    name: PowerShell suites (windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: PowerShell parser check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paths = @(
+            'bin\haha.ps1',
+            'bin\haha-harness-adapter.ps1',
+            'bin\decision-provider.psm1',
+            'bin\mcp-sdk.psm1',
+            'bin\script-runner.ps1',
+            'bin\package-mcpb.ps1',
+            'install.ps1',
+            'io.github.sheldonrobinson.haha\hooks\stop-hook.ps1',
+            'skills\haha\scripts\setup-haha.ps1',
+            'skills\haha\scripts\start-http-server.ps1'
+          )
+          $errors = 0
+          foreach ($p in $paths) {
+              $tokens = $null
+              $parseErrors = $null
+              [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $p).Path, [ref]$tokens, [ref]$parseErrors) | Out-Null
+              if ($parseErrors -and $parseErrors.Count -gt 0) {
+                  $errors++
+                  Write-Output "PARSE-ERROR $p"
+                  foreach ($e in $parseErrors) { Write-Output ("   {0} (line {1})" -f $e.Message, $e.Extent.StartLineNumber) }
+              }
+              else { Write-Output "ok $p" }
+          }
+          Write-Output "files=$($paths.Count) errors=$errors"
+          if ($errors -gt 0) { exit 1 }
+
+      - name: PowerShell test suites
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $tests = @(
+            'tests\decision-provider\test-decision-provider.ps1',
+            'tests\decision-provider\test-haha-layer.ps1',
+            'tests\decision-provider\test-mcp-tools.ps1',
+            'tests\decision-provider\test-paths-contract.ps1',
+            'tests\decision-provider\test-provider-catalog-parity.ps1',
+            'tests\decision-provider\test-tool-coverage.ps1',
+            'tests\decision-provider\test-vendor-conformance.ps1',
+            'tests\decision-provider\test-version-contract.ps1'
+          )
+          $failed = 0
+          foreach ($t in $tests) {
+              Write-Output "===== $t ====="
+              & pwsh -NoProfile -ExecutionPolicy Bypass -File $t
+              if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          Write-Output "PS_SUITES_FAIL=$failed"
+          if ($failed -gt 0) { exit 1 }
+
+  hygiene:
+    name: UTF-8 / BOM hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: No UTF-8 BOM in tracked text files
+        run: |
+          set -euo pipefail
+          bad=0
+          while IFS= read -r -d '' f; do
+            if head -c 3 "$f" | od -An -tx1 | tr -d ' \n' | grep -qi '^efbbbf'; then
+              echo "BOM: $f"
+              bad=1
+            fi
+          done < <(git ls-files -z -- '*.sh' '*.ps1' '*.psm1' '*.json' '*.md' '*.yml' '*.yaml' '*.cmd')
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+
+      - name: No mojibake sequences
+        run: |
+          set -euo pipefail
+          bad=0
+          while IFS= read -r -d '' f; do
+            if grep -qP '\xc3\x83|\xe2\x80\x9a|\xc2\xac' "$f" 2>/dev/null; then
+              echo "MOJIBAKE: $f"
+              bad=1
+            fi
+          done < <(git ls-files -z -- '*.md' '*.json' '*.sh' '*.ps1' '*.psm1')
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+
+      - name: Shell scripts use LF endings
+        run: |
+          set -euo pipefail
+          bad=0
+          while IFS= read -r -d '' f; do
+            if grep -qU $'\r' "$f" 2>/dev/null; then
+              echo "CRLF: $f"
+              bad=1
+            fi
+          done < <(git ls-files -z -- '*.sh' '*.ps1' '*.psm1')
+          if [ "$bad" -ne 0 ]; then exit 1; fi

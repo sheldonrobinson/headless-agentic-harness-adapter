@@ -10,8 +10,8 @@ set -u
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${TEST_DIR}/../.." && pwd)"
 
-Haha_STATE_BASE="$(mktemp -d)"
-export Haha_STATE_BASE
+HAHA_STATE_BASE="$(mktemp -d)"
+export HAHA_STATE_BASE
 
 SESSION="mcp-test-session"
 
@@ -28,7 +28,7 @@ assert_eq() {
 
 call_mcp() {
     # call_mcp <json lines...>
-    printf '%s\n' "$@" | bash "${REPO_ROOT}/bin/Haha.sh" --stdio 2>/dev/null
+    printf '%s\n' "$@" | bash "${REPO_ROOT}/bin/haha.sh" --stdio 2>/dev/null
 }
 
 echo "== bash mcp decision layer =="
@@ -149,7 +149,7 @@ assert_eq "catalog microsoft decision provider" "microsoft-copilot" \
 assert_eq "catalog google decision provider" "gemini" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.providers[] | select(.provider == "google") | .decisionProvider')"
 
-rm -rf "${Haha_STATE_BASE}"
+rm -rf "${HAHA_STATE_BASE}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]

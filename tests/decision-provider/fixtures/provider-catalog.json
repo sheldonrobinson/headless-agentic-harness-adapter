@@ -1,0 +1,176 @@
+{
+  "comment": "Canonical provider catalog + agent compatibility matrix. Both the bash and PowerShell engines must emit exactly this data from Haha_list_harnesses. Regenerate deliberately, never by accident.",
+  "providers": [
+    {
+      "provider": "aisense",
+      "decisionProvider": "aisense",
+      "apiKeyEnv": "",
+      "baseUrl": "https://aisenseapi.com/services",
+      "cli": "jev-cli",
+      "apiFamily": "Decide",
+      "decisionsUrl": "https://aisenseapi.com/services/v1/decide",
+      "decisionsModel": "rules",
+      "docs": "https://aisense.no/free-public-api-decide-api-endpoint"
+    },
+    {
+      "provider": "anthropic",
+      "decisionProvider": null,
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "baseUrl": "https://api.anthropic.com",
+      "cli": "ant",
+      "apiFamily": "Messages",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://platform.claude.com/docs"
+    },
+    {
+      "provider": "bifrost",
+      "decisionProvider": "bifrost",
+      "apiKeyEnv": "BIFROST_TOKEN",
+      "baseUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}",
+      "cli": "codewhale",
+      "apiFamily": "Completions",
+      "decisionsUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}/decisions",
+      "decisionsModel": "vllm-sr/d3-mini",
+      "docs": "https://docs.getbifrost.ai/"
+    },
+    {
+      "provider": "google",
+      "decisionProvider": "gemini",
+      "apiKeyEnv": "GEMINI_API_KEY",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "cli": "gemini-api",
+      "apiFamily": "Interactions",
+      "decisionsUrl": "https://generativelanguage.googleapis.com/v1beta/decisions",
+      "decisionsModel": "gemini-decision-1",
+      "docs": "https://aistudio.google.com/docs"
+    },
+    {
+      "provider": "groq",
+      "decisionProvider": null,
+      "apiKeyEnv": "GROQ_API_KEY",
+      "baseUrl": "https://api.groq.com/openai/",
+      "cli": "",
+      "apiFamily": "Responses",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://console.groq.com/docs/"
+    },
+    {
+      "provider": "microsoft",
+      "decisionProvider": "microsoft-copilot",
+      "apiKeyEnv": "GITHUB_TOKEN",
+      "baseUrl": "http://api.individual.githubcopilot.com",
+      "cli": "copilot",
+      "apiFamily": "SystemOne",
+      "decisionsUrl": "http://api.individual.githubcopilot.com/v1/systemone",
+      "decisionsModel": "microsoft-decision-1.1",
+      "docs": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
+    },
+    {
+      "provider": "nvidia",
+      "decisionProvider": null,
+      "apiKeyEnv": "NVIDIA_API_KEY",
+      "baseUrl": "https://integrate.api.nvidia.com/v1",
+      "cli": "codewhale",
+      "apiFamily": "Completions",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://build.nvidia.com/"
+    },
+    {
+      "provider": "openai",
+      "decisionProvider": "openai",
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "baseUrl": "https://api.openai.com/",
+      "cli": "openai",
+      "apiFamily": "Responses",
+      "decisionsUrl": "https://api.openai.com/v1/decisions",
+      "decisionsModel": "gpt-6-luna",
+      "docs": "https://developers.openai.com/"
+    },
+    {
+      "provider": "opencode",
+      "decisionProvider": "opencode",
+      "apiKeyEnv": "OPENCODE_API_KEY",
+      "baseUrl": "https://opencode.ai/inference",
+      "cli": "opencode",
+      "apiFamily": "Inference",
+      "decisionsUrl": "https://opencode.ai/inference/systemone/v1/systemone",
+      "decisionsModel": "jev-1.13-free",
+      "docs": "https://opencode.ai/docs/api"
+    },
+    {
+      "provider": "openrouter",
+      "decisionProvider": "openrouter",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "baseUrl": "https://openrouter.ai/api/",
+      "cli": "pi",
+      "apiFamily": "Response",
+      "decisionsUrl": "https://openrouter.ai/api/alpha/decisions",
+      "decisionsModel": "perplexity/pplx-decider-v1.3:free",
+      "docs": "https://openrouter.ai/docs/"
+    },
+    {
+      "provider": "typesafe",
+      "decisionProvider": "typesafe",
+      "apiKeyEnv": "TYPESAFE_API_KEY",
+      "baseUrl": "https://api.typesafe.ai/v1",
+      "cli": "jev-cli",
+      "apiFamily": "SystemOne",
+      "decisionsUrl": "https://api.typesafe.ai/v1/systemone",
+      "decisionsModel": "jev-latest",
+      "docs": "https://docs.typesafe.ai/api/system-one"
+    }
+  ],
+  "decisionCompatibility": [
+    {
+      "agent": "antigravity",
+      "decisionProviders": ["gemini"],
+      "aiProviders": ["google"],
+      "defaultDecisionProvider": "gemini"
+    },
+    {
+      "agent": "claude-code",
+      "decisionProviders": ["typesafe"],
+      "aiProviders": ["anthropic"],
+      "defaultDecisionProvider": "typesafe"
+    },
+    {
+      "agent": "codewhale",
+      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
+      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
+      "defaultDecisionProvider": "openrouter"
+    },
+    {
+      "agent": "codex",
+      "decisionProviders": ["openai"],
+      "aiProviders": ["openai"],
+      "defaultDecisionProvider": "openai"
+    },
+    {
+      "agent": "copilot",
+      "decisionProviders": ["microsoft-copilot"],
+      "aiProviders": ["microsoft"],
+      "defaultDecisionProvider": "microsoft-copilot"
+    },
+    {
+      "agent": "goose",
+      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
+      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
+      "defaultDecisionProvider": "openrouter"
+    },
+    {
+      "agent": "opencode",
+      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
+      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
+      "defaultDecisionProvider": "openrouter"
+    },
+    {
+      "agent": "pi",
+      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
+      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
+      "defaultDecisionProvider": "openrouter"
+    }
+  ]
+}

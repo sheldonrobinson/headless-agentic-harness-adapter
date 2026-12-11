@@ -1,6 +1,6 @@
-﻿# Recommendation
+# Recommendation
 
-Add a **separate, optional decision-provider layer** around Ralphâ€™s existing review flow. Do **not** add `gpt-6-luna`, `gemini-decision-1`, or `Microsoft-Decision-1.1` as ordinary reviewer models.
+Add a **separate, optional decision-provider layer** around Ralph’s existing review flow. Do **not** add `gpt-6-luna`, `gemini-decision-1`, or `Microsoft-Decision-1.1` as ordinary reviewer models.
 
 The Decisions APIs return typed judgments and probabilities. They do **not** return the actionable written feedback required when HaHa returns `REVISE`. The existing generative reviewer must therefore remain responsible for feedback, confirmation, and fallback.
 
@@ -54,7 +54,7 @@ Leave these unchanged:
 - `Parse-ReviewerOutput`/`parse_reviewer_output` for generative text.
 - Monitor-based reparsing.
 - Manual `ha_ha_submit_review`.
-- Stop-hook `decision: "block"`â€”that is hook protocol control flow, unrelated to Decisions APIs.
+- Stop-hook `decision: "block"`—that is hook protocol control flow, unrelated to Decisions APIs.
 
 A reasonable shell structure is:
 
@@ -140,7 +140,7 @@ Rules:
 
 Implement three modes:
 
-### `off` â€” default
+### `off` — default
 
 Exactly the current behavior. No decision-service request is made.
 
@@ -159,7 +159,7 @@ Recommended initial active behavior:
      - The decision is fixed to `REVISE`.
      - It must identify concrete failed criteria and produce nonempty `FEEDBACK`.
    - Return `REVISE` only when actionable feedback is present.
-   - Never insert generic text such as â€œThe decision provider requested revision.â€
+   - Never insert generic text such as â“The decision provider requested revision.â”
 
 2. **Accepted typed `SHIP`**
    - Initially require the existing generative reviewer to confirm `SHIP`.
@@ -183,8 +183,8 @@ Reasonable **bootstrap values for shadow evaluation**, not claimed calibrated de
 
 | Gate | Selected probability | Confidence, when returned | Margin over next option |
 |---|---:|---:|---:|
-| `SHIP` | â‰¥ 0.95 | â‰¥ 0.90 | â‰¥ 0.30 |
-| `REVISE` | â‰¥ 0.80 | â‰¥ 0.70 | â‰¥ 0.20 |
+| `SHIP` | â≥ 0.95 | â≥ 0.90 | â≥ 0.30 |
+| `REVISE` | â≥ 0.80 | â≥ 0.70 | â≥ 0.20 |
 
 Additional rules:
 
@@ -229,7 +229,7 @@ OPENAI_UNTRUSTED_STDIN=true openai --format json decisions create < request.json
 - Do not accept an arbitrary base URL through MCP tool arguments.
 - Do not forward authorization across cross-origin redirects.
 
-Azure OpenAI needs its own endpoint and authentication configuration. Changing `OPENAI_BASE_URL` alone does not reconcile Azureâ€™s path, deployment naming, and `api-key` authentication. Microsoft Foundryâ€™s `systemone` endpoint is likewise not an OpenAI-compatible base-url substitution.
+Azure OpenAI needs its own endpoint and authentication configuration. Changing `OPENAI_BASE_URL` alone does not reconcile Azure’s path, deployment naming, and `api-key` authentication. Microsoft Foundry’s `systemone` endpoint is likewise not an OpenAI-compatible base-url substitution.
 
 ## 8. MCP compatibility
 
@@ -253,4 +253,4 @@ Add normalized decision metadata to automated status/output as an optional field
 7. Update README, skill documentation, profiles, and MCP configuration documentation.
 8. Enable `hybrid` only after evaluating shadow results with real credentials and representative HaHa tasks.
 
-The central principle is: **Decisions APIs can strengthen and route Ralphâ€™s review judgment, but the existing generative reviewer remains necessary for actionable revision feedback and, initially, for safe `SHIP` confirmation.**
+The central principle is: **Decisions APIs can strengthen and route Ralph’s review judgment, but the existing generative reviewer remains necessary for actionable revision feedback and, initially, for safe `SHIP` confirmation.**

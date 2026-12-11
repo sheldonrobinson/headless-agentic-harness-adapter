@@ -1,4 +1,4 @@
-﻿{
+{
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.sheldonrobinson/Haha",
   "title": "Haha Wiggum Loop",
@@ -28,12 +28,12 @@
       ],
       "environmentVariables": [
         {
-          "name": "Haha_STATE_BASE",
+          "name": "HAHA_STATE_BASE",
           "description": "Directory path where active Haha Loop state and iteration history are stored",
           "isRequired": false
         },
         {
-          "name": "Haha_RECIPE_DIR",
+          "name": "HAHA_RECIPE_DIR",
           "description": "Directory path containing workflow recipe JSON files",
           "isRequired": false
         }
@@ -57,12 +57,12 @@
       ],
       "environmentVariables": [
         {
-          "name": "Haha_STATE_BASE",
+          "name": "HAHA_STATE_BASE",
           "description": "Directory path where active Haha Loop state and iteration history are stored",
           "isRequired": false
         },
         {
-          "name": "Haha_RECIPE_DIR",
+          "name": "HAHA_RECIPE_DIR",
           "description": "Directory path containing workflow recipe JSON files",
           "isRequired": false
         }

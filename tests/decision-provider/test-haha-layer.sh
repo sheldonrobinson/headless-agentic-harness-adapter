@@ -9,8 +9,8 @@ set -u
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${TEST_DIR}/../.." && pwd)"
 
-Haha_STATE_BASE="$(mktemp -d)"
-export Haha_STATE_BASE
+HAHA_STATE_BASE="$(mktemp -d)"
+export HAHA_STATE_BASE
 
 # The script is loaded from a temporary copy, so point PLUGIN_ROOT at the real
 # repository: the harness catalog and recipe assets are resolved from there.
@@ -47,7 +47,7 @@ SESSION="test-session"
 echo "== bash Haha decision layer =="
 
 # 1. Hints are stored and rendered
-HINT=$(add_Haha_hint "${SESSION}" "Prefer small diffs" "guidance" "manual")
+HINT=$(add_haha_hint "${SESSION}" "Prefer small diffs" "guidance" "manual")
 assert_eq "hint id present" "true" "$(printf '%s' "${HINT}" | jq -r '(.id // "") | length > 0')"
 assert_eq "hint count" "1" "$(get_haha_hints "${SESSION}" | jq -r 'length')"
 assert_eq "hint text" "- [guidance] Prefer small diffs" "$(get_haha_hint_text "${SESSION}")"
@@ -112,7 +112,7 @@ assert_eq "harness_adapter_run_multi tool present" "true" \
 set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "gemini" "gemini-decision-1" "0.95" "0.80" "30"
 
 STUB_REVIEWER_OUTPUT="DECISION: REVISE"
-STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-decision-1","status":"answered","question":"Haha_review","selected":"revise","decision":"REVISE","selectedProbability":0.94,"confidence":0.89,"probabilities":{"ship":0.02,"revise":0.94,"insufficient_evidence":0.04},"fallbackReason":null}'
+STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-decision-1","status":"answered","question":"haha_review","selected":"revise","decision":"REVISE","selectedProbability":0.94,"confidence":0.89,"probabilities":{"ship":0.02,"revise":0.94,"insufficient_evidence":0.04},"fallbackReason":null}'
 dp_invoke() { printf '%s' "${STUB_PROVIDER_RESULT}"; }
 call_llm_reviewer() { printf '%s\n' "${STUB_REVIEWER_OUTPUT}"; }
 
@@ -317,18 +317,18 @@ set_config "${RESUME_SESSION}" "nvidia/nemotron-3-ultra-550b-a55b" "nvidia" "nvi
 
 save_monitor_checkpoint "${RESUME_SESSION}" "work" "3" "test interrupt" "interrupted" "proceed with caution" >/dev/null 2>&1 || true
 
-CKPT_STATUS=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.status // empty' 2>/dev/null || echo "")
-CKPT_STAGE=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.stage // empty' 2>/dev/null || echo "")
-CKPT_ITER=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.iteration // empty' 2>/dev/null || echo "")
-CKPT_HINT=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.hintText // empty' 2>/dev/null || echo "")
+CKPT_STATUS=$(printf '%s' "$(cat "${HAHA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.status // empty' 2>/dev/null || echo "")
+CKPT_STAGE=$(printf '%s' "$(cat "${HAHA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.stage // empty' 2>/dev/null || echo "")
+CKPT_ITER=$(printf '%s' "$(cat "${HAHA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.iteration // empty' 2>/dev/null || echo "")
+CKPT_HINT=$(printf '%s' "$(cat "${HAHA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json")" | jq -r '.hintText // empty' 2>/dev/null || echo "")
 
 assert_eq "checkpoint status" "interrupted" "${CKPT_STATUS}"
 assert_eq "checkpoint stage" "work" "${CKPT_STAGE}"
 assert_eq "checkpoint iteration" "3" "${CKPT_ITER}"
 assert_eq "checkpoint hint text" "proceed with caution" "${CKPT_HINT}"
 
-rm -f "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json"
-AFTER_CLEAR=$(printf '%s' "$(cat "${Haha_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json" 2>/dev/null)" | jq -r '.status // empty' 2>/dev/null || echo "")
+rm -f "${HAHA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json"
+AFTER_CLEAR=$(printf '%s' "$(cat "${HAHA_STATE_BASE}/${RESUME_SESSION}/monitor-checkpoint.json" 2>/dev/null)" | jq -r '.status // empty' 2>/dev/null || echo "")
 assert_eq "checkpoint cleared" "" "${AFTER_CLEAR}"
 
 # 12. Goal-tree decision model parsing (COMPLETE / REVISIT / INDETERMINATE)
@@ -378,7 +378,7 @@ assert_eq "adaptive balanced resource skips plus tier" "nvidia/goose/nvidia|lite
 
 assert_eq "default max autonomous retries" "3" "3"
 
-rm -rf "${Haha_STATE_BASE}" "${LIB_DIR}"
+rm -rf "${HAHA_STATE_BASE}" "${LIB_DIR}"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]

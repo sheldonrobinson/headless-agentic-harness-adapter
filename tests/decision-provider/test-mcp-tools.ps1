@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 
 $testDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $testDir '..\..')).Path
-$script = Join-Path $repoRoot 'bin\Haha.ps1'
+$script = Join-Path $repoRoot 'bin\haha.ps1'
 
 $script:Pass = 0
 $script:Fail = 0
@@ -48,7 +48,7 @@ function Invoke-Mcp {
 }
 
 $stateBase = Join-Path ([System.IO.Path]::GetTempPath()) ("Haha-mcp-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
-$env:Haha_STATE_BASE = $stateBase
+$env:HAHA_STATE_BASE = $stateBase
 $session = 'mcp-test-session'
 
 Write-Host '== powershell mcp decision layer =='

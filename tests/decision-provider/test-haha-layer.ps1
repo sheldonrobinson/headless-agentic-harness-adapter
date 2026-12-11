@@ -43,22 +43,13 @@ function Assert-True {
 # ---------------------------------------------------------------------------
 # Load the Haha functions without running the main entry point.
 # ---------------------------------------------------------------------------
-$env:Haha_STATE_BASE = Join-Path ([System.IO.Path]::GetTempPath()) ("Haha-layer-ps-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Path $env:Haha_STATE_BASE -Force | Out-Null
+$env:HAHA_STATE_BASE = Join-Path ([System.IO.Path]::GetTempPath()) ("Haha-layer-ps-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $env:HAHA_STATE_BASE -Force | Out-Null
 
-$source = Get-Content (Join-Path $repoRoot 'bin\haha.ps1') -Raw
-$marker = '# MAIN ENTRY POINT'
-$cut = $source.IndexOf($marker)
-if ($cut -lt 0) { throw 'Could not locate the MAIN ENTRY POINT marker in Haha.ps1' }
-$prefix = $source.Substring(0, $cut)
-
-# The script derives its own directory from $MyInvocation; when the functions are
-# evaluated from this test that would point at the tests directory, so pin it.
-$scriptDirLine = '$script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path'
-if ($prefix.Contains($scriptDirLine)) {
-    $prefix = $prefix.Replace($scriptDirLine, "`$script:ScriptDir = '" + (Join-Path $repoRoot 'bin').Replace("'", "''") + "'")
-}
-Invoke-Expression $prefix
+# The engine exposes a documented bootstrap guard: with HAHA_NO_MAIN=1 the file
+# can be dot-sourced for its functions only, without starting the MCP server.
+$env:HAHA_NO_MAIN = '1'
+. (Join-Path $repoRoot 'bin\haha.ps1')
 
 $session = 'test-session'
 
@@ -71,8 +62,8 @@ Assert-True 'legacy JSON profile directory removed' (-not (Test-Path (Join-Path 
 Assert-True 'legacy Apply-Profile removed' (-not (Get-Command Apply-Profile -ErrorAction SilentlyContinue))
 Assert-True 'legacy Resolve-ProfilePath removed' (-not (Get-Command Resolve-ProfilePath -ErrorAction SilentlyContinue))
 Assert-True 'legacy Get-ProfileValue removed' (-not (Get-Command Get-ProfileValue -ErrorAction SilentlyContinue))
-Assert-Eq 'goal tree model ignores Haha_DECISION_MODEL fallback' '' $script:DecisionModel
-Assert-Eq 'goal tree provider ignores Haha_DECISION_PROVIDER fallback' '' $script:DecisionProvider
+Assert-Eq 'goal tree model ignores HAHA_DECISION_MODEL fallback' '' $script:DecisionModel
+Assert-Eq 'goal tree provider ignores HAHA_DECISION_PROVIDER fallback' '' $script:DecisionProvider
 Assert-Eq 'decision service mode default' 'off' $script:DecisionServiceMode
 Assert-Eq 'decision ship threshold default' '0.95' $script:DecisionShipMinProbability
 Assert-Eq 'decision revise threshold default' '0.80' $script:DecisionReviseMinProbability
@@ -145,7 +136,7 @@ $global:HahaStubProviderResult = [ordered]@{
     provider           = 'gemini'
     model              = 'gemini-decision-1'
     status             = 'answered'
-    question           = 'Haha_review'
+    question           = 'haha_review'
     selected           = 'revise'
     decision           = 'REVISE'
     selectedProbability = 0.94
@@ -389,7 +380,7 @@ Assert-Eq 'adaptive balanced resource skips plus tier' 'nvidia/goose/nvidia|lite
 
 Assert-Eq 'default max autonomous retries' 3 3
 
-Remove-Item -Recurse -Force $env:Haha_STATE_BASE -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $env:HAHA_STATE_BASE -ErrorAction SilentlyContinue
 
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }

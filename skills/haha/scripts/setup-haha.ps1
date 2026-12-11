@@ -1,6 +1,6 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 # Haha Wiggum Loop - In-Session Setup Script (PowerShell)
-# Creates state file (.agents/Haha-loop.local.md) for in-session Stop hook loops
+# Creates state file (.agents/haha-loop.local.md) for in-session Stop hook loops
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $PromptParts = New-Object System.Collections.Generic.List[string]
 $MaxIterations = 0
 $CompletionPromise = 'DONE'
-$StateFile = if ($env:Haha_LOCAL_STATE_FILE) { $env:Haha_LOCAL_STATE_FILE } else { '.agents/Haha-loop.local.md' }
+$StateFile = if ($env:HAHA_LOCAL_STATE_FILE) { $env:HAHA_LOCAL_STATE_FILE } else { '.agents/haha-loop.local.md' }
 
 $idx = 0
 while ($idx -lt $args.Count) {
@@ -19,7 +19,7 @@ while ($idx -lt $args.Count) {
 Haha Wiggum Loop - Interactive self-referential development loop
 
 USAGE:
-  scripts/setup-Haha-loop.ps1 [PROMPT...] [OPTIONS]
+  scripts/setup-haha.ps1 [PROMPT...] [OPTIONS]
 
 OPTIONS:
   --max-iterations <n>           Maximum iterations before auto-stop (default: 0 = unlimited)
@@ -53,7 +53,7 @@ OPTIONS:
 
 $Prompt = ($PromptParts -join ' ').Trim()
 if ([string]::IsNullOrWhiteSpace($Prompt)) {
-    [Console]::Error.WriteLine('Error: No prompt provided. Usage: setup-Haha-loop.ps1 <PROMPT> [--max-iterations N] [--completion-promise TEXT]')
+    [Console]::Error.WriteLine('Error: No prompt provided. Usage: setup-haha.ps1 <PROMPT> [--max-iterations N] [--completion-promise TEXT]')
     exit 1
 }
 

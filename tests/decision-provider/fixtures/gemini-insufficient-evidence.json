@@ -1,7 +1,7 @@
-﻿{
+{
   "model": "gemini-decision-1",
   "answers": {
-    "Haha_review": {
+    "haha_review": {
       "type": "choice",
       "selected": "insufficient_evidence",
       "probability": 0.71,

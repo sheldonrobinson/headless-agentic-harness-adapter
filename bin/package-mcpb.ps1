@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env pwsh
+#!/usr/bin/env pwsh
 <#
 .SYNOPSIS
     Builds multi-package MCPB bundles (Haha.sh.mcpb and Haha.pwsh.mcpb),
@@ -42,13 +42,20 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $pluginJsonPath = Join-Path $RepoRoot "plugin.json"
-    if (Test-Path -LiteralPath $pluginJsonPath) {
-        $pluginMeta = Get-Content -LiteralPath $pluginJsonPath -Raw | ConvertFrom-Json
-        $Version = [string]$pluginMeta.version
+    # The repository VERSION file is the single source of truth.
+    $versionFile = Join-Path $RepoRoot "VERSION"
+    if (Test-Path -LiteralPath $versionFile) {
+        $Version = ((Get-Content -LiteralPath $versionFile -Raw) -replace '\s', '')
     }
     if ([string]::IsNullOrWhiteSpace($Version)) {
-        $Version = "1.1.0"
+        $pluginJsonPath = Join-Path $RepoRoot "plugin.json"
+        if (Test-Path -LiteralPath $pluginJsonPath) {
+            $pluginMeta = Get-Content -LiteralPath $pluginJsonPath -Raw | ConvertFrom-Json
+            $Version = [string]$pluginMeta.version
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        $Version = "1.2.3"
     }
 }
 
@@ -155,8 +162,8 @@ function Write-PlatformMcpJson {
             )
             cwd     = "`${PLUGIN_ROOT}"
             env     = [ordered]@{
-                Haha_STATE_BASE = "`${PLUGIN_DATA}/state"
-                Haha_RECIPE_DIR = "`${PLUGIN_ROOT}/recipes"
+                HAHA_STATE_BASE = "`${PLUGIN_DATA}/state"
+                HAHA_RECIPE_DIR = "`${PLUGIN_ROOT}/recipes"
             }
         }) -Force
     }
@@ -191,17 +198,18 @@ try {
         "bin/decision-provider.sh",
         "bin/script-runner",
         "bin/script-runner.sh",
-        "skills/Haha/SKILL.md",
-        "skills/Haha/references/checklist.md",
-        "skills/Haha/references/spec-template.md",
-        "skills/Haha/scripts/setup-Haha-loop.sh",
-        "skills/Haha/scripts/start-http-server.sh",
-        "io.github.sheldonrobinson.Haha/hooks/hooks.json",
-        "io.github.sheldonrobinson.Haha/hooks/stop-hook.sh",
-        "io.github.sheldonrobinson.Haha/commands/Haha-loop.md",
-        "io.github.sheldonrobinson.Haha/commands/cancel-Haha.md",
-        "io.github.sheldonrobinson.Haha/commands/help.md",
+        "skills/haha/SKILL.md",
+        "skills/haha/references/checklist.md",
+        "skills/haha/references/spec-template.md",
+        "skills/haha/scripts/setup-haha.sh",
+        "skills/haha/scripts/start-http-server.sh",
+        "io.github.sheldonrobinson.haha/hooks/hooks.json",
+        "io.github.sheldonrobinson.haha/hooks/stop-hook.sh",
+        "io.github.sheldonrobinson.haha/commands/haha-loop.md",
+        "io.github.sheldonrobinson.haha/commands/cancel-haha.md",
+        "io.github.sheldonrobinson.haha/commands/help.md",
         "plugin.json",
+        "VERSION",
         "LICENSE",
         "README.md"
     )
@@ -234,17 +242,18 @@ try {
         "bin/script-runner",
         "bin/script-runner.ps1",
         "bin/script-runner.cmd",
-        "skills/Haha/SKILL.md",
-        "skills/Haha/references/checklist.md",
-        "skills/Haha/references/spec-template.md",
-        "skills/Haha/scripts/setup-Haha-loop.ps1",
-        "skills/Haha/scripts/start-http-server.ps1",
-        "io.github.sheldonrobinson.Haha/hooks/hooks.json",
-        "io.github.sheldonrobinson.Haha/hooks/stop-hook.ps1",
-        "io.github.sheldonrobinson.Haha/commands/Haha-loop.md",
-        "io.github.sheldonrobinson.Haha/commands/cancel-Haha.md",
-        "io.github.sheldonrobinson.Haha/commands/help.md",
+        "skills/haha/SKILL.md",
+        "skills/haha/references/checklist.md",
+        "skills/haha/references/spec-template.md",
+        "skills/haha/scripts/setup-haha.ps1",
+        "skills/haha/scripts/start-http-server.ps1",
+        "io.github.sheldonrobinson.haha/hooks/hooks.json",
+        "io.github.sheldonrobinson.haha/hooks/stop-hook.ps1",
+        "io.github.sheldonrobinson.haha/commands/haha-loop.md",
+        "io.github.sheldonrobinson.haha/commands/cancel-haha.md",
+        "io.github.sheldonrobinson.haha/commands/help.md",
         "plugin.json",
+        "VERSION",
         "LICENSE",
         "README.md"
     )
@@ -292,12 +301,12 @@ try {
                 )
                 environmentVariables = @(
                     [ordered]@{
-                        name        = "Haha_STATE_BASE"
+                        name        = "HAHA_STATE_BASE"
                         description = "Directory path where active Haha Loop state and iteration history are stored"
                         isRequired  = $false
                     },
                     [ordered]@{
-                        name        = "Haha_RECIPE_DIR"
+                        name        = "HAHA_RECIPE_DIR"
                         description = "Directory path containing workflow recipe JSON files"
                         isRequired  = $false
                     }
@@ -321,12 +330,12 @@ try {
                 )
                 environmentVariables = @(
                     [ordered]@{
-                        name        = "Haha_STATE_BASE"
+                        name        = "HAHA_STATE_BASE"
                         description = "Directory path where active Haha Loop state and iteration history are stored"
                         isRequired  = $false
                     },
                     [ordered]@{
-                        name        = "Haha_RECIPE_DIR"
+                        name        = "HAHA_RECIPE_DIR"
                         description = "Directory path containing workflow recipe JSON files"
                         isRequired  = $false
                     }

@@ -12,7 +12,8 @@ set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_ROOT="${PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
-Haha_STATE_BASE="${Haha_STATE_BASE:-${PLUGIN_ROOT}/.haha}"
+WORKSPACE="${WORKSPACE:-$(pwd)}"
+HAHA_STATE_BASE="${HAHA_STATE_BASE:-${WORKSPACE}/.haha}"
 
 DEFAULT_HARNESS="anthropic/claude-code"
 
@@ -49,6 +50,35 @@ resolve_harness_settings() {
 }
 
 # --- JSON result helpers -----------------------------------------------------
+adapter_prune_logs_by_size() {
+    # adapter_prune_logs_by_size <log_dir>
+    # Deletes the oldest *.log files until the directory is below the size cap.
+    # The cap defaults to 50 MB and can be overridden with HAHA_ADAPTER_LOG_MAX_MB.
+    _apls_dir="${1:-}"
+    [ -n "${_apls_dir}" ] || return 0
+    [ -d "${_apls_dir}" ] || return 0
+    _apls_max_mb="${HAHA_ADAPTER_LOG_MAX_MB:-50}"
+    printf '%s' "${_apls_max_mb}" | grep -Eq '^[0-9]+$' || _apls_max_mb=50
+    _apls_max_bytes=$((_apls_max_mb * 1024 * 1024))
+    _apls_total=0
+    while IFS= read -r _apls_file; do
+        [ -n "${_apls_file}" ] || continue
+        _apls_size=$(wc -c < "${_apls_file}" 2>/dev/null || echo 0)
+        _apls_total=$((_apls_total + _apls_size))
+    done < <(find "${_apls_dir}" -type f -name '*.log' 2>/dev/null)
+    if [ "${_apls_total}" -le "${_apls_max_bytes}" ]; then
+        return 0
+    fi
+    while IFS= read -r _apls_file; do
+        [ -n "${_apls_file}" ] || continue
+        [ "${_apls_total}" -le "${_apls_max_bytes}" ] && break
+        _apls_size=$(wc -c < "${_apls_file}" 2>/dev/null || echo 0)
+        rm -f "${_apls_file}" 2>/dev/null || true
+        _apls_total=$((_apls_total - _apls_size))
+    done < <(find "${_apls_dir}" -type f -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | cut -d' ' -f2-)
+    return 0
+}
+
 adapter_json_failure() {
     jq -nc --arg stage "${1}" --arg reason "${2}" --arg sessionId "${3}" \
         --argjson iteration "${4:-1}" --argjson interrupted "${5:-false}" \
@@ -102,20 +132,20 @@ invoke_haha_harness_adapter_run() {
 
     # Decision model (goal tree) + decision service configuration, mirroring the
     # main loop defaults. The goal-tree decision model reads the dedicated
-    # Haha_GOAL_DECISION_* variables and never the Haha_DECISION_* names.
-    local _ra_backoff="${Haha_INITIAL_BACKOFF:-5}"
-    local _ra_throttle="${Haha_THROTTLE_DELAY:-0}"
-    local _ra_retries="${Haha_MAX_RETRIES:-3}"
-    local _ra_dm="${Haha_GOAL_DECISION_MODEL:-}"
-    local _ra_dp="${Haha_GOAL_DECISION_PROVIDER:-}"
-    local _ra_da="${Haha_GOAL_DECISION_AGENT:-goose}"
-    local _ra_ds="${Haha_GOAL_DECISION_STRATEGY:-goal-tree}"
-    local _ra_ds_mode="${Haha_DECISION_MODE:-off}"
-    local _ra_ds_provider="${Haha_DECISION_PROVIDER:-}"
-    local _ra_ds_model="${Haha_DECISION_MODEL:-}"
-    local _ra_ds_ship="${Haha_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
-    local _ra_ds_revise="${Haha_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
-    local _ra_ds_timeout="${Haha_DECISION_TIMEOUT_SECONDS:-30}"
+    # HAHA_GOAL_DECISION_* variables and never the HAHA_DECISION_* names.
+    local _ra_backoff="${HAHA_INITIAL_BACKOFF:-5}"
+    local _ra_throttle="${HAHA_THROTTLE_DELAY:-0}"
+    local _ra_retries="${HAHA_MAX_RETRIES:-3}"
+    local _ra_dm="${HAHA_GOAL_DECISION_MODEL:-}"
+    local _ra_dp="${HAHA_GOAL_DECISION_PROVIDER:-}"
+    local _ra_da="${HAHA_GOAL_DECISION_AGENT:-goose}"
+    local _ra_ds="${HAHA_GOAL_DECISION_STRATEGY:-goal-tree}"
+    local _ra_ds_mode="${HAHA_DECISION_MODE:-off}"
+    local _ra_ds_provider="${HAHA_DECISION_PROVIDER:-}"
+    local _ra_ds_model="${HAHA_DECISION_MODEL:-}"
+    local _ra_ds_ship="${HAHA_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
+    local _ra_ds_revise="${HAHA_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
+    local _ra_ds_timeout="${HAHA_DECISION_TIMEOUT_SECONDS:-30}"
 
     # Initialize the haha session
     set_task "${_ra_session}" "${_ra_task}" >/dev/null 2>&1 || true
@@ -395,9 +425,12 @@ invoke_haha_harness_adapter_run_multi() {
     local _mha_tmpdir
     _mha_tmpdir="$(mktemp -d 2>/dev/null || mktemp -d -t haha-multi)"
     trap 'rm -rf "${_mha_tmpdir}"' RETURN
-    local _mha_log_dir="${Haha_STATE_BASE}/adapter-logs"
+    local _mha_log_dir="${HAHA_STATE_BASE}/adapter-logs"
     mkdir -p "${_mha_log_dir}"
+    # Log lifecycle: drop logs older than 7 days, then enforce a total size cap
+    # so a long-running workspace cannot fill the disk with adapter logs.
     find "${_mha_log_dir}" -type f -name '*.log' -mtime +7 -delete 2>/dev/null || true
+    adapter_prune_logs_by_size "${_mha_log_dir}"
 
     local _mha_pids=()
     local _mha_started=()
@@ -427,6 +460,7 @@ invoke_haha_harness_adapter_run_multi() {
 
     local _mha_results=()
     local _mha_durations=()
+    local _mha_timeouts=()
     local _mha_idx=0
     local _mha_pid
     for _mha_pid in "${_mha_pids[@]}"; do
@@ -450,6 +484,7 @@ invoke_haha_harness_adapter_run_multi() {
         fi
         if [ -z "${_mha_result}" ]; then _mha_result='{"success":false,"error":"no result"}'; fi
         _mha_results+=("${_mha_result}")
+        _mha_timeouts+=("${_mha_timed_out}")
         _mha_idx=$((_mha_idx + 1))
     done
     rm -rf "${_mha_tmpdir}" 2>/dev/null || true
@@ -457,6 +492,7 @@ invoke_haha_harness_adapter_run_multi() {
 
     local _mha_all_ok="true"
     local _mha_ok_count=0
+    local _mha_any_timeout="false"
     local _mha_idx=0
     local _mha_json="["
     local _mha_first="true"
@@ -469,19 +505,24 @@ invoke_haha_harness_adapter_run_multi() {
         else
             _mha_all_ok="false"
         fi
+        if [ "${_mha_timeouts[${_mha_idx}]}" = "true" ]; then
+            _mha_any_timeout="true"
+        fi
         if [ "${_mha_first}" = "true" ]; then _mha_first="false"; else _mha_json="${_mha_json},"; fi
         _mha_json="${_mha_json}$(jq -cn \
             --arg h "${_mha_harnesses[${_mha_idx}]}" \
             --arg s "${_mha_session_prefix}-${_mha_idx}" \
             --arg log "${_mha_log_dir}/${_mha_session_prefix}-${_mha_idx}.log" \
             --argjson duration "${_mha_durations[${_mha_idx}]}" \
+            --argjson timedOut "${_mha_timeouts[${_mha_idx}]}" \
             --argjson r "$(printf '%s' "${_mha_result}" | jq -c . 2>/dev/null || echo '{}')" \
-            '{harness:$h,sessionId:$s,result:$r,logFile:$log,durationSeconds:$duration}')"
+            '{harness:$h,sessionId:$s,result:$r,logFile:$log,durationSeconds:$duration,timedOut:$timedOut}')"
         _mha_idx=$((_mha_idx + 1))
     done
     _mha_json="${_mha_json}]"
     jq -nc --argjson success "${_mha_all_ok}" --argjson total "${#_mha_pids[@]}" \
-        --argjson succeeded "${_mha_ok_count}" --argjson results "${_mha_json}" \
-        '{success:$success,totalHarnesses:$total,succeededHarnesses:$succeeded,results:$results}'
+        --argjson succeeded "${_mha_ok_count}" --argjson timedOut "${_mha_any_timeout}" \
+        --argjson results "${_mha_json}" \
+        '{success:$success,totalHarnesses:$total,succeededHarnesses:$succeeded,timedOut:$timedOut,results:$results}'
     return 0
 }

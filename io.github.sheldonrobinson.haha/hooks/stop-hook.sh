@@ -1,9 +1,9 @@
-﻿#!/usr/bin/env sh
-# HaHa Wiggum Loop Stop Hook (Agent-Harness Agnostic & POSIX sh compliant)
-# Prevents session exit when a HaHa loop is active and completion criteria are not yet met.
+#!/usr/bin/env sh
+# Haha Wiggum Loop Stop Hook (Agent-Harness Agnostic & POSIX sh compliant)
+# Prevents session exit when a Haha loop is active and completion criteria are not yet met.
 # Supports:
-#   1. In-session state file (.agents/HaHa-loop.local.md) with <promise>...</promise>
-#   2. Multi-model MCP session state (.HaHa/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
+#   1. In-session state file (.agents/haha-loop.local.md) with <promise>...</promise>
+#   2. Multi-model MCP session state (.haha/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
 #   3. Any agent harness hook payload (inline message/output/response/content fields, transcript_path JSON/JSONL, or plain text stdin)
 
 set -eu
@@ -20,9 +20,26 @@ fi
 
 HOOK_INPUT="$(cat || true)"
 
-HA_HA_STATE_FILE="${HA_HA_LOCAL_STATE_FILE:-.agents/HaHa-loop.local.md}"
-HA_HA_MCP_STATE_BASE="${HA_HA_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
-HA_HA_MCP_STATE_BASE="${HA_HA_MCP_STATE_BASE:-.HaHa}"
+HAHA_STATE_FILE="${HAHA_LOCAL_STATE_FILE:-.agents/haha-loop.local.md}"
+
+# Resolve the MCP session state base. The engine persists session state under
+# HAHA_STATE_BASE (default: ${PLUGIN_DATA}/state, otherwise <workspace>/.haha),
+# so every plausible location is probed and the first existing one wins.
+HAHA_STATE_BASES=""
+for _hsb_base in \
+    "${HAHA_STATE_BASE:-}" \
+    "${PLUGIN_DATA:+${PLUGIN_DATA}/state}" \
+    "${WORKSPACE:+${WORKSPACE}/.haha}" \
+    "$(pwd)/.haha"
+do
+    [ -n "${_hsb_base}" ] || continue
+    [ -d "${_hsb_base}" ] || continue
+    case " ${HAHA_STATE_BASES} " in
+        *" ${_hsb_base} "*) continue ;;
+    esac
+    HAHA_STATE_BASES="${HAHA_STATE_BASES} ${_hsb_base}"
+done
+unset _hsb_base
 
 is_non_neg_int() {
   case "${1:-}" in
@@ -34,8 +51,8 @@ is_non_neg_int() {
 extract_last_assistant_text() {
   hook_payload="${1:-}"
   if [ -z "${hook_payload}" ]; then
-    if [ -n "${HA_HA_LAST_OUTPUT:-}" ]; then
-      printf '%s' "${HA_HA_LAST_OUTPUT}"
+    if [ -n "${HAHA_LAST_OUTPUT:-}" ]; then
+      printf '%s' "${HAHA_LAST_OUTPUT}"
     fi
     return 0
   fi
@@ -97,21 +114,21 @@ extract_last_assistant_text() {
   printf '%s' "${hook_payload}"
 }
 
-# 1. Check in-session markdown state file (.agents/HaHa-loop.local.md)
-if [ -f "$HA_HA_STATE_FILE" ]; then
-  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$HA_HA_STATE_FILE")
+# 1. Check in-session markdown state file (.agents/haha-loop.local.md)
+if [ -f "$HAHA_STATE_FILE" ]; then
+  FRONTMATTER=$(sed -n '/^---$/,/^---$/{ /^---$/d; p; }' "$HAHA_STATE_FILE")
   ITERATION=$(printf '%s\n' "$FRONTMATTER" | grep '^iteration:' | sed 's/iteration: *//' | tr -d '\r')
   MAX_ITERATIONS=$(printf '%s\n' "$FRONTMATTER" | grep '^max_iterations:' | sed 's/max_iterations: *//' | tr -d '\r')
   COMPLETION_PROMISE=$(printf '%s\n' "$FRONTMATTER" | grep '^completion_promise:' | sed 's/completion_promise: *//' | sed 's/^"\(.*\)"$/\1/' | tr -d '\r')
 
   if ! is_non_neg_int "$ITERATION" || ! is_non_neg_int "$MAX_ITERATIONS"; then
-    echo "HaHa loop: corrupted state file ($HA_HA_STATE_FILE); stopping loop." >&2
-    rm -f "$HA_HA_STATE_FILE"
+    echo "Haha loop: corrupted state file ($HAHA_STATE_FILE); stopping loop." >&2
+    rm -f "$HAHA_STATE_FILE"
     exit 0
   fi
 
   if [ "$MAX_ITERATIONS" -gt 0 ] && [ "$ITERATION" -ge "$MAX_ITERATIONS" ]; then
-    rm -f "$HA_HA_STATE_FILE"
+    rm -f "$HAHA_STATE_FILE"
     exit 0
   fi
 
@@ -120,26 +137,26 @@ if [ -f "$HA_HA_STATE_FILE" ]; then
   if [ -n "$COMPLETION_PROMISE" ] && [ "$COMPLETION_PROMISE" != "null" ] && [ -n "$LAST_OUTPUT" ]; then
     PROMISE_TAG="<promise>${COMPLETION_PROMISE}</promise>"
     if [ "${LAST_OUTPUT#*${PROMISE_TAG}}" != "${LAST_OUTPUT}" ]; then
-      rm -f "$HA_HA_STATE_FILE"
+      rm -f "$HAHA_STATE_FILE"
       exit 0
     fi
   fi
 
   NEXT_ITERATION=$((ITERATION + 1))
-  PROMPT_TEXT=$(awk '/^---$/{i++; next} i>=2' "$HA_HA_STATE_FILE" | sed '/./,$!d')
+  PROMPT_TEXT=$(awk '/^---$/{i++; next} i>=2' "$HAHA_STATE_FILE" | sed '/./,$!d')
   if [ -z "$PROMPT_TEXT" ]; then
-    rm -f "$HA_HA_STATE_FILE"
+    rm -f "$HAHA_STATE_FILE"
     exit 0
   fi
 
-  TEMP_FILE="${HA_HA_STATE_FILE}.tmp.$$"
-  sed "s/^iteration: .*/iteration: $NEXT_ITERATION/" "$HA_HA_STATE_FILE" > "$TEMP_FILE"
-  mv "$TEMP_FILE" "$HA_HA_STATE_FILE"
+  TEMP_FILE="${HAHA_STATE_FILE}.tmp.$$"
+  sed "s/^iteration: .*/iteration: $NEXT_ITERATION/" "$HAHA_STATE_FILE" > "$TEMP_FILE"
+  mv "$TEMP_FILE" "$HAHA_STATE_FILE"
 
   if [ -n "$COMPLETION_PROMISE" ] && [ "$COMPLETION_PROMISE" != "null" ]; then
-    SYSTEM_MSG="HaHa iteration $NEXT_ITERATION | To complete: output <promise>$COMPLETION_PROMISE</promise> (ONLY when all acceptance criteria and tests pass)"
+    SYSTEM_MSG="Haha iteration $NEXT_ITERATION | To complete: output <promise>$COMPLETION_PROMISE</promise> (ONLY when all acceptance criteria and tests pass)"
   else
-    SYSTEM_MSG="HaHa iteration $NEXT_ITERATION | No completion promise set"
+    SYSTEM_MSG="Haha iteration $NEXT_ITERATION | No completion promise set"
   fi
 
   jq -n \
@@ -154,8 +171,9 @@ if [ -f "$HA_HA_STATE_FILE" ]; then
 fi
 
 # 2. Check active MCP Worker/Reviewer loop state if present
-if [ -d "$HA_HA_MCP_STATE_BASE" ]; then
-  for state_json in "$HA_HA_MCP_STATE_BASE"/*/state.json; do
+for HAHA_MCP_STATE_BASE in ${HAHA_STATE_BASES}; do
+  [ -d "$HAHA_MCP_STATE_BASE" ] || continue
+  for state_json in "$HAHA_MCP_STATE_BASE"/*/state.json; do
     [ -f "$state_json" ] || continue
     STATUS=$(jq -r '.status // "idle"' "$state_json" 2>/dev/null || echo "idle")
     PHASE=$(jq -r '.current_phase // "idle"' "$state_json" 2>/dev/null || echo "idle")
@@ -167,11 +185,11 @@ if [ -d "$HA_HA_MCP_STATE_BASE" ]; then
       if [ "$ITER" -lt "$MAX_ITER" ]; then
         TASK_DESC=$(jq -r '.task_description // ""' "$state_json" 2>/dev/null || echo "")
         FEEDBACK=$(jq -r '.review_feedback // ""' "$state_json" 2>/dev/null || echo "")
-        REASON="HaHa Wiggum MCP session '$SESSION_ID' is still active (phase: $PHASE, status: $STATUS, iteration: $ITER/$MAX_ITER). Task: $TASK_DESC"
+        REASON="Haha Wiggum MCP session '$SESSION_ID' is still active (phase: $PHASE, status: $STATUS, iteration: $ITER/$MAX_ITER). Task: $TASK_DESC"
         if [ -n "$FEEDBACK" ]; then
           REASON="${REASON} | Latest Reviewer Feedback: ${FEEDBACK}"
         fi
-        SYSTEM_MSG="HaHa MCP Loop ($SESSION_ID) iteration $ITER/$MAX_ITER [$PHASE] - Complete review with SHIP to finish."
+        SYSTEM_MSG="Haha MCP Loop ($SESSION_ID) iteration $ITER/$MAX_ITER [$PHASE] - Complete review with SHIP to finish."
         jq -n \
           --arg prompt "$REASON" \
           --arg msg "$SYSTEM_MSG" \
@@ -184,7 +202,7 @@ if [ -d "$HA_HA_MCP_STATE_BASE" ]; then
       fi
     fi
   done
-fi
+done
 
 exit 0
 

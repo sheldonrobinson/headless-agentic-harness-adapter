@@ -225,6 +225,8 @@ SETTINGS=$(HAHA_DECISION_PROVIDER=google dp_get_settings '{"decisionMode":"shado
 assert_eq "haha env wins and google normalizes" "gemini" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
 SETTINGS=$(HAHA_DECISION_PROVIDER=microsoft dp_get_settings '{"decisionMode":"shadow"}')
 assert_eq "microsoft alias maps to copilot" "microsoft-copilot" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
+assert_eq "alias is preserved for diagnostics" "microsoft" "$(printf '%s' "${SETTINGS}" | jq -r '.alias')"
+assert_eq "normalizedProvider mirrors provider" "microsoft-copilot" "$(printf '%s' "${SETTINGS}" | jq -r '.normalizedProvider')"
 assert_eq "copilot default model" "microsoft-decision-1.1" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 assert_eq "copilot endpoint" "http://api.individual.githubcopilot.com/v1/systemone" "$(dp_request_uri microsoft-copilot "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url microsoft-copilot)")"
 BODY=$(dp_request_body "microsoft-copilot" "microsoft-decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')

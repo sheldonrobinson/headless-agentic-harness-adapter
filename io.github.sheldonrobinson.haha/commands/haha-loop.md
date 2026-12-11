@@ -1,18 +1,18 @@
 ---
-description: "Start a HaHa Wiggum iterative loop in the current session (Linux/macOS Bash or Windows PowerShell)"
+description: "Start a Haha Wiggum iterative loop in the current session (Linux/macOS Bash or Windows PowerShell)"
 argument-hint: "PROMPT [--max-iterations N] [--completion-promise TEXT]"
 ---
 
-# HaHa Loop Command
+# Haha Loop Command
 
 ## Step 1: Select OS-Specific Runner & MCP Server
 
-The HaHa Wiggum Loop uses **Bash on Linux/macOS** and **PowerShell on Windows** (installed under `.agents/skills/ha-ha/` or `skills/ha-ha/`):
+The Haha Wiggum Loop uses **Bash on Linux/macOS** and **PowerShell on Windows** (installed under `.agents/skills/ha-ha/` or `skills/ha-ha/`):
 
 - **Linux / macOS (Bash):**
-  - Initialize in-session state (`.agents/HaHa-loop.local.md`):
+  - Initialize in-session state (`.agents/haha-loop.local.md`):
     ```bash
-    "${PLUGIN_ROOT:-.}/bin/script-runner.sh" setup-HaHa-loop $ARGUMENTS
+    "${PLUGIN_ROOT:-.}/bin/script-runner.sh" setup-Haha-loop $ARGUMENTS
     ```
   - Or run the full multi-model loop via CLI:
     ```bash
@@ -21,9 +21,9 @@ The HaHa Wiggum Loop uses **Bash on Linux/macOS** and **PowerShell on Windows** 
   - MCP Server (`mcp.json`): Use `ha-ha` / `ha-ha-sh` (`stdio`) or `ha-ha-http` (`streamable-http`).
 
 - **Windows (PowerShell):**
-  - Initialize in-session state (`.agents/HaHa-loop.local.md`):
+  - Initialize in-session state (`.agents/haha-loop.local.md`):
     ```powershell
-    pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-HaHa-loop $ARGUMENTS
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-Haha-loop $ARGUMENTS
     ```
     *(If `pwsh` is unavailable, use `powershell.exe`.)*
   - Or run the full multi-model loop via CLI:

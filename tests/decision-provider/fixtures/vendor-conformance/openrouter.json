@@ -1,0 +1,17 @@
+{
+  "provider": "openrouter",
+  "model": "perplexity/pplx-decider-v1.3:free",
+  "apiKeyEnv": "OPENROUTER_API_KEY",
+  "endpoint": "https://openrouter.ai/api/alpha/decisions",
+  "authHeader": "Authorization: Bearer ",
+  "bodyAssertions": [
+    { "path": ".model", "expected": "perplexity/pplx-decider-v1.3:free" },
+    { "path": ".questions | type", "expected": "array" },
+    { "path": ".questions[0].type", "expected": "choice" },
+    { "path": ".questions[0].name", "expected": "haha_review" },
+    { "path": ".questions[0].choices | length", "expected": "3" },
+    { "path": ".questions[0].choices[0].value", "expected": "ship" },
+    { "path": ".questions[0].choices[0].description", "expected": "All acceptance criteria are supported by the supplied evidence; no revision is needed" },
+    { "path": ".input | type", "expected": "string" }
+  ]
+}

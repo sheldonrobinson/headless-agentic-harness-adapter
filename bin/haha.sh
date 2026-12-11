@@ -11,13 +11,13 @@ set -eu
 # Only edit PATH if jq is not already found in PATH; uses ${PATH#*dir} substring
 # check (per POSIX shell cheat sheet / TLDP) to avoid duplicate PATH entries.
 if ! command -v jq >/dev/null 2>&1; then
-    for _Haha_dir in /opt/homebrew/bin /usr/local/bin "${HOME:-}/.local/bin"; do
-        if [ -n "${_Haha_dir}" ] && [ -d "${_Haha_dir}" ] && [ "${PATH#*${_Haha_dir}}" = "${PATH}" ]; then
-            PATH="${_Haha_dir}:${PATH}"
+    for _haha_dir in /opt/homebrew/bin /usr/local/bin "${HOME:-}/.local/bin"; do
+        if [ -n "${_haha_dir}" ] && [ -d "${_haha_dir}" ] && [ "${PATH#*${_haha_dir}}" = "${PATH}" ]; then
+            PATH="${_haha_dir}:${PATH}"
         fi
     done
     export PATH
-    unset _Haha_dir
+    unset _haha_dir
 fi
 
 # =============================================================================
@@ -25,7 +25,22 @@ fi
 # =============================================================================
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MCP_SERVER_NAME="Haha"
-MCP_SERVER_VERSION="1.1.0"
+MCP_SERVER_VERSION="1.2.3"
+# The repository VERSION file is the single source of truth for the package
+# version. The literal above is only a fallback for packaged layouts where the
+# VERSION file is not shipped alongside the engine.
+_haha_version_file="${SCRIPT_DIR}/../VERSION"
+if [ ! -f "${_haha_version_file}" ]; then
+    _haha_version_file="${SCRIPT_DIR}/VERSION"
+fi
+if [ -f "${_haha_version_file}" ]; then
+    _haha_version_actual="$(tr -d '[:space:]' < "${_haha_version_file}" 2>/dev/null || true)"
+    if [ -n "${_haha_version_actual}" ]; then
+        MCP_SERVER_VERSION="${_haha_version_actual}"
+    fi
+    unset _haha_version_actual
+fi
+unset _haha_version_file
 MCP_SDK_SOURCED="true"
 . "${SCRIPT_DIR}/mcp-sdk.sh"
 . "${SCRIPT_DIR}/decision-provider.sh"
@@ -35,45 +50,70 @@ MCP_SDK_SOURCED="true"
 # =============================================================================
 PLUGIN_ROOT="${PLUGIN_ROOT:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 WORKSPACE="${WORKSPACE:-${PLUGIN_ROOT}}"
-Haha_STATE_BASE="${Haha_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
-Haha_STATE_BASE="${Haha_STATE_BASE:-${WORKSPACE}/.Haha}"
-Haha_RECIPE_DIR="${Haha_RECIPE_DIR:-${PLUGIN_ROOT}/recipes}"
+
+# =============================================================================
+# ENVIRONMENT NORMALIZATION (canonical HAHA_* prefix)
+# =============================================================================
+# The canonical environment variable prefix is uppercase HAHA_*. Deprecated
+# mixed-case aliases (Haha_*) are still honoured for one compatibility cycle so
+# existing configurations keep working; the canonical name always wins.
+haha_normalize_env() {
+    _hne_name="${1:-}"
+    _hne_legacy="Haha_${_hne_name#HAHA_}"
+    if [ -z "$(printenv "${_hne_name}" 2>/dev/null || true)" ]; then
+        _hne_value="$(printenv "${_hne_legacy}" 2>/dev/null || true)"
+        if [ -n "${_hne_value}" ]; then
+            export "${_hne_name}=${_hne_value}"
+        fi
+    fi
+}
+for _hne_suffix in STATE_BASE RECIPE_DIR WORK_GUIDELINES REVIEW_GUIDELINES MAX_RETRIES INITIAL_BACKOFF \
+    THROTTLE_DELAY WORKER_MODEL WORKER_PROVIDER WORKER_AGENT REVIEWER_MODEL REVIEWER_PROVIDER REVIEWER_AGENT \
+    MONITOR_MODEL MONITOR_PROVIDER MONITOR_AGENT MAX_ITERATIONS DECISION_MODE DECISION_PROVIDER DECISION_MODEL \
+    DECISION_SHIP_MIN_PROBABILITY DECISION_REVISE_MIN_PROBABILITY DECISION_TIMEOUT_SECONDS \
+    GOAL_DECISION_MODEL GOAL_DECISION_PROVIDER GOAL_DECISION_AGENT GOAL_DECISION_STRATEGY PROFILE; do
+    haha_normalize_env "HAHA_${_hne_suffix}"
+done
+unset _hne_suffix
+HAHA_STATE_BASE="${HAHA_STATE_BASE:-${PLUGIN_DATA:+${PLUGIN_DATA}/state}}"
+HAHA_STATE_BASE="${HAHA_STATE_BASE:-${WORKSPACE}/.haha}"
+HAHA_RECIPE_DIR="${HAHA_RECIPE_DIR:-${PLUGIN_ROOT}/recipes}"
 SAFE_COMMANDS="ls pwd echo date cat mkdir rm cp mv jq"
 CMD_TIMEOUT=30
 
 # Rate limit & retry configuration
-Haha_MAX_RETRIES="${Haha_MAX_RETRIES:-3}"
-Haha_INITIAL_BACKOFF="${Haha_INITIAL_BACKOFF:-5}"
-Haha_THROTTLE_DELAY="${Haha_THROTTLE_DELAY:-0}"
+HAHA_MAX_RETRIES="${HAHA_MAX_RETRIES:-3}"
+HAHA_INITIAL_BACKOFF="${HAHA_INITIAL_BACKOFF:-5}"
+HAHA_THROTTLE_DELAY="${HAHA_THROTTLE_DELAY:-0}"
 
 # Environment variable defaults
-WORKER_MODEL="${Haha_WORKER_MODEL:-}"
-WORKER_PROVIDER="${Haha_WORKER_PROVIDER:-}"
-WORKER_AGENT="${Haha_WORKER_AGENT:-goose}"
-REVIEWER_MODEL="${Haha_REVIEWER_MODEL:-}"
-REVIEWER_PROVIDER="${Haha_REVIEWER_PROVIDER:-}"
-REVIEWER_AGENT="${Haha_REVIEWER_AGENT:-goose}"
-MAX_ITERATIONS="${Haha_MAX_ITERATIONS:-10}"
-WORK_GUIDELINES="${Haha_WORK_GUIDELINES:-${Haha_RECIPE_DIR}/Haha-work.yaml}"
-REVIEW_GUIDELINES="${Haha_REVIEW_GUIDELINES:-${Haha_RECIPE_DIR}/Haha-review.yaml}"
-MONITOR_MODEL="${Haha_MONITOR_MODEL:-}"
-MONITOR_PROVIDER="${Haha_MONITOR_PROVIDER:-${Haha_MONITON_PROVIDER:-}}"
-MONITOR_AGENT="${Haha_MONITOR_AGENT:-goose}"
+WORKER_MODEL="${HAHA_WORKER_MODEL:-}"
+WORKER_PROVIDER="${HAHA_WORKER_PROVIDER:-}"
+WORKER_AGENT="${HAHA_WORKER_AGENT:-goose}"
+REVIEWER_MODEL="${HAHA_REVIEWER_MODEL:-}"
+REVIEWER_PROVIDER="${HAHA_REVIEWER_PROVIDER:-}"
+REVIEWER_AGENT="${HAHA_REVIEWER_AGENT:-goose}"
+MAX_ITERATIONS="${HAHA_MAX_ITERATIONS:-10}"
+WORK_GUIDELINES="${HAHA_WORK_GUIDELINES:-${HAHA_RECIPE_DIR}/Haha-work.yaml}"
+REVIEW_GUIDELINES="${HAHA_REVIEW_GUIDELINES:-${HAHA_RECIPE_DIR}/Haha-review.yaml}"
+MONITOR_MODEL="${HAHA_MONITOR_MODEL:-}"
+MONITOR_PROVIDER="${HAHA_MONITOR_PROVIDER:-}"
+MONITOR_AGENT="${HAHA_MONITOR_AGENT:-goose}"
 # The typed Decisions API provider layer (decision-provider.sh) owns
-# Haha_DECISION_MODE / Haha_DECISION_PROVIDER / Haha_DECISION_MODEL. The goal
+# HAHA_DECISION_MODE / HAHA_DECISION_PROVIDER / HAHA_DECISION_MODEL. The goal
 # tree decision model is configured independently through the dedicated
-# Haha_GOAL_DECISION_* variables and never reads the Haha_DECISION_* names.
-DECISION_SERVICE_MODE="${Haha_DECISION_MODE:-off}"
-DECISION_SERVICE_PROVIDER="${Haha_DECISION_PROVIDER:-}"
-DECISION_SERVICE_MODEL="${Haha_DECISION_MODEL:-}"
-DECISION_SHIP_MIN_PROBABILITY="${Haha_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
-DECISION_REVISE_MIN_PROBABILITY="${Haha_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
-DECISION_TIMEOUT_SECONDS="${Haha_DECISION_TIMEOUT_SECONDS:-30}"
+# HAHA_GOAL_DECISION_* variables and never reads the HAHA_DECISION_* names.
+DECISION_SERVICE_MODE="${HAHA_DECISION_MODE:-off}"
+DECISION_SERVICE_PROVIDER="${HAHA_DECISION_PROVIDER:-}"
+DECISION_SERVICE_MODEL="${HAHA_DECISION_MODEL:-}"
+DECISION_SHIP_MIN_PROBABILITY="${HAHA_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
+DECISION_REVISE_MIN_PROBABILITY="${HAHA_DECISION_REVISE_MIN_PROBABILITY:-0.80}"
+DECISION_TIMEOUT_SECONDS="${HAHA_DECISION_TIMEOUT_SECONDS:-30}"
 
-DECISION_MODEL="${Haha_GOAL_DECISION_MODEL:-}"
-DECISION_PROVIDER="${Haha_GOAL_DECISION_PROVIDER:-}"
-DECISION_AGENT="${Haha_GOAL_DECISION_AGENT:-goose}"
-DECISION_STRATEGY="${Haha_GOAL_DECISION_STRATEGY:-goal-tree}"
+DECISION_MODEL="${HAHA_GOAL_DECISION_MODEL:-}"
+DECISION_PROVIDER="${HAHA_GOAL_DECISION_PROVIDER:-}"
+DECISION_AGENT="${HAHA_GOAL_DECISION_AGENT:-goose}"
+DECISION_STRATEGY="${HAHA_GOAL_DECISION_STRATEGY:-goal-tree}"
 
 DECISION_VALID_VALUES="COMPLETE REVISIT INDETERMINATE"
 
@@ -177,15 +217,15 @@ declare -A AGENT_HARNESSES=(
 # Sourced from references/headless-agent-harness-adapter-list.md
 # Fields: apiKeyEnv|baseUrl|cli|apiFamily|decisionsUrl|decisionsModel|docs
 declare -A PROVIDER_CATALOG=(
-    [anthropic]="ANTHROPIC_API_KEY|https://api.anthropic.com|ant|Messages||https://platform.claude.com/docs"
+    [anthropic]="ANTHROPIC_API_KEY|https://api.anthropic.com|ant|Messages|||https://platform.claude.com/docs"
     [openai]="OPENAI_API_KEY|https://api.openai.com/|openai|Responses|https://api.openai.com/v1/decisions|gpt-6-luna|https://developers.openai.com/"
     [google]="GEMINI_API_KEY|https://generativelanguage.googleapis.com/v1beta|gemini-api|Interactions|https://generativelanguage.googleapis.com/v1beta/decisions|gemini-decision-1|https://aistudio.google.com/docs"
-    [microsoft]="GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|Response|http://api.individual.githubcopilot.com/v1/decisions|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
+    [microsoft]="GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|SystemOne|http://api.individual.githubcopilot.com/v1/systemone|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
     [opencode]="OPENCODE_API_KEY|https://opencode.ai/inference|opencode|Inference|https://opencode.ai/inference/systemone/v1/systemone|jev-1.13-free|https://opencode.ai/docs/api"
     [openrouter]="OPENROUTER_API_KEY|https://openrouter.ai/api/|pi|Response|https://openrouter.ai/api/alpha/decisions|perplexity/pplx-decider-v1.3:free|https://openrouter.ai/docs/"
-    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|https://aisenseapi.com/services/v1/decide|rules|https://build.nvidia.com/"
-    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/v1/decisions|vllm-sr/d3-mini|https://docs.getbifrost.ai/"
-    [groq]="GROQ_API_KEY|https://api.groq.com/openai/||Responses||https://console.groq.com/docs/"
+    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|||https://build.nvidia.com/"
+    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/decisions|vllm-sr/d3-mini|https://docs.getbifrost.ai/"
+    [groq]="GROQ_API_KEY|https://api.groq.com/openai/||Responses|||https://console.groq.com/docs/"
     [typesafe]="TYPESAFE_API_KEY|https://api.typesafe.ai/v1|jev-cli|SystemOne|https://api.typesafe.ai/v1/systemone|jev-latest|https://docs.typesafe.ai/api/system-one"
     [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide|rules|https://aisense.no/free-public-api-decide-api-endpoint"
 )
@@ -272,7 +312,7 @@ fi
 # SESSION STATE MANAGEMENT
 # =============================================================================
 get_state_dir() {
-    echo "${Haha_STATE_BASE}/${1:-default}"
+    echo "${HAHA_STATE_BASE}/${1:-default}"
 }
 
 get_state_file() {
@@ -294,7 +334,7 @@ is_rate_limit_error() {
 
 # Rate throttling helper
 apply_rate_throttling() {
-    _throttle_delay="${1:-${Haha_THROTTLE_DELAY}}"
+    _throttle_delay="${1:-${HAHA_THROTTLE_DELAY}}"
     if [ "${_throttle_delay}" -gt 0 ]; then
         sleep "${_throttle_delay}"
     fi
@@ -306,9 +346,9 @@ execute_llm_with_retry() {
     _elr_session="$2"
     shift 2
 
-    _elr_max_retries="${Haha_MAX_RETRIES}"
-    _elr_initial_backoff="${Haha_INITIAL_BACKOFF}"
-    _elr_throttle_delay="${Haha_THROTTLE_DELAY}"
+    _elr_max_retries="${HAHA_MAX_RETRIES}"
+    _elr_initial_backoff="${HAHA_INITIAL_BACKOFF}"
+    _elr_throttle_delay="${HAHA_THROTTLE_DELAY}"
 
     if [ -n "${_elr_session}" ] && [ "${_elr_session}" != "default" ]; then
         _elr_cfg=$(get_config "${_elr_session}")
@@ -805,7 +845,7 @@ switch_adaptive_profile() {
             _sap_cur_ib=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.initialBackoff // empty' 2>/dev/null || echo "")
             _sap_cur_td=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.throttleDelay // empty' 2>/dev/null || echo "")
             _sap_cur_mr=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.maxRetries // empty' 2>/dev/null || echo "")
-            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${Haha_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${Haha_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${Haha_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
+            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${HAHA_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${HAHA_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${HAHA_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
             ;;
         *)
             echo "[ERROR] Unknown harness profile: ${_sap_new} (expected <harness>|<tier>)" >&2
@@ -1435,6 +1475,13 @@ reset_session() {
     if [ -d "${_rs_dir}" ]; then
         rm -rf "${_rs_dir}"
     fi
+    # Remove the adapter log artifacts that belong to this session.
+    _rs_log_dir="${HAHA_STATE_BASE}/adapter-logs"
+    if [ -d "${_rs_log_dir}" ]; then
+        rm -f "${_rs_log_dir}/${1}.log" "${_rs_log_dir}/${1}.pid" 2>/dev/null || true
+        find "${_rs_log_dir}" -maxdepth 1 -type f -name "${1}-*.log" -delete 2>/dev/null || true
+    fi
+    unset _rs_log_dir
 }
 
 block_iteration() {
@@ -1853,7 +1900,7 @@ get_haha_hints() {
     echo "${_grh_out}"
 }
 
-add_Haha_hint() {
+add_haha_hint() {
     _arh_session="${1:-default}"
     _arh_text="${2:-}"
     _arh_type="${3:-guidance}"
@@ -1992,7 +2039,7 @@ invoke_haha_monitor_stage() {
     fi
 
     _irms_evidence=$(dp_new_evidence "${_irms_task}" "${_irms_work}" "${_irms_summary}" "${_irms_feedback}" "${_irms_guidelines}" "" "monitor" "${_irms_iteration}" "${_irms_hints}")
-    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "Haha_monitor" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
+    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "${DP_MONITOR_QUESTION}" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
 
     # Provider supplied hints are persisted and injected into later stages.
     _irms_provider_hints=$(printf '%s' "${_irms_normalized}" | jq -c '.hints // []' 2>/dev/null || echo "[]")
@@ -2001,7 +2048,7 @@ invoke_haha_monitor_stage() {
     while [ "${_irms_n}" -lt "${_irms_hint_count}" ]; do
         _irms_hint=$(printf '%s' "${_irms_provider_hints}" | jq -r --argjson i "${_irms_n}" '.[$i] // empty' 2>/dev/null || echo "")
         if [ -n "${_irms_hint}" ]; then
-            add_Haha_hint "${_irms_session}" "${_irms_hint}" "guidance" "decision-provider" >/dev/null || true
+            add_haha_hint "${_irms_session}" "${_irms_hint}" "guidance" "decision-provider" >/dev/null || true
         fi
         _irms_n=$((_irms_n + 1))
     done
@@ -2125,7 +2172,7 @@ run_cli() {
     _rc_max_autonomous_retries=3
     _rc_max_iter_set="false"
     _rc_agent_set="false"
-    _rc_cur_prof="${Haha_PROFILE:-}"
+    _rc_cur_prof="${HAHA_PROFILE:-}"
     _rc_cli_prof=""
     _rc_wm="${WORKER_MODEL}"
     _rc_wp="${WORKER_PROVIDER}"
@@ -2139,9 +2186,9 @@ run_cli() {
     _rc_mm="${MONITOR_MODEL}"
     _rc_mp="${MONITOR_PROVIDER}"
     _rc_ma="${MONITOR_AGENT}"
-    _rc_retries="${Haha_MAX_RETRIES}"
-    _rc_backoff="${Haha_INITIAL_BACKOFF}"
-    _rc_throttle="${Haha_THROTTLE_DELAY}"
+    _rc_retries="${HAHA_MAX_RETRIES}"
+    _rc_backoff="${HAHA_INITIAL_BACKOFF}"
+    _rc_throttle="${HAHA_THROTTLE_DELAY}"
     _rc_task_in=""
     _rc_workspace="${WORKSPACE}"
 
@@ -2156,24 +2203,24 @@ run_cli() {
                 echo ""
                 echo "Options:"
                 echo "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, lite)"
-                echo "  --worker-model MODEL         Worker model (default: \$Haha_WORKER_MODEL)"
-                echo "  --worker-provider PROVIDER   Worker provider (default: \$Haha_WORKER_PROVIDER)"
-                echo "  --worker-agent AGENT         Worker agent (default: \$Haha_WORKER_AGENT)"
-                echo "  --reviewer-model MODEL       Reviewer model (default: \$Haha_REVIEWER_MODEL)"
-                echo "  --reviewer-provider PROVIDER Reviewer provider (default: \$Haha_REVIEWER_PROVIDER)"
-                echo "  --reviewer-agent AGENT       Reviewer agent (default: \$Haha_REVIEWER_AGENT)"
-                echo "  --monitor-model MODEL        Monitor model (default: \$Haha_MONITOR_MODEL)"
-                echo "  --monitor-provider PROVIDER  Monitor provider (default: \$Haha_MONITOR_PROVIDER)"
-                echo "  --monitor-agent AGENT        Monitor agent (default: \$Haha_MONITOR_AGENT)"
-                echo "  --max-iterations N           Max iterations, -1 for infinite (default: \$Haha_MAX_ITERATIONS)"
+                echo "  --worker-model MODEL         Worker model (default: \$HAHA_WORKER_MODEL)"
+                echo "  --worker-provider PROVIDER   Worker provider (default: \$HAHA_WORKER_PROVIDER)"
+                echo "  --worker-agent AGENT         Worker agent (default: \$HAHA_WORKER_AGENT)"
+                echo "  --reviewer-model MODEL       Reviewer model (default: \$HAHA_REVIEWER_MODEL)"
+                echo "  --reviewer-provider PROVIDER Reviewer provider (default: \$HAHA_REVIEWER_PROVIDER)"
+                echo "  --reviewer-agent AGENT       Reviewer agent (default: \$HAHA_REVIEWER_AGENT)"
+                echo "  --monitor-model MODEL        Monitor model (default: \$HAHA_MONITOR_MODEL)"
+                echo "  --monitor-provider PROVIDER  Monitor provider (default: \$HAHA_MONITOR_PROVIDER)"
+                echo "  --monitor-agent AGENT        Monitor agent (default: \$HAHA_MONITOR_AGENT)"
+                echo "  --max-iterations N           Max iterations, -1 for infinite (default: \$HAHA_MAX_ITERATIONS)"
                 echo "  -i                           Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers."
                 echo "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
-                echo "  --work-guidelines FILE       Work guidelines/recipe file (default: \$Haha_WORK_GUIDELINES)"
-                echo "  --review-guidelines FILE     Review guidelines/recipe file (default: \$Haha_REVIEW_GUIDELINES)"
+                echo "  --work-guidelines FILE       Work guidelines/recipe file (default: \$HAHA_WORK_GUIDELINES)"
+                echo "  --review-guidelines FILE     Review guidelines/recipe file (default: \$HAHA_REVIEW_GUIDELINES)"
                 echo "  --session-id ID              Session ID (default: auto-generated)"
-                echo "  --max-retries N              Max retry attempts for rate limits (default: \$Haha_MAX_RETRIES)"
-                echo "  --initial-backoff N          Initial backoff seconds for retries (default: \$Haha_INITIAL_BACKOFF)"
-                echo "  --throttle-delay N           Delay between requests in seconds (default: \$Haha_THROTTLE_DELAY)"
+                echo "  --max-retries N              Max retry attempts for rate limits (default: \$HAHA_MAX_RETRIES)"
+                echo "  --initial-backoff N          Initial backoff seconds for retries (default: \$HAHA_INITIAL_BACKOFF)"
+                echo "  --throttle-delay N           Delay between requests in seconds (default: \$HAHA_THROTTLE_DELAY)"
                 echo "  --enable-adaptive            Enable adaptive profile switching"
                 echo "  --adaptive-strategy STRATEGY Adaptive strategy: quality, price, or balanced (default: balanced)"
                 echo "  --workspace DIR              Workspace directory (default: current working directory)"
@@ -2236,15 +2283,15 @@ run_cli() {
                 shift 2
                 ;;
             --max-retries)
-                _rc_retries="${2:-${Haha_MAX_RETRIES}}"
+                _rc_retries="${2:-${HAHA_MAX_RETRIES}}"
                 shift 2
                 ;;
             --initial-backoff)
-                _rc_backoff="${2:-${Haha_INITIAL_BACKOFF}}"
+                _rc_backoff="${2:-${HAHA_INITIAL_BACKOFF}}"
                 shift 2
                 ;;
             --throttle-delay)
-                _rc_throttle="${2:-${Haha_THROTTLE_DELAY}}"
+                _rc_throttle="${2:-${HAHA_THROTTLE_DELAY}}"
                 shift 2
                 ;;
             --enable-adaptive)
@@ -2283,21 +2330,21 @@ run_cli() {
         esac
     done
 
-    Haha_MAX_RETRIES="${_rc_retries}"
-    Haha_INITIAL_BACKOFF="${_rc_backoff}"
-    Haha_THROTTLE_DELAY="${_rc_throttle}"
+    HAHA_MAX_RETRIES="${_rc_retries}"
+    HAHA_INITIAL_BACKOFF="${_rc_backoff}"
+    HAHA_THROTTLE_DELAY="${_rc_throttle}"
 
     if [ -n "${_rc_workspace}" ]; then
         WORKSPACE="$(cd "${_rc_workspace}" 2>/dev/null && pwd || echo "${_rc_workspace}")"
-        Haha_STATE_BASE="${WORKSPACE}/.Haha"
+        HAHA_STATE_BASE="${WORKSPACE}/.haha"
     fi
 
-    if [ -n "${_rc_cli_prof}" ] || [ -n "${Haha_PROFILE:-}" ]; then
+    if [ -n "${_rc_cli_prof}" ] || [ -n "${HAHA_PROFILE:-}" ]; then
         if [ -n "${_rc_cli_prof}" ]; then
             _rc_prof_name="${_rc_cli_prof}"
             _rc_prof_fatal="true"
         else
-            _rc_prof_name="${Haha_PROFILE:-}"
+            _rc_prof_name="${HAHA_PROFILE:-}"
             _rc_prof_fatal="false"
         fi
 
@@ -2324,7 +2371,7 @@ run_cli() {
                 echo "[ERROR] Unknown harness profile: ${_rc_prof_name} (expected <harness>|<tier>; available: $(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | sort | tr '\n' ' '))" >&2
                 exit 1
             fi
-            echo "[WARNING] Haha_PROFILE '${_rc_prof_name}' is not a known harness" >&2
+            echo "[WARNING] HAHA_PROFILE '${_rc_prof_name}' is not a known harness" >&2
         fi
     fi
 
@@ -2919,7 +2966,7 @@ run_cli() {
 # =============================================================================
 # MCP SERVER TOOL HANDLERS
 # =============================================================================
-handle_Haha_initialize() {
+handle_haha_initialize() {
     _hri_id="${1}"
     _hri_params="${2:-"{}"}"
 
@@ -3121,7 +3168,7 @@ handle_add_hint() {
         json_response "${_hah_id}" "" "$(mcp_error -32602 "text is required")"
         return
     fi
-    _hah_hint=$(add_Haha_hint "${_hah_session}" "${_hah_text}" "${_hah_type}" "${_hah_source}")
+    _hah_hint=$(add_haha_hint "${_hah_session}" "${_hah_text}" "${_hah_type}" "${_hah_source}")
     _hah_status=$(get_status "${_hah_session}")
     _hah_res=$(jq -n --arg msg "Hint added. It will be injected into the next Work and Review stages." \
         --argjson hint "${_hah_hint}" --argjson status "${_hah_status}" \
@@ -3138,7 +3185,7 @@ handle_resume() {
     if [ "${_hr_interactive}" = "true" ]; then _hr_mode="interactive"; fi
     _hr_max_retries=$(printf '%s\n' "${_hr_params}" | jq -r '.maxAutonomousRetries // 3')
 
-    _hr_checkpoint_file="${_PLUGIN_ROOT}/.Haha/${_hr_session}/monitor-checkpoint.json"
+    _hr_checkpoint_file=$(get_state_file "${_hr_session}" "monitor-checkpoint.json")
     if [ ! -f "${_hr_checkpoint_file}" ]; then
         json_response "${_hr_id}" "" "$(mcp_error -32602 "No checkpoint found for session. Nothing to resume.")"
         return
@@ -3322,7 +3369,7 @@ handle_run() {
 
     # --- Resume support for handle_run ---
     _hrun_resume_from_iter=1
-    _hrun_checkpoint_file="${_PLUGIN_ROOT}/.Haha/${_hrun_session}/monitor-checkpoint.json"
+    _hrun_checkpoint_file=$(get_state_file "${_hrun_session}" "monitor-checkpoint.json")
     if [ -f "${_hrun_checkpoint_file}" ]; then
         _hrun_ckpt_status=$(printf '%s' "$(cat "${_hrun_checkpoint_file}")" | jq -r '.status // empty' 2>/dev/null || echo "")
         if [ "${_hrun_ckpt_status}" = "interrupted" ]; then
@@ -4028,14 +4075,14 @@ handle_tools_list() {
 }
 
 # Dispatch a named tool invocation
-dispatch_Haha_tool() {
+dispatch_haha_tool() {
     _drt_id="${1}"
     _drt_name="${2}"
     _drt_args="${3:-"{}"}"
 
     case "${_drt_name}" in
         Haha_initialize)
-            handle_Haha_initialize "${_drt_id}" "${_drt_args}"
+            handle_haha_initialize "${_drt_id}" "${_drt_args}"
             ;;
         Haha_get_task)
             handle_get_task "${_drt_id}" "${_drt_args}"
@@ -4193,7 +4240,16 @@ handle_tools_call() {
     _htc_params="${2:-"{}"}"
     _htc_name=$(printf '%s' "${_htc_params}" | jq -r '.name // empty' 2>/dev/null || echo "")
     _htc_args=$(printf '%s' "${_htc_params}" | jq -c '.arguments // {}' 2>/dev/null || echo "{}")
-    dispatch_Haha_tool "${_htc_id}" "${_htc_name}" "${_htc_args}"
+    # A failing tool must never take the MCP server down: capture the failure,
+    # report it as a JSON-RPC error and keep serving.
+    if ! _htc_result=$(dispatch_haha_tool "${_htc_id}" "${_htc_name}" "${_htc_args}"); then
+        _htc_result=""
+    fi
+    if [ -z "${_htc_result}" ]; then
+        json_response "${_htc_id}" "" "$(mcp_error -32603 "Tool execution failed: ${_htc_name}")"
+    else
+        printf '%s\n' "${_htc_result}"
+    fi
 }
 
 # Support direct JSON-RPC method calls for tool names as well
@@ -4205,7 +4261,14 @@ mcp_custom_method_handler() {
 
     case "${_mcmh_method}" in
         Haha_*)
-            dispatch_Haha_tool "${_mcmh_id}" "${_mcmh_method}" "${_mcmh_params}"
+            if ! _mcmh_result=$(dispatch_haha_tool "${_mcmh_id}" "${_mcmh_method}" "${_mcmh_params}"); then
+                _mcmh_result=""
+            fi
+            if [ -z "${_mcmh_result}" ]; then
+                json_response "${_mcmh_id}" "" "$(mcp_error -32603 "Tool execution failed: ${_mcmh_method}")"
+            else
+                printf '%s\n' "${_mcmh_result}"
+            fi
             ;;
         *)
             if [ "${_mcmh_notif}" != "true" ] && [ "${_mcmh_id}" != "null" ] && [ -n "${_mcmh_id}" ]; then

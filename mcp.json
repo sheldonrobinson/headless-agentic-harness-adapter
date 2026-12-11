@@ -1,17 +1,17 @@
-﻿{
+{
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
     "Haha": {
       "type": "stdio",
       "command": "./bin/script-runner",
       "args": [
-        "Haha",
+        "haha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
-        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HAHA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HAHA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
     "Haha-sh": {
@@ -22,13 +22,13 @@
         "command -v jq >/dev/null 2>&1 || { for d in /opt/homebrew/bin /usr/local/bin; do [ -d \"$d\" ] && [ \"${PATH#*$d}\" = \"$PATH\" ] && PATH=\"$d:$PATH\"; done; export PATH; }; exec sh \"$0\" \"$@\"",
         "${PLUGIN_ROOT}/bin/script-runner.sh",
         "--use-sh",
-        "Haha",
+        "haha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
-        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HAHA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HAHA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
     "Haha-pwsh": {
@@ -41,13 +41,13 @@
         "-File",
         "${PLUGIN_ROOT}/bin/script-runner.ps1",
         "--use-pwsh",
-        "Haha",
+        "haha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
-        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HAHA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HAHA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
     "Haha-powershell": {
@@ -60,13 +60,13 @@
         "-File",
         "${PLUGIN_ROOT}/bin/script-runner.ps1",
         "--use-pwsh",
-        "Haha",
+        "haha",
         "--stdio"
       ],
       "cwd": "${PLUGIN_ROOT}",
       "env": {
-        "Haha_STATE_BASE": "${PLUGIN_DATA}/state",
-        "Haha_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
+        "HAHA_STATE_BASE": "${PLUGIN_DATA}/state",
+        "HAHA_RECIPE_DIR": "${PLUGIN_ROOT}/recipes"
       }
     },
     "Haha-http": {

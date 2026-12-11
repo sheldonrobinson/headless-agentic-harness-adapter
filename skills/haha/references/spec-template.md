@@ -1,7 +1,7 @@
-﻿# Specification: [FEATURE_NAME]
+# Specification: [FEATURE_NAME]
 
 ## Overview
-[Brief description of the feature or fix â€” what it does and why it matters]
+[Brief description of the feature or fix — what it does and why it matters]
 
 ## User Stories
 - As a [user type], I want to [action] so that [benefit]

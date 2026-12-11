@@ -22,13 +22,42 @@ function Coalesce {
 # =============================================================================
 # IMPORT THE GENERIC MCP SDK MODULE
 # =============================================================================
-if ([string]::IsNullOrEmpty($env:MCP_TRANSPORT) -and -not [string]::IsNullOrEmpty($env:Haha_TRANSPORT)) {
-    $env:MCP_TRANSPORT = $env:Haha_TRANSPORT
+if ([string]::IsNullOrEmpty($env:MCP_TRANSPORT)) {
+    # Deprecated mixed-case alias (Haha_TRANSPORT) - honoured for one cycle.
+    $legacyTransport = [Environment]::GetEnvironmentVariable('Haha_TRANSPORT')
+    if (-not [string]::IsNullOrEmpty($legacyTransport)) { $env:MCP_TRANSPORT = $legacyTransport }
 }
-$script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+# $PSCommandPath is populated for both direct execution and dot-sourcing, so
+# engine functions can be loaded into a worker process without path rewriting.
+$script:ScriptDir = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+
+# The repository VERSION file is the single source of truth for the package
+# version. The literal below is only a fallback for packaged layouts where the
+# VERSION file is not shipped alongside the engine.
+$script:McpServerVersion = '1.2.3'
+$versionFile = Join-Path (Split-Path -Parent $script:ScriptDir) 'VERSION'
+if (-not (Test-Path -LiteralPath $versionFile)) {
+    $versionFile = Join-Path $script:ScriptDir 'VERSION'
+}
+if (Test-Path -LiteralPath $versionFile) {
+    try {
+        $versionValue = ((Get-Content -LiteralPath $versionFile -Raw -ErrorAction Stop) -replace '\s', '')
+        if ($versionValue) { $script:McpServerVersion = $versionValue }
+    }
+    catch { }
+}
+
+# --- Logging -----------------------------------------------------------------
+# MCP stdio framing only permits JSON-RPC on stdout. Write-Host bypasses the
+# success stream and lands on stdout when the host is redirected, which would
+# corrupt the protocol - so every runtime log goes to stderr instead.
+function Write-HahaLog {
+    param([string]$Message)
+    [Console]::Error.WriteLine($Message)
+}
 Import-Module (Join-Path $script:ScriptDir 'mcp-sdk.psm1') -Force -DisableNameChecking -WarningAction SilentlyContinue
 Import-Module (Join-Path $script:ScriptDir 'decision-provider.psm1') -Force -DisableNameChecking -WarningAction SilentlyContinue
-Set-McpServerInfo -Name 'Haha' -Version '1.1.0'
+Set-McpServerInfo -Name 'Haha' -Version $script:McpServerVersion
 
 function JsonToDict {
     param($Json)
@@ -52,42 +81,68 @@ function JsonToDict {
 # =============================================================================
 $script:PluginRoot = if ($env:PLUGIN_ROOT) { $env:PLUGIN_ROOT } else { Split-Path -Parent $script:ScriptDir }
 $script:Workspace = if ($env:WORKSPACE) { $env:WORKSPACE } else { (Get-Location).Path }
-$script:HahaStateBase = if ($env:Haha_STATE_BASE) {
-    $env:Haha_STATE_BASE
+
+# =============================================================================
+# ENVIRONMENT NORMALIZATION (canonical HAHA_* prefix)
+# =============================================================================
+# The canonical environment variable prefix is uppercase HAHA_*. Deprecated
+# mixed-case aliases (Haha_*) are still honoured for one compatibility cycle so
+# existing configurations keep working; the canonical name always wins.
+$script:LegacyEnvSuffixes = @(
+    'STATE_BASE', 'RECIPE_DIR', 'WORK_GUIDELINES', 'REVIEW_GUIDELINES', 'MAX_RETRIES',
+    'INITIAL_BACKOFF', 'THROTTLE_DELAY', 'WORKER_MODEL', 'WORKER_PROVIDER', 'WORKER_AGENT',
+    'REVIEWER_MODEL', 'REVIEWER_PROVIDER', 'REVIEWER_AGENT', 'MONITOR_MODEL', 'MONITOR_PROVIDER',
+    'MONITOR_AGENT', 'MAX_ITERATIONS', 'DECISION_MODE', 'DECISION_PROVIDER', 'DECISION_MODEL',
+    'DECISION_SHIP_MIN_PROBABILITY', 'DECISION_REVISE_MIN_PROBABILITY', 'DECISION_TIMEOUT_SECONDS',
+    'GOAL_DECISION_MODEL', 'GOAL_DECISION_PROVIDER', 'GOAL_DECISION_AGENT', 'GOAL_DECISION_STRATEGY',
+    'PROFILE'
+)
+foreach ($suffix in $script:LegacyEnvSuffixes) {
+    $canonical = "HAHA_$suffix"
+    $value = [Environment]::GetEnvironmentVariable($canonical)
+    if ([string]::IsNullOrEmpty($value)) {
+        $value = [Environment]::GetEnvironmentVariable("Haha_$suffix")
+    }
+    if (-not [string]::IsNullOrEmpty($value)) {
+        [Environment]::SetEnvironmentVariable($canonical, $value)
+    }
+}
+$script:HahaStateBase = if ($env:HAHA_STATE_BASE) {
+    $env:HAHA_STATE_BASE
 }
 elseif ($env:PLUGIN_DATA) {
     Join-Path $env:PLUGIN_DATA 'state'
 }
 else {
-    Join-Path $script:Workspace '.Haha'
+    Join-Path $script:Workspace '.haha'
 }
-$script:HahaRecipeDir = Coalesce $env:Haha_RECIPE_DIR (Join-Path $script:PluginRoot 'recipes')
+$script:HahaRecipeDir = Coalesce $env:HAHA_RECIPE_DIR (Join-Path $script:PluginRoot 'recipes')
 $script:SafeCommands = @('ls', 'pwd', 'echo', 'date', 'cat', 'mkdir', 'rm', 'cp', 'mv', 'jq')
 $script:CmdTimeout = 30
 
 # Rate limit & retry configuration
-$script:MaxRetries = [int](Coalesce $env:Haha_MAX_RETRIES 3)
-$script:InitialBackoff = [int](Coalesce $env:Haha_INITIAL_BACKOFF 5)
-$script:ThrottleDelay = [int](Coalesce $env:Haha_THROTTLE_DELAY 0)
+$script:MaxRetries = [int](Coalesce $env:HAHA_MAX_RETRIES 3)
+$script:InitialBackoff = [int](Coalesce $env:HAHA_INITIAL_BACKOFF 5)
+$script:ThrottleDelay = [int](Coalesce $env:HAHA_THROTTLE_DELAY 0)
 
 # =============================================================================
 # DECISION MODEL CONFIGURATION (goal tree node evaluation)
 # =============================================================================
 # The typed Decisions API provider layer (decision-provider.psm1) owns
-# Haha_DECISION_MODE / Haha_DECISION_PROVIDER / Haha_DECISION_MODEL. The goal
+# HAHA_DECISION_MODE / HAHA_DECISION_PROVIDER / HAHA_DECISION_MODEL. The goal
 # tree decision model is configured independently through the dedicated
-# Haha_GOAL_DECISION_* variables and never reads the Haha_DECISION_* names.
-$script:DecisionServiceMode = Coalesce $env:Haha_DECISION_MODE 'off'
-$script:DecisionServiceProvider = Coalesce $env:Haha_DECISION_PROVIDER ''
-$script:DecisionServiceModel = Coalesce $env:Haha_DECISION_MODEL ''
-$script:DecisionShipMinProbability = Coalesce $env:Haha_DECISION_SHIP_MIN_PROBABILITY '0.95'
-$script:DecisionReviseMinProbability = Coalesce $env:Haha_DECISION_REVISE_MIN_PROBABILITY '0.80'
-$script:DecisionTimeoutSeconds = Coalesce $env:Haha_DECISION_TIMEOUT_SECONDS '30'
+# HAHA_GOAL_DECISION_* variables and never reads the HAHA_DECISION_* names.
+$script:DecisionServiceMode = Coalesce $env:HAHA_DECISION_MODE 'off'
+$script:DecisionServiceProvider = Coalesce $env:HAHA_DECISION_PROVIDER ''
+$script:DecisionServiceModel = Coalesce $env:HAHA_DECISION_MODEL ''
+$script:DecisionShipMinProbability = Coalesce $env:HAHA_DECISION_SHIP_MIN_PROBABILITY '0.95'
+$script:DecisionReviseMinProbability = Coalesce $env:HAHA_DECISION_REVISE_MIN_PROBABILITY '0.80'
+$script:DecisionTimeoutSeconds = Coalesce $env:HAHA_DECISION_TIMEOUT_SECONDS '30'
 
-$script:DecisionModel = Coalesce $env:Haha_GOAL_DECISION_MODEL ''
-$script:DecisionProvider = Coalesce $env:Haha_GOAL_DECISION_PROVIDER ''
-$script:DecisionAgent = Coalesce $env:Haha_GOAL_DECISION_AGENT 'goose'
-$script:DecisionStrategy = Coalesce $env:Haha_GOAL_DECISION_STRATEGY 'goal-tree'
+$script:DecisionModel = Coalesce $env:HAHA_GOAL_DECISION_MODEL ''
+$script:DecisionProvider = Coalesce $env:HAHA_GOAL_DECISION_PROVIDER ''
+$script:DecisionAgent = Coalesce $env:HAHA_GOAL_DECISION_AGENT 'goose'
+$script:DecisionStrategy = Coalesce $env:HAHA_GOAL_DECISION_STRATEGY 'goal-tree'
 
 # Decision model output options:
 #   COMPLETE        - the task has completed; loop terminates successfully
@@ -99,18 +154,18 @@ $script:DecisionValidValues = @('COMPLETE', 'REVISIT', 'INDETERMINATE')
 $script:DefaultHarness = 'anthropic/claude-code'
 
 # Environment variable defaults
-$script:WorkerModel = Coalesce $env:Haha_WORKER_MODEL ''
-$script:WorkerProvider = Coalesce $env:Haha_WORKER_PROVIDER ''
-$script:WorkerAgent = Coalesce $env:Haha_WORKER_AGENT 'goose'
-$script:ReviewerModel = Coalesce $env:Haha_REVIEWER_MODEL ''
-$script:ReviewerProvider = Coalesce $env:Haha_REVIEWER_PROVIDER ''
-$script:ReviewerAgent = Coalesce $env:Haha_REVIEWER_AGENT 'goose'
-$script:MaxIterations = [int](Coalesce $env:Haha_MAX_ITERATIONS 10)
-$script:WorkGuidelines = Coalesce $env:Haha_WORK_GUIDELINES (Join-Path $script:HahaRecipeDir 'Haha-work.yaml')
-$script:ReviewGuidelines = Coalesce $env:Haha_REVIEW_GUIDELINES (Join-Path $script:HahaRecipeDir 'Haha-review.yaml')
-$script:MonitorModel = Coalesce $env:Haha_MONITOR_MODEL ''
-$script:MonitorProvider = Coalesce $env:Haha_MONITOR_PROVIDER (Coalesce $env:Haha_MONITON_PROVIDER '')
-$script:MonitorAgent = Coalesce $env:Haha_MONITOR_AGENT 'goose'
+$script:WorkerModel = Coalesce $env:HAHA_WORKER_MODEL ''
+$script:WorkerProvider = Coalesce $env:HAHA_WORKER_PROVIDER ''
+$script:WorkerAgent = Coalesce $env:HAHA_WORKER_AGENT 'goose'
+$script:ReviewerModel = Coalesce $env:HAHA_REVIEWER_MODEL ''
+$script:ReviewerProvider = Coalesce $env:HAHA_REVIEWER_PROVIDER ''
+$script:ReviewerAgent = Coalesce $env:HAHA_REVIEWER_AGENT 'goose'
+$script:MaxIterations = [int](Coalesce $env:HAHA_MAX_ITERATIONS 10)
+$script:WorkGuidelines = Coalesce $env:HAHA_WORK_GUIDELINES (Join-Path $script:HahaRecipeDir 'Haha-work.yaml')
+$script:ReviewGuidelines = Coalesce $env:HAHA_REVIEW_GUIDELINES (Join-Path $script:HahaRecipeDir 'Haha-review.yaml')
+$script:MonitorModel = Coalesce $env:HAHA_MONITOR_MODEL ''
+$script:MonitorProvider = Coalesce $env:HAHA_MONITOR_PROVIDER ''
+$script:MonitorAgent = Coalesce $env:HAHA_MONITOR_AGENT 'goose'
 
 # AI Harness Model Catalog - Dynamic model profiles based on underlying AI harness
 # Sourced from references/headless-agent-harness-adapter-list.md
@@ -230,15 +285,15 @@ $script:AgentHarnesses = @{
 # Provider catalog: REST/CLI metadata per provider
 # Sourced from references/headless-agent-harness-adapter-list.md
 $script:ProviderCatalog = @{
-    'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel='rules'; docs='https://platform.claude.com/docs' }
+    'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel=''; docs='https://platform.claude.com/docs' }
     'openai'     = @{ apiKeyEnv='OPENAI_API_KEY'; baseUrl='https://api.openai.com/'; cli='openai'; apiFamily='Responses'; decisionsUrl='https://api.openai.com/v1/decisions'; decisionsModel='gpt-6-luna'; docs='https://developers.openai.com/' }
     'google'     = @{ apiKeyEnv='GEMINI_API_KEY'; baseUrl='https://generativelanguage.googleapis.com/v1beta'; cli='gemini-api'; apiFamily='Interactions'; decisionsUrl='https://generativelanguage.googleapis.com/v1beta/decisions'; decisionsModel='gemini-decision-1'; docs='https://aistudio.google.com/docs' }
-    'microsoft'  = @{ apiKeyEnv='GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='Response'; decisionsUrl='http://api.individual.githubcopilot.com/v1/decisions'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
+    'microsoft'  = @{ apiKeyEnv='GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='SystemOne'; decisionsUrl='http://api.individual.githubcopilot.com/v1/systemone'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
     'opencode'   = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/inference'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/inference/systemone/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
     'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='pi'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
-    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel='rules'; docs='https://build.nvidia.com/' }
-    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions'; decisionsModel='vllm-sr/d3-mini'; docs='https://docs.getbifrost.ai/' }
-    'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel='rules'; docs='https://console.groq.com/docs/' }
+    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl=''; decisionsModel=''; docs='https://build.nvidia.com/' }
+    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/decisions'; decisionsModel='vllm-sr/d3-mini'; docs='https://docs.getbifrost.ai/' }
+    'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://console.groq.com/docs/' }
     'typesafe'   = @{ apiKeyEnv='TYPESAFE_API_KEY'; baseUrl='https://api.typesafe.ai/v1'; cli='jev-cli'; apiFamily='SystemOne'; decisionsUrl='https://api.typesafe.ai/v1/systemone'; decisionsModel='jev-latest'; docs='https://docs.typesafe.ai/api/system-one' }
     'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel='rules'; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
 }
@@ -274,6 +329,8 @@ function Get-DecisionProviderIdForCatalogProvider {
         'anthropic' { return '' }
         'google' { return 'gemini' }
         'microsoft' { return 'microsoft-copilot' }
+        'nvidia' { return '' }
+        'groq' { return '' }
         default { return $Provider }
     }
 }
@@ -412,8 +469,8 @@ $script:CLITask = ''
 $script:CLISessionId = ''
 
 # Profile support via environment variable - dynamic harness profiles only
-if ($env:Haha_PROFILE) {
-    $profileName = $env:Haha_PROFILE
+if ($env:HAHA_PROFILE) {
+    $profileName = $env:HAHA_PROFILE
 
     $harnessSpec = Resolve-ProfileSpec -ProfileValue $profileName
     if ($harnessSpec) {
@@ -430,7 +487,7 @@ if ($env:Haha_PROFILE) {
         $script:WorkGuidelines = Join-Path $script:HahaRecipeDir 'Haha-work.yaml'
         $script:ReviewGuidelines = Join-Path $script:HahaRecipeDir 'Haha-review.yaml'
         $script:CurrentProfile = $harnessSpec.Spec
-        Write-Host "[PROFILE] Loaded dynamic harness profile: $($harnessSpec.Spec) (model: $($script:WorkerModel), provider: $($script:WorkerProvider))" -ForegroundColor Cyan
+        Write-HahaLog "[PROFILE] Loaded dynamic harness profile: $($harnessSpec.Spec) (model: $($script:WorkerModel), provider: $($script:WorkerProvider))"
     }
     else {
         Write-Warning "Profile '$profileName' is not a known harness. Use <harness> or <harness>|<tier>; available: $(($script:HarnessModelCatalog.Keys | Sort-Object) -join ', ')"
@@ -505,14 +562,14 @@ function Invoke-LlmWithRetry {
 
         if ((Test-RateLimitError -Output $output) -or (-not $output)) {
             if ($attempt -lt $maxAttempts) {
-                Write-Host "[WARN] [$RoleName] Rate limit / resource constraint detected on attempt $attempt/$maxRetries. Retrying in ${backoff}s..." -ForegroundColor Yellow
+                Write-HahaLog "[WARN] [$RoleName] Rate limit / resource constraint detected on attempt $attempt/$maxRetries. Retrying in ${backoff}s..."
                 Start-Sleep -Seconds $backoff
                 $backoff = $backoff * 2
                 $attempt++
                 continue
             }
             else {
-                Write-Host "[ERROR] [$RoleName] Rate limit / quota error persisted after $maxRetries retries." -ForegroundColor Red
+                Write-HahaLog "[ERROR] [$RoleName] Rate limit / quota error persisted after $maxRetries retries."
                 if (Test-RateLimitError -Output $output) {
                     return "RATE_LIMIT_EXCEEDED: $output"
                 }
@@ -917,6 +974,13 @@ function Reset-Session {
     param([string]$SessionId)
     $stateDir = Get-StateDir -SessionId $SessionId
     if (Test-Path $stateDir) { Remove-Item $stateDir -Recurse -Force }
+    # Remove the adapter log artifacts that belong to this session.
+    $logDir = Join-Path $script:HahaStateBase 'adapter-logs'
+    if (Test-Path -LiteralPath $logDir) {
+        Get-ChildItem -LiteralPath $logDir -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq "$SessionId.log" -or $_.Name -eq "$SessionId.pid" -or $_.Name -like "$SessionId-*.log" } |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Block-Iteration {
@@ -980,7 +1044,7 @@ function Call-WorkerLlm {
                     Pop-Location
                 }
             }
-            default { Write-Host "Error: Unknown agent $WorkerAgent" -ForegroundColor Red; return $null }
+            default { Write-HahaLog "Error: Unknown agent $WorkerAgent"; return $null }
         }
     }
 }
@@ -1042,7 +1106,7 @@ function Call-ReviewerLlm {
                     Pop-Location
                 }
             }
-            default { Write-Host "Error: Unknown agent $ReviewerAgent" -ForegroundColor Red; return $null }
+            default { Write-HahaLog "Error: Unknown agent $ReviewerAgent"; return $null }
         }
     }
 }
@@ -1188,7 +1252,7 @@ function Call-DecisionModel {
                     Pop-Location
                 }
             }
-            default { Write-Host "Error: Unknown agent $DecisionAgent" -ForegroundColor Red; return $null }
+            default { Write-HahaLog "Error: Unknown agent $DecisionAgent"; return $null }
         }
     }
 }
@@ -1204,7 +1268,7 @@ function Parse-DecisionOutput {
     if ($mChildNodes.Success) { $childNodes = $mChildNodes.Groups[1].Value.Trim() }
 
     if ($decision -ne 'COMPLETE' -and $decision -ne 'REVISE' -and $decision -ne 'REVISIT' -and $decision -ne 'INDETERMINATE') {
-        Write-Host "  Regex parsing failed for decision output, consulting Monitor LLM..." -ForegroundColor Yellow
+        Write-HahaLog "  Regex parsing failed for decision output, consulting Monitor LLM..."
         $monitorPrompt = "Extract the DECISION (COMPLETE, REVISIT, or INDETERMINATE), REASONING, and CHILD_NODES from the following raw agent output.`n`nOutput format:`nDECISION: COMPLETE or REVISIT or INDETERMINATE`nREASONING: [brief explanation]`nCHILD_NODES: [sub-tasks if INDETERMINATE, otherwise empty]`n`n---`n$Output"
         $monitorResponse = Call-MonitorLlm -Prompt $monitorPrompt -SessionId $SessionId
         if ($monitorResponse) {
@@ -1329,7 +1393,7 @@ function Parse-WorkerOutput {
     $mSummary = [regex]::Match($Output, '(?s)SUMMARY:(.*)')
     if ($mSummary.Success) { $summary = $mSummary.Groups[1].Value.Trim() }
     if (-not $work -or -not $summary) {
-        Write-Host "  Regex parsing failed for worker output, consulting Monitor LLM..." -ForegroundColor Yellow
+        Write-HahaLog "  Regex parsing failed for worker output, consulting Monitor LLM..."
         if ($MonitorAgent -eq 'goose' -and $OutputFile -and (Test-Path $OutputFile)) {
             $monitorPrompt = "Read the file at '$OutputFile' then extract the WORK and SUMMARY sections from its content.`n`nIf the agent created or modified files, include the file paths and key content in WORK.`nSummarize what was accomplished in SUMMARY.`n`nOutput format:`nWORK:`n[extracted work content]`n`nSUMMARY:`n[one-line summary]"
         }
@@ -1343,8 +1407,8 @@ function Parse-WorkerOutput {
             $mSummary2 = [regex]::Match($monitorResponse, '(?s)SUMMARY:(.*)')
             if ($mSummary2.Success) { $summary = $mSummary2.Groups[1].Value.Trim() }
         }
-        if ($work -or $summary) { Write-Host "  Monitor LLM parsed successfully." -ForegroundColor Green }
-        else { Write-Host "  Monitor LLM also could not parse the output." -ForegroundColor Red }
+        if ($work -or $summary) { Write-HahaLog "  Monitor LLM parsed successfully." }
+        else { Write-HahaLog "  Monitor LLM also could not parse the output." }
     }
     return @{ work = $work; summary = $summary }
 }
@@ -1357,7 +1421,7 @@ function Parse-ReviewerOutput {
     $mFeedback = [regex]::Match($Output, '(?s)FEEDBACK:\s*(.*)')
     if ($mFeedback.Success) { $feedback = $mFeedback.Groups[1].Value.Trim() }
     if ($decision -ne 'SHIP' -and $decision -ne 'REVISE') {
-        Write-Host "  Regex parsing failed for reviewer output, consulting Monitor LLM..." -ForegroundColor Yellow
+        Write-HahaLog "  Regex parsing failed for reviewer output, consulting Monitor LLM..."
         if ($MonitorAgent -eq 'goose' -and $OutputFile -and (Test-Path $OutputFile)) {
             $monitorPrompt = "Read the file at '$OutputFile' then extract the DECISION (SHIP or REVISE) and FEEDBACK from its content.`n`nOutput format:`nDECISION: SHIP or REVISE`nFEEDBACK: [the review feedback]"
         }
@@ -1371,8 +1435,8 @@ function Parse-ReviewerOutput {
             $mFeedback2 = [regex]::Match($monitorResponse, '(?s)FEEDBACK:\s*(.*)')
             if ($mFeedback2.Success) { $feedback = $mFeedback2.Groups[1].Value.Trim() }
         }
-        if ($decision -eq 'SHIP' -or $decision -eq 'REVISE') { Write-Host "  Monitor LLM parsed successfully." -ForegroundColor Green }
-        else { Write-Host "  Monitor LLM also could not parse the output." -ForegroundColor Red }
+        if ($decision -eq 'SHIP' -or $decision -eq 'REVISE') { Write-HahaLog "  Monitor LLM parsed successfully." }
+        else { Write-HahaLog "  Monitor LLM also could not parse the output." }
     }
     return @{ decision = $decision; feedback = $feedback }
 }
@@ -1556,7 +1620,7 @@ function Invoke-HahaMonitorStage {
     }
 
     $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $Guidelines -Stage 'monitor' -Iteration $Iteration -Hints $PendingHints
-    $normalized = Invoke-HahaDecisionProvider -Provider $settings.provider -Model $settings.model -Question 'Haha_monitor' -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
+    $normalized = Invoke-HahaDecisionProvider -Provider $settings.provider -Model $settings.model -Question (Get-HahaDecisionQuestion -Name 'monitor') -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
     $result.decision = $normalized
 
     $providerHints = @()
@@ -1756,13 +1820,12 @@ function Get-ProfileState {
 
 function Switch-AdaptiveProfile {
     param([string]$SessionId, [string]$NewProfile, [string]$OldProfile = '')
-    Write-Host "[ADAPTIVE] Switching profile from '$OldProfile' to '$NewProfile'" -ForegroundColor Cyan
-
+    Write-HahaLog "[ADAPTIVE] Switching profile from '$OldProfile' to '$NewProfile'"
     if ($NewProfile -and $NewProfile -match '\|') {
         # Dynamic harness profile: resolve models straight from the catalog
         $spec = Resolve-ProfileSpec -ProfileValue $NewProfile
         if (-not $spec) {
-            Write-Host "[ERROR] Unknown harness profile: $NewProfile" -ForegroundColor Red
+            Write-HahaLog "[ERROR] Unknown harness profile: $NewProfile"
             # Report the unchanged state so callers never dereference a null result.
             return (Get-ProfileState -SessionId $SessionId)
         }
@@ -1785,7 +1848,7 @@ function Switch-AdaptiveProfile {
             -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries
     }
     else {
-        Write-Host "[ERROR] Unknown harness profile: $NewProfile (expected <harness>|<tier>)" -ForegroundColor Red
+        Write-HahaLog "[ERROR] Unknown harness profile: $NewProfile (expected <harness>|<tier>)"
         return (Get-ProfileState -SessionId $SessionId)
     }
 
@@ -1807,22 +1870,22 @@ function Run-Cli {
         Write-Host ""
         Write-Host "Options:"
         Write-Host "  --profile PROFILE            Profile: harness (anthropic/claude-code, openai/codex, google/antigravity, microsoft/copilot, opencode/opencode) or provider/agent/family (e.g. bifrost/goose/enterprise-open, nvidia/codewhale/professional-open), optionally |tier (ultra, pro, lite)"
-        Write-Host "  --worker-model MODEL         Worker model (default: `$env:Haha_WORKER_MODEL)"
-        Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:Haha_WORKER_PROVIDER)"
-        Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:Haha_WORKER_AGENT)"
-        Write-Host "  --reviewer-model MODEL       Reviewer model (default: `$env:Haha_REVIEWER_MODEL)"
-        Write-Host "  --reviewer-provider PROVIDER Reviewer provider (default: `$env:Haha_REVIEWER_PROVIDER)"
-        Write-Host "  --reviewer-agent AGENT       Reviewer agent (default: `$env:Haha_REVIEWER_AGENT)"
-        Write-Host "  --monitor-model MODEL        Monitor model (default: `$env:Haha_MONITOR_MODEL)"
-        Write-Host "  --monitor-provider PROVIDER  Monitor provider (default: `$env:Haha_MONITOR_PROVIDER)"
-        Write-Host "  --monitor-agent AGENT        Monitor agent (default: `$env:Haha_MONITOR_AGENT)"
-        Write-Host "  --decision-mode MODE         Decision provider layer: off, shadow or hybrid (default: `$env:Haha_DECISION_MODE)"
+        Write-Host "  --worker-model MODEL         Worker model (default: `$env:HAHA_WORKER_MODEL)"
+        Write-Host "  --worker-provider PROVIDER   Worker provider (default: `$env:HAHA_WORKER_PROVIDER)"
+        Write-Host "  --worker-agent AGENT         Worker agent (default: `$env:HAHA_WORKER_AGENT)"
+        Write-Host "  --reviewer-model MODEL       Reviewer model (default: `$env:HAHA_REVIEWER_MODEL)"
+        Write-Host "  --reviewer-provider PROVIDER Reviewer provider (default: `$env:HAHA_REVIEWER_PROVIDER)"
+        Write-Host "  --reviewer-agent AGENT       Reviewer agent (default: `$env:HAHA_REVIEWER_AGENT)"
+        Write-Host "  --monitor-model MODEL        Monitor model (default: `$env:HAHA_MONITOR_MODEL)"
+        Write-Host "  --monitor-provider PROVIDER  Monitor provider (default: `$env:HAHA_MONITOR_PROVIDER)"
+        Write-Host "  --monitor-agent AGENT        Monitor agent (default: `$env:HAHA_MONITOR_AGENT)"
+        Write-Host "  --decision-mode MODE         Decision provider layer: off, shadow or hybrid (default: `$env:HAHA_DECISION_MODE)"
         Write-Host "  --decision-provider NAME     Decision provider: openai, azure-openai, gemini or microsoft-foundry"
         Write-Host "  --decision-model MODEL       Decision model or deployment name"
         Write-Host "  --decision-ship-min-probability N     SHIP probability threshold (default: 0.95)"
         Write-Host "  --decision-revise-min-probability N   REVISE probability threshold (default: 0.80)"
         Write-Host "  --decision-timeout SECONDS   Decision provider timeout (default: 30)"
-        Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:Haha_MAX_ITERATIONS)"
+        Write-Host "  --max-iterations N           Max iterations, -1 for infinite (default: `$env:HAHA_MAX_ITERATIONS)"
         Write-Host "  -i                           Interactive mode (default: autonomous). When absent, the loop auto-resolves blockers."
         Write-Host "  --max-autonomous-retries N   Max auto-resolution attempts in autonomous mode (default: 3)"
         Write-Host "  --work-guidelines FILE       Work guidelines/recipe file"
@@ -1908,7 +1971,7 @@ function Run-Cli {
     if ($workspace) {
         $resolvedWs = Resolve-Path -Path $workspace -ErrorAction SilentlyContinue
         $script:Workspace = if ($resolvedWs) { $resolvedWs.Path } else { $workspace }
-        $script:HahaStateBase = Join-Path $script:Workspace '.Haha'
+        $script:HahaStateBase = Join-Path $script:Workspace '.haha'
     }
 
     $taskInput = if ($positionalArgs.Count -gt 0) { $positionalArgs[-1] } else { '' }
@@ -3439,9 +3502,10 @@ function Handle-ListHarnesses {
     })
     $providers = @($script:ProviderCatalog.Keys | Sort-Object | ForEach-Object {
         $p = $script:ProviderCatalog[$_]
+        $dpId = Get-DecisionProviderIdForCatalogProvider $_
         [ordered]@{
             provider       = $_
-            decisionProvider = Get-DecisionProviderIdForCatalogProvider $_
+            decisionProvider = if ($dpId) { $dpId } else { $null }
             apiKeyEnv      = $p.apiKeyEnv
             baseUrl        = $p.baseUrl
             cli            = $p.cli
@@ -3508,7 +3572,7 @@ function Invoke-HahaToolDispatch {
         '^Haha_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
 '^Haha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
 '^Haha_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
-'^haha_harness_adapter_run_multi$' { return Handle-HarnessAdapterRunMulti -Id $Id -Params $ToolArgs }
+'^Haha_harness_adapter_run_multi$' { return Handle-HarnessAdapterRunMulti -Id $Id -Params $ToolArgs }
 
         '^Haha_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
         '^Haha_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }
@@ -3550,6 +3614,11 @@ function global:Invoke-McpCustomMethod {
 # MAIN ENTRY POINT
 # =============================================================================
 # MCP stdio must stream from an open stdin rather than wait for EOF.
+# When HAHA_NO_MAIN=1 is set the file can be dot-sourced for its functions only
+# (used by the headless adapter workers and the test suites).
+if ($env:HAHA_NO_MAIN -eq '1') {
+    return
+}
 if ($args.Count -eq 0) {
     Start-McpServer
     exit 0

@@ -1,6 +1,6 @@
 # Haha
 
-> **Multi-model iterative development agent plugin** Ã¢â‚¬â€ Haha Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
+> **Multi-model iterative development agent plugin** — Haha Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
@@ -10,14 +10,14 @@
 
 The Haha Loop implements a two-phase iterative workflow where a **worker** model does the work and a **reviewer** model provides cross-model review, iterating until the reviewer says **"SHIP"**.
 
-This project is a **cross-platform Agent Plugin** (`plugin.json`, `mcp.json`, `.agents/skills/Haha/` & `skills/Haha/`) with native implementations for:
-- **Linux / macOS (Bash):** `bin/Haha.sh` (using `bin/mcp-sdk.sh`)
-- **Windows (PowerShell):** `bin/Haha.ps1` (using `bin/mcp-sdk.psm1`)
+This project is a **cross-platform Agent Plugin** (`plugin.json`, `mcp.json`, `.agents/skills/haha/` & `skills/haha/`) with native implementations for:
+- **Linux / macOS (Bash):** `bin/haha.sh` (using `bin/mcp-sdk.sh`)
+- **Windows (PowerShell):** `bin/haha.ps1` (using `bin/mcp-sdk.psm1`)
 - **Polyglot Runner:** `bin/script-runner.sh` / `bin/script-runner.ps1` (runs in both POSIX `sh`/`bash` and PowerShell)
 
 ## Prerequisites
 
-- **All platforms:** [`jq`](https://jqlang.org/) must be installed and available on `PATH`. The Bash CLI, MCP server, and packaging script use it for JSON processing. The PowerShell implementation also uses `jq`: it is registered in `$script:SafeCommands` in `bin/Haha.ps1` as an allowed command for loop operations. PowerShell's MCP JSON-RPC transport itself is implemented in PowerShell.
+- **All platforms:** [`jq`](https://jqlang.org/) must be installed and available on `PATH`. The Bash CLI, MCP server, and packaging script use it for JSON processing. The PowerShell implementation also uses `jq`: it is registered in `$script:SafeCommands` in `bin/haha.ps1` as an allowed command for loop operations. PowerShell's MCP JSON-RPC transport itself is implemented in PowerShell.
 - **Linux / macOS / WSL (Bash):** Bash is required. When using WSL, install `jq` inside the WSL distribution.
 - **Windows (PowerShell):** Windows PowerShell 5.1 or PowerShell 7+ (`pwsh`) and `jq` are required.
 - **Bash `streamable-http` mode:** `socat` or `nc` must also be installed. The PowerShell HTTP service uses the built-in .NET `HttpListener` instead.
@@ -91,13 +91,13 @@ After installation, use `$HOME\.agents\Haha` as `<install-folder>` in the MCP co
 Per the [Agent Skills Specification](https://agentskills.io/specification), install just the skill to `.agents/skills/`:
 
 ```bash
-# Project-level (.agents/skills/Haha) or User-level (~/.agents/skills/Haha)
+# Project-level (.agents/skills/haha) or User-level (~/.agents/skills/haha)
 mkdir -p .agents/skills
-cp -R skills/Haha .agents/skills/Haha
+cp -R skills/haha .agents/skills/haha
 ```
 ```powershell
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
-Copy-Item -Recurse -Force skills/Haha .agents/skills/Haha
+Copy-Item -Recurse -Force skills/haha .agents/skills/haha
 ```
 [![Haha Wiggum Loop MCP server](https://mcprush.com/badge/Haha-mcp/card.svg)](https://mcprush.com/to/Haha-mcp?ref=badge)
 
@@ -116,7 +116,7 @@ Copy-Item -Recurse -Force skills/Haha .agents/skills/Haha
 ### 1. CLI Mode
 - **Linux / macOS (Bash):**
   ```bash
-  ./bin/Haha.sh "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+  ./bin/haha.sh "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
   ```
 - **Windows (PowerShell):**
   ```powershell
@@ -166,9 +166,9 @@ curl -X POST http://127.0.0.1:8080/mcp \
 
 ## Documentation
 
-- [Skill & Agent Instructions](./skills/Haha/SKILL.md) Ã¢â‚¬â€ OS selection rules, loop execution modes, and Streamable HTTP setup
-- [Full Documentation](./docs/README.md) Ã¢â‚¬â€ API reference, tools, state management
-- [Deployment Guide](https://sheldonrobinson.github.io/Haha/deploy) Ã¢â‚¬â€ Install and configure
+- [Skill & Agent Instructions](./skills/haha/SKILL.md) — OS selection rules, loop execution modes, and Streamable HTTP setup
+- [Full Documentation](./docs/README.md) — API reference, tools, state management
+- [Deployment Guide](https://sheldonrobinson.github.io/Haha/deploy) — Install and configure
 
 ## Decision Model and Decision Provider Layer
 
@@ -176,24 +176,28 @@ The loop includes two optional, independent decision layers:
 
 - **Goal-tree decision model** - `Haha_decide` evaluates the current goal-tree node and returns exactly one of
   `COMPLETE` (task completed), `REVISIT` (update the task and continue with information from the session/history), or
-  `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with `Haha_GOAL_DECISION_MODEL`,
-  `Haha_GOAL_DECISION_PROVIDER`, `Haha_GOAL_DECISION_AGENT`, and `Haha_GOAL_DECISION_STRATEGY`.
-- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`, `openrouter`, `opencode`, `bifrost`, `typesafe`, `aisense`) that can be
+  `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with `HAHA_GOAL_DECISION_MODEL`,
+  `HAHA_GOAL_DECISION_PROVIDER`, `HAHA_GOAL_DECISION_AGENT`, and `HAHA_GOAL_DECISION_STRATEGY`.
+- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`, `microsoft-copilot`, `openrouter`, `opencode`, `bifrost`, `typesafe`, `aisense`) that can be
   called by the Monitor Stage, Worker, or Reviewer as a standalone service. It returns typed judgments and probabilities
-  (not actionable written feedback). Configure with `Haha_DECISION_PROVIDER`, `Haha_DECISION_MODEL`,
-  `Haha_DECISION_SHIP_MIN_PROBABILITY`, `Haha_DECISION_REVISE_MIN_PROBABILITY`, and `Haha_DECISION_TIMEOUT_SECONDS`.
+  (not actionable written feedback). Configure with `HAHA_DECISION_PROVIDER`, `HAHA_DECISION_MODEL`,
+  `HAHA_DECISION_SHIP_MIN_PROBABILITY`, `HAHA_DECISION_REVISE_MIN_PROBABILITY`, and `HAHA_DECISION_TIMEOUT_SECONDS`.
   The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
   for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
   as a callable tool.
 
-See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 5 for the full contract.
+See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 5 for the full contract.
 
 ### Agent / decision-provider compatibility
 
 `Haha_list_harnesses` exposes `decisionCompatibility`, derived from the reference compatibility matrix:
-`claude-code` → TypeSafe, `codex` → OpenAI, `copilot` → Microsoft Foundry, `antigravity` → Gemini,
+`claude-code` → TypeSafe, `codex` → OpenAI, `copilot` → Microsoft Copilot, `antigravity` → Gemini,
 and `pi` / `opencode` / `codewhale` / `goose` → OpenRouter (default), OpenCode, AISense, or Bifrost.
 When decision mode is not off and no provider is configured, settings select the matrix default for the worker agent. Set `HAHA_DECISION_AUTO_PROVIDER=false` to disable that selection. Explicit provider/model overrides remain supported; incompatible explicit providers are reported in diagnostics/fallbackReason.
+
+`Haha_get_config` returns `decisionDiagnostics`, which includes the resolved `provider` (and the identical
+`normalizedProvider`), the raw configured `alias` (e.g. `microsoft` before it is normalized to
+`microsoft-copilot`), `displayName`, `agent`, `compatible`, `supported`, and `fallbackReason`.
 
 ## Headless Harness Adapter
 
@@ -201,16 +205,16 @@ The **Headless Harness Adapter** runs the Haha Loop without requiring a TTY or i
 
 ```bash
 # Run headlessly with a harness catalog key
-./bin/Haha.sh "Implement user authentication" --profile bifrost/goose/nvidia --stdio
+./bin/haha.sh "Implement user authentication" --profile bifrost/goose/nvidia --stdio
 
 # Or via MCP tool: Haha_harness_adapter_run
 # { "name": "Haha_harness_adapter_run", "arguments": { "task": "...", "harness": "bifrost/goose/nvidia", "maxAutonomousRetries": 3 } }
 ```
 
 The adapter:
-1. Resolves the harness key from the dynamic catalog (e.g. `bifrost/goose/nvidia` â†’ worker/reviewer/monitor models+providers+agents)
+1. Resolves the harness key from the dynamic catalog (e.g. `bifrost/goose/nvidia` → worker/reviewer/monitor models+providers+agents)
 2. Initializes a Haha Loop session with the resolved configuration
-3. Runs Work â†’ Review iterations autonomously
+3. Runs Work → Review iterations autonomously
 4. Auto-resolves interrupts via adaptive tier switching, hint injection, and retry
 5. Runs the **goal-tree decision model phase** after every review: each goal-tree node evaluates to exactly one of
    `COMPLETE` (task completed - loop ends successfully), `REVISIT` (task updated with information from the
@@ -230,8 +234,10 @@ Both adapter tools accept `tier` (`lite`, `pro`, or `ultra`; default `ultra`). M
 session and a log file under `<state-base>/adapter-logs/`; aggregate results include per-harness
 `result`, `logFile`, and timing information. Adapter failures are returned as structured JSON results
 (`success: false` with `error` or `stage`/`reason`) without terminating the MCP server.
+Adapter logs are pruned after 7 days and once the log directory exceeds 50 MB
+(`HAHA_ADAPTER_LOG_MAX_MB`); `Haha_reset` removes the logs belonging to that session.
 
-See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 4.2 for the full contract.
+See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 4.2 for the full contract.
 
 ## Interactive vs Autonomous Mode
 
@@ -243,10 +249,10 @@ The Haha Loop supports two execution modes for handling interrupts and hint inje
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/Haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
 
 # Resume from the interrupted checkpoint
-./bin/Haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
+./bin/haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
 ```
 
 MCP equivalent:
@@ -254,11 +260,11 @@ MCP equivalent:
 { "name": "Haha_resume", "arguments": { "sessionId": "Haha-20261207120000", "i": true } }
 ```
 
-**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically: it tries an adaptive tier switch, injects a guidance hint, and retries â€” up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks and exits.
+**Autonomous mode (default):** When `-i` is absent, the loop attempts to resolve blockers automatically: it tries an adaptive tier switch, injects a guidance hint, and retries — up to `--max-autonomous-retries` times. If all attempts fail, the loop blocks and exits.
 
 ```bash
 # Auto-resolve blockers up to 5 times (default mode, no -i flag)
-./bin/Haha.sh "Implement feature X" \
+./bin/haha.sh "Implement feature X" \
   --profile nvidia/goose/nvidia|pro \
   --max-autonomous-retries 5
 ```
@@ -330,13 +336,20 @@ exposes, so the three-tier families (`ultra`, `pro`, `lite`) still step down or 
 do not have. The `Haha_list_harnesses` MCP tool returns the canonical harnesses, the alias map and the provider
 catalog (API key env, base URL, CLI, API family, Decisions endpoint and model).
 
-See [skills/Haha/SKILL.md](./skills/Haha/SKILL.md) section 4.1 for the full model tables.
+See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 4.1 for the full model tables.
 
 ## Repository
 
 - **Source:** <https://github.com/sheldonrobinson/Haha>
 - **Agent Plugin Spec:** <https://agent-plugins.org>
 - **MCP Spec:** <https://modelcontextprotocol.io>
+
+### Versioning
+
+The repository `VERSION` file is the single source of truth for the package version. Both engines
+report it as their MCP `serverInfo.version`, the packaging scripts default to it, and
+`tests/decision-provider/test-version-contract.sh` (and its PowerShell twin) assert that every
+manifest (`plugin.json`, `server.json`, `bpkg.json`, and the two MCPB manifests) still matches it.
 
 ## License
 

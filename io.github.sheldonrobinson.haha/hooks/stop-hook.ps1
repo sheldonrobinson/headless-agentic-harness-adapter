@@ -1,9 +1,9 @@
-﻿#Requires -Version 5.1
-# HaHa Wiggum Loop Stop Hook (PowerShell - Agent-Harness Agnostic)
-# Prevents session exit when a HaHa loop is active and completion criteria are not yet met.
+#Requires -Version 5.1
+# Haha Wiggum Loop Stop Hook (PowerShell - Agent-Harness Agnostic)
+# Prevents session exit when a Haha loop is active and completion criteria are not yet met.
 # Supports:
-#   1. In-session state file (.agents/HaHa-loop.local.md) with <promise>...</promise>
-#   2. Multi-model MCP session state (.HaHa/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
+#   1. In-session state file (.agents/haha-loop.local.md) with <promise>...</promise>
+#   2. Multi-model MCP session state (.haha/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
 #   3. Any agent harness hook payload (inline message/output/response/content fields, transcript_path JSON/JSONL, or plain text stdin)
 
 Set-StrictMode -Version Latest
@@ -20,16 +20,17 @@ else {
     ''
 }
 
-$RalphStateFile = if ($env:HA_HA_LOCAL_STATE_FILE) { $env:HA_HA_LOCAL_STATE_FILE } else { '.agents/HaHa-loop.local.md' }
-$RalphMcpStateBase = if ($env:HA_HA_STATE_BASE) {
-    $env:HA_HA_STATE_BASE
-}
-elseif ($env:PLUGIN_DATA) {
-    Join-Path $env:PLUGIN_DATA 'state'
-}
-else {
-    '.HaHa'
-}
+$HahaStateFile = if ($env:HAHA_LOCAL_STATE_FILE) { $env:HAHA_LOCAL_STATE_FILE } else { '.agents/haha-loop.local.md' }
+
+# Resolve the MCP session state base. The engine persists session state under
+# HAHA_STATE_BASE (default: ${PLUGIN_DATA}/state, otherwise <workspace>/.haha),
+# so every plausible location is probed and the first existing one wins.
+$HahaStateBases = @()
+if ($env:HAHA_STATE_BASE) { $HahaStateBases += $env:HAHA_STATE_BASE }
+if ($env:PLUGIN_DATA) { $HahaStateBases += (Join-Path $env:PLUGIN_DATA 'state') }
+if ($env:WORKSPACE) { $HahaStateBases += (Join-Path $env:WORKSPACE '.haha') }
+$HahaStateBases += (Join-Path (Get-Location).Path '.haha')
+$HahaStateBases = @($HahaStateBases | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique)
 
 function Convert-ContentToText {
     param($ContentValue)
@@ -52,7 +53,7 @@ function Convert-ContentToText {
 function Get-LastAssistantText {
     param([string]$HookPayload)
     if ([string]::IsNullOrWhiteSpace($HookPayload)) {
-        if ($env:HA_HA_LAST_OUTPUT) { return [string]$env:HA_HA_LAST_OUTPUT }
+        if ($env:HAHA_LAST_OUTPUT) { return [string]$env:HAHA_LAST_OUTPUT }
         return ''
     }
     try {
@@ -97,8 +98,8 @@ function Get-LastAssistantText {
     return ''
 }
 
-if (Test-Path -LiteralPath $RalphStateFile) {
-    $rawContent = Get-Content -LiteralPath $RalphStateFile -Raw
+if (Test-Path -LiteralPath $HahaStateFile) {
+    $rawContent = Get-Content -LiteralPath $HahaStateFile -Raw
     if ($rawContent -match '(?s)^---\r?\n(.*?)\r?\n---\r?\n(.*)$') {
         $frontmatter = $Matches[1]
         $promptText = $Matches[2].Trim()
@@ -108,19 +109,19 @@ if (Test-Path -LiteralPath $RalphStateFile) {
         $completionPromise = if ($frontmatter -match '(?m)^completion_promise:\s*"?([^"\r\n]+)"?\s*$') { $Matches[1].Trim() } else { 'null' }
 
         if ($iteration -lt 0 -or $maxIterations -lt 0 -or [string]::IsNullOrWhiteSpace($promptText)) {
-            Remove-Item -LiteralPath $RalphStateFile -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $HahaStateFile -Force -ErrorAction SilentlyContinue
             exit 0
         }
 
         if ($maxIterations -gt 0 -and $iteration -ge $maxIterations) {
-            Remove-Item -LiteralPath $RalphStateFile -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $HahaStateFile -Force -ErrorAction SilentlyContinue
             exit 0
         }
 
         $lastOutput = Get-LastAssistantText -HookPayload $HookInput
         if ($completionPromise -and $completionPromise -ne 'null' -and $lastOutput) {
             if ($lastOutput.Contains("<promise>$completionPromise</promise>")) {
-                Remove-Item -LiteralPath $RalphStateFile -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $HahaStateFile -Force -ErrorAction SilentlyContinue
                 exit 0
             }
         }
@@ -128,13 +129,13 @@ if (Test-Path -LiteralPath $RalphStateFile) {
         $nextIteration = $iteration + 1
         $updatedContent = $rawContent -replace '(?m)^iteration:\s*\d+', "iteration: $nextIteration"
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText((Resolve-Path -LiteralPath $RalphStateFile).Path, $updatedContent, $utf8NoBom)
+        [System.IO.File]::WriteAllText((Resolve-Path -LiteralPath $HahaStateFile).Path, $updatedContent, $utf8NoBom)
 
         $sysMsg = if ($completionPromise -and $completionPromise -ne 'null') {
-            "HaHa iteration $nextIteration | To complete: output <promise>$completionPromise</promise> (ONLY when all acceptance criteria and tests pass)"
+            "Haha iteration $nextIteration | To complete: output <promise>$completionPromise</promise> (ONLY when all acceptance criteria and tests pass)"
         }
         else {
-            "HaHa iteration $nextIteration | No completion promise set"
+            "Haha iteration $nextIteration | No completion promise set"
         }
 
         $resp = [ordered]@{
@@ -148,8 +149,8 @@ if (Test-Path -LiteralPath $RalphStateFile) {
     }
 }
 
-if (Test-Path -LiteralPath $RalphMcpStateBase) {
-    $stateFiles = Get-ChildItem -LiteralPath $RalphMcpStateBase -Recurse -Filter 'state.json' -ErrorAction SilentlyContinue
+foreach ($HahaMcpStateBase in $HahaStateBases) {
+    $stateFiles = Get-ChildItem -LiteralPath $HahaMcpStateBase -Recurse -Filter 'state.json' -ErrorAction SilentlyContinue
     foreach ($sf in $stateFiles) {
         try {
             $st = Get-Content -LiteralPath $sf.FullName -Raw | ConvertFrom-Json -ErrorAction Stop
@@ -159,14 +160,14 @@ if (Test-Path -LiteralPath $RalphMcpStateBase) {
             $maxIter = [int]$st.max_iterations
             $sessionId = [string]$st.session_id
             if ($status -in @('in_progress', 'revising') -and $iter -lt $maxIter) {
-                $reason = "HaHa Wiggum MCP session '$sessionId' is still active (phase: $phase, status: $status, iteration: $iter/$maxIter). Task: $($st.task_description)"
+                $reason = "Haha Wiggum MCP session '$sessionId' is still active (phase: $phase, status: $status, iteration: $iter/$maxIter). Task: $($st.task_description)"
                 if (-not [string]::IsNullOrWhiteSpace([string]$st.review_feedback)) {
                     $reason += " | Latest Reviewer Feedback: $($st.review_feedback)"
                 }
                 $resp = [ordered]@{
                     decision      = 'block'
                     reason        = $reason
-                    systemMessage = "HaHa MCP Loop ($sessionId) iteration $iter/$maxIter [$phase] - Complete review with SHIP to finish."
+                    systemMessage = "Haha MCP Loop ($sessionId) iteration $iter/$maxIter [$phase] - Complete review with SHIP to finish."
                 } | ConvertTo-Json -Compress
                 [System.Console]::Out.WriteLine($resp)
                 [System.Console]::Out.Flush()

@@ -386,7 +386,17 @@ function handle-tools-call {
 
     $consumerCmd = Get-Command -Name 'Handle-ToolsCall' -ErrorAction SilentlyContinue
     if ($null -ne $consumerCmd) {
-        return & $consumerCmd -Id $Id -Params $Params
+        # A failing tool must never take the MCP server down: convert the
+        # exception into a JSON-RPC error response and keep serving.
+        try {
+            return & $consumerCmd -Id $Id -Params $Params
+        }
+        catch {
+            $message = $_.Exception.Message
+            try { [Console]::Error.WriteLine("[ERROR] tool call failed: $message") } catch { }
+            $err = mcp-error -Code -32603 -Message "Tool execution failed: $message"
+            return json-response -Id $Id -Error $err
+        }
     }
 
     $name = if ($null -ne $Params -and $Params.Contains('name') -and $null -ne $Params['name']) {
@@ -459,7 +469,18 @@ function process-mcp-line {
         default {
             $customRouter = Get-Command -Name 'Invoke-McpCustomMethod' -ErrorAction SilentlyContinue
             if ($null -ne $customRouter) {
-                return & $customRouter -Id $msg_id -Method $msg_method -Params $msg_params -IsNotification $isNotification
+                try {
+                    return & $customRouter -Id $msg_id -Method $msg_method -Params $msg_params -IsNotification $isNotification
+                }
+                catch {
+                    $message = $_.Exception.Message
+                    try { [Console]::Error.WriteLine("[ERROR] method dispatch failed: $message") } catch { }
+                    if (-not $isNotification -and $null -ne $msg_id -and $msg_id -ne 'null' -and [string]$msg_id -ne '') {
+                        $err = mcp-error -Code -32603 -Message "Method execution failed: $message"
+                        return json-response -Id $msg_id -Error $err
+                    }
+                    return $null
+                }
             }
             if (-not $isNotification -and $null -ne $msg_id -and $msg_id -ne 'null' -and [string]$msg_id -ne '') {
                 $err = mcp-error -Code -32601 -Message "Method not found: $msg_method"

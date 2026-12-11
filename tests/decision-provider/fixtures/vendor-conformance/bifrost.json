@@ -1,0 +1,19 @@
+{
+  "provider": "bifrost",
+  "model": "vllm-sr/d3-mini",
+  "apiKeyEnv": "BIFROST_TOKEN",
+  "endpoint": "https://bifrost.local:8080/decisions",
+  "endpointEnv": {
+    "BIFROST_HOST": "bifrost.local",
+    "BIFROST_PORT": "8080"
+  },
+  "authHeader": "Authorization: Bearer ",
+  "bodyAssertions": [
+    { "path": ".model", "expected": "vllm-sr/d3-mini" },
+    { "path": ".questions | type", "expected": "array" },
+    { "path": ".questions[0].type", "expected": "choice" },
+    { "path": ".questions[0].name", "expected": "haha_review" },
+    { "path": ".questions[0].choices | length", "expected": "3" },
+    { "path": ".questions[0].choices[0].value", "expected": "ship" }
+  ]
+}

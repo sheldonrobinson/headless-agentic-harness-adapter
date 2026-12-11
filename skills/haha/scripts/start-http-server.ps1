@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 # Haha Wiggum Loop - Streamable HTTP Service Manager (Windows - PowerShell)
 # Starts, stops, or checks the status of the Streamable HTTP MCP server.
 
@@ -28,7 +28,7 @@ $Action = 'start'
 $HostName = if ($env:MCP_HTTP_HOST) { $env:MCP_HTTP_HOST } else { '127.0.0.1' }
 $Port = if ($env:MCP_HTTP_PORT) { [int]$env:MCP_HTTP_PORT } else { 8080 }
 $Endpoint = if ($env:MCP_HTTP_ENDPOINT) { $env:MCP_HTTP_ENDPOINT } else { '/mcp' }
-$StateDir = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $PluginRoot '.Haha' }
+$StateDir = if ($env:PLUGIN_DATA) { $env:PLUGIN_DATA } else { Join-Path $PluginRoot '.haha' }
 $PidFile = Join-Path $StateDir 'Haha-http-server.pid'
 $LogFile = Join-Path $StateDir 'Haha-http-server.log'
 $ErrFile = Join-Path $StateDir 'Haha-http-server.err.log'
