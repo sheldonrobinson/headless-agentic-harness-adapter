@@ -1,6 +1,6 @@
-# Haha
+# Headless Agentic Harness Adapter
 
-> **Multi-model iterative development agent plugin** — Haha Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
+> **Headless Agentic Harness Adapter** — multi-model iterative development agent plugin with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
@@ -8,7 +8,7 @@
 
 ## Overview
 
-The Haha Loop implements a two-phase iterative workflow where a **worker** model does the work and a **reviewer** model provides cross-model review, iterating until the reviewer says **"SHIP"**.
+The Headless Agentic Harness Adapter implements a two-phase iterative workflow where a **worker** model does the work and a **reviewer** model provides cross-model review, iterating until the reviewer says **"SHIP"**.
 
 This project is a **cross-platform Agent Plugin** (`plugin.json`, `mcp.json`, `.agents/skills/haha/` & `skills/haha/`) with native implementations for:
 - **Linux / macOS (Bash):** `bin/haha.sh` (using `bin/mcp-sdk.sh`)
@@ -99,7 +99,7 @@ cp -R skills/haha .agents/skills/haha
 New-Item -ItemType Directory -Path .agents/skills -Force | Out-Null
 Copy-Item -Recurse -Force skills/haha .agents/skills/haha
 ```
-[![Haha Wiggum Loop MCP server](https://mcprush.com/badge/Haha-mcp/card.svg)](https://mcprush.com/to/Haha-mcp?ref=badge)
+[![Headless Agentic Harness Adapter MCP server](https://mcprush.com/badge/Haha-mcp/card.svg)](https://mcprush.com/to/Haha-mcp?ref=badge)
 
 ## OS-Specific MCP Servers (`mcp.json`)
 
@@ -199,9 +199,9 @@ When decision mode is not off and no provider is configured, settings select the
 `normalizedProvider`), the raw configured `alias` (e.g. `microsoft` before it is normalized to
 `microsoft-copilot`), `displayName`, `agent`, `compatible`, `supported`, and `fallbackReason`.
 
-## Headless Harness Adapter
+## Headless Agentic Harness Adapter
 
-The **Headless Harness Adapter** runs the Haha Loop without requiring a TTY or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
+The **Headless Agentic Harness Adapter** runs without requiring a TTY or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
 
 ```bash
 # Run headlessly with a harness catalog key
@@ -213,7 +213,7 @@ The **Headless Harness Adapter** runs the Haha Loop without requiring a TTY or i
 
 The adapter:
 1. Resolves the harness key from the dynamic catalog (e.g. `bifrost/goose/nvidia` → worker/reviewer/monitor models+providers+agents)
-2. Initializes a Haha Loop session with the resolved configuration
+2. Initializes a Headless Agentic Harness Adapter session with the resolved configuration
 3. Runs Work → Review iterations autonomously
 4. Auto-resolves interrupts via adaptive tier switching, hint injection, and retry
 5. Runs the **goal-tree decision model phase** after every review: each goal-tree node evaluates to exactly one of
@@ -241,7 +241,7 @@ See [skills/haha/SKILL.md](./skills/haha/SKILL.md) section 4.2 for the full cont
 
 ## Interactive vs Autonomous Mode
 
-The Haha Loop supports two execution modes for handling interrupts and hint injections:
+The Headless Agentic Harness Adapter supports two execution modes for handling interrupts and hint injections:
 
 ### Interactive vs Autonomous mode
 

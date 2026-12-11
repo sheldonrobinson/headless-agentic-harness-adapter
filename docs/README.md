@@ -1,11 +1,11 @@
 ---
 layout: default
-title: Documentation - Haha
+title: Documentation - Headless Agentic Harness Adapter
 ---
 
-# Haha
+# Headless Agentic Harness Adapter
 
-> **Multi-model iterative development agent plugin** — Haha Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
+> **Headless Agentic Harness Adapter** — multi-model iterative development agent plugin with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Agent Plugin](https://img.shields.io/badge/Agent--Plugins-v1.0.0-blue)](https://agent-plugins.org)
@@ -14,7 +14,7 @@ title: Documentation - Haha
 
 ## Overview
 
-The **Haha Wiggum Loop** plugin implements an iterative development workflow combining:
+The **Headless Agentic Harness Adapter** plugin implements an iterative development workflow combining:
 1. **Multi-Model Worker/Reviewer Architecture:** A **Worker** model implements changes while an independent **Reviewer** model (from a different LLM provider/family) evaluates the submission and renders a **`SHIP`** or **`REVISE`** verdict.
 2. **In-Session Self-Referential Stop Hooks:** A `Stop` hook intercepts session exit and re-feeds the prompt until `<promise>DONE</promise>` or `SHIP` is reached.
 3. **Cross-Platform Polyglot Execution:** Native Bash (`bin/haha.sh` + `bin/mcp-sdk.sh`) for Linux/macOS and PowerShell (`bin/haha.ps1` + `bin/mcp-sdk.psm1`) for Windows, unified behind the polyglot `bin/script-runner`.
@@ -75,7 +75,7 @@ Haha/
 
 | Tool Name | Required Arguments | Description |
 |---|---|---|
-| `Haha_initialize` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider` | Initialize a new Haha Loop session |
+| `Haha_initialize` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider` | Initialize a new Headless Agentic Harness Adapter session |
 | `Haha_get_task` | *(optional `sessionId`)* | Retrieve the task description and guidelines for the Worker phase |
 | `Haha_submit_work` | `work`, `summary`, `iteration` | Submit Worker implementation and summary, transitioning to `REVIEW` |
 | `Haha_get_work` | *(optional `sessionId`)* | Retrieve submitted Worker output and summary for the Reviewer phase |
@@ -87,7 +87,7 @@ Haha/
 | `Haha_block` | `reason` | Mark the current iteration as blocked (`Haha-BLOCKED.md`) |
 | `Haha_decide` | `iteration` *(+ `task`, `work`, `summary`, `feedback`)* | Evaluate the goal-tree node: `COMPLETE`, `REVISIT`, or `INDETERMINATE` |
 | `Haha_add_hint` | `text` *(+ `type`, `source`, `sessionId`)* | Add a hint injected into the next Work and Review stages (interrupt/resume workflow) |
-| `Haha_resume` | `sessionId`, `i`, `maxAutonomousRetries` | Resume an interrupted Haha Loop session from its monitor checkpoint |
+| `Haha_resume` | `sessionId`, `i`, `maxAutonomousRetries` | Resume an interrupted Headless Agentic Harness Adapter session from its monitor checkpoint |
 | `Haha_run` | `task`, `workerModel`, `workerProvider`, `reviewerModel`, `reviewerProvider`, `i`, `maxAutonomousRetries` | Execute the complete automated Worker -> Reviewer -> Monitor loop |
 | `Haha_harness_adapter_run` | `task`, `harness`, `i`, `maxAutonomousRetries` | Run headlessly using a harness catalog key; auto-resolves worker/reviewer/monitor models |
 
@@ -153,7 +153,7 @@ thresholds are asymmetric (`SHIP` >= 0.95 probability / >= 0.90 confidence / >= 
 
 ### Execution modes: interactive vs autonomous
 
-The Haha Loop supports two execution modes for handling interrupts and hint injections:
+The Headless Agentic Harness Adapter supports two execution modes for handling interrupts and hint injections:
 
 - **Interactive mode (`-i`):** When the Monitor Stage requests an interrupt, the loop exits (CLI code `2`, MCP result
   `interrupted: true`). The session state is checkpointed to `monitor-checkpoint.json`, and the user resumes later via
@@ -173,9 +173,9 @@ The Haha Loop supports two execution modes for handling interrupts and hint inje
 MCP equivalents set `i` and `maxAutonomousRetries` on `Haha_initialize` or `Haha_run`, and `Haha_resume`
 accepts `sessionId`, `i`, and `maxAutonomousRetries`.
 
-### Headless Harness Adapter
+### Headless Agentic Harness Adapter
 
-The **Headless Harness Adapter** (`Haha_harness_adapter_run` MCP tool) runs the Haha Loop without requiring a TTY
+The **Headless Agentic Harness Adapter** (`Haha_harness_adapter_run` MCP tool) runs without requiring a TTY
 or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
 catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
 

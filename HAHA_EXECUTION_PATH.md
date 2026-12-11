@@ -1,4 +1,4 @@
-# Haha Wiggum Loop — Agentic Execution Path
+# Headless Agentic Harness Adapter — Execution Path
 
 ```mermaid
 flowchart TD

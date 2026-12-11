@@ -55,7 +55,7 @@
   "tools": [
     {
       "name": "Haha_initialize",
-      "description": "Initialize a new Haha Loop session with a task specification and optional model/profile overrides."
+      "description": "Initialize a new Headless Agentic Harness Adapter session with a task specification and optional model/profile overrides."
     },
     {
       "name": "Haha_get_task",
@@ -87,15 +87,15 @@
     },
     {
       "name": "Haha_resume",
-      "description": "Resume an interrupted Haha loop session from the persisted monitor checkpoint (agentic workflows with interrupts and hints)."
+      "description": "Resume an interrupted Headless Agentic Harness Adapter session from the persisted monitor checkpoint (agentic workflows with interrupts and hints)."
     },
     {
       "name": "Haha_harness_adapter_run",
-      "description": "Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously."
+      "description": "Run the Headless Agentic Harness Adapter using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously."
     },
     {
       "name": "Haha_harness_adapter_run_multi",
-      "description": "Run the Haha Loop headlessly using multiple harness catalog keys concurrently and aggregate the per-harness results."
+      "description": "Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently and aggregate the per-harness results."
     },
     {
       "name": "Haha_get_status",
@@ -107,7 +107,7 @@
     },
     {
       "name": "Haha_reset",
-      "description": "Cancel or reset the active Haha Loop session."
+      "description": "Cancel or reset the active Headless Agentic Harness Adapter session."
     },
     {
       "name": "Haha_block",
@@ -115,7 +115,7 @@
     },
     {
       "name": "Haha_run",
-      "description": "Execute a full automated Worker/Reviewer Haha Loop run for a task, including the goal-tree decision model phase."
+      "description": "Execute a full automated Worker/Reviewer Headless Agentic Harness Adapter run for a task, including the goal-tree decision model phase."
     },
     {
       "name": "Haha_list_harnesses",

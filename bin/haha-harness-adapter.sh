@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# haha-harness-adapter.sh - Haha Loop Headless Agentic Harness Adapter (Bash)
+# haha-harness-adapter.sh - Headless Agentic Harness Adapter (Bash)
 #
-# A headless agentic harness adapter that wraps the Haha Loop with harness catalog
+# A headless agentic harness adapter that runs the iterative Worker/Reviewer loop with harness catalog
 # integration. Instead of specifying individual worker/reviewer/monitor model+provider+agent
 # parameters, you specify a single harness key (e.g. 'bifrost/goose/nvidia') and the adapter
 # resolves everything from the dynamic harness catalog.
@@ -91,7 +91,7 @@ adapter_json_success() {
         '{success:true,decision:$decision,sessionId:$sessionId,iterations:$iterations,feedback:$feedback}'
 }
 
-# --- ADAPTER RUN: Headless Haha Loop ----------------------------------------
+# --- ADAPTER RUN: Headless Agentic Harness Adapter ---------------------------
 invoke_haha_harness_adapter_run() {
     local _ra_task="${1}"
     local _ra_harness="${2:-$DEFAULT_HARNESS}"

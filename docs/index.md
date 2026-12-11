@@ -1,15 +1,15 @@
 ---
 layout: default
-title: Haha
+title: Headless Agentic Harness Adapter
 ---
 
-# Haha
+# Headless Agentic Harness Adapter
 
-> Multi-model iterative development agent plugin — Haha Loop with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
+> **Headless Agentic Harness Adapter** — multi-model iterative development agent plugin with cross-model worker/reviewer architecture, Agent Skills (`.agents/skills/`), Stop hooks, and SHIP/REVISE decision engine.
 
 [Read the Full Documentation ->](./README.md) | [Deployment Guide ->](./deploy/)
 
-## What is the Haha Loop?
+## What is the Headless Agentic Harness Adapter?
 
 A two-phase iterative workflow where a **worker** model implements the task and an independent **reviewer** model provides cross-model verification, iterating until the reviewer issues **"SHIP"** (or `<promise>DONE</promise>` in in-session Stop-hook mode).
 

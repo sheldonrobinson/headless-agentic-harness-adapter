@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Haha Wiggum Loop - In-Session Setup Script (POSIX sh compliant)
+# Headless Agentic Harness Adapter - In-Session Setup Script (POSIX sh compliant)
 # Creates state file (.agents/haha-loop.local.md) for in-session Stop hook loops
 
 set -eu
@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)
       cat << 'HELP_EOF'
-Haha Wiggum Loop - Interactive self-referential development loop
+Headless Agentic Harness Adapter - Interactive self-referential development loop
 
 USAGE:
   scripts/setup-haha.sh [PROMPT...] [OPTIONS]
@@ -95,7 +95,7 @@ $PROMPT
 EOF
 
 cat <<EOF
-Haha Wiggum loop activated in this session!
+Headless Agentic Harness Adapter activated in this session!
 - State file: $STATE_FILE
 - Iteration: 1
 - Max iterations: $MAX_ITER_DISPLAY

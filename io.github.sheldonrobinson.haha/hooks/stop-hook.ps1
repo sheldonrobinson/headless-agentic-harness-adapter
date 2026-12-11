@@ -1,6 +1,6 @@
 #Requires -Version 5.1
-# Haha Wiggum Loop Stop Hook (PowerShell - Agent-Harness Agnostic)
-# Prevents session exit when a Haha loop is active and completion criteria are not yet met.
+# Headless Agentic Harness Adapter Stop Hook (PowerShell - Agent-Harness Agnostic)
+# Prevents session exit when a Headless Agentic Harness Adapter is active and completion criteria are not yet met.
 # Supports:
 #   1. In-session state file (.agents/haha-loop.local.md) with <promise>...</promise>
 #   2. Multi-model MCP session state (.haha/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
@@ -160,7 +160,7 @@ foreach ($HahaMcpStateBase in $HahaStateBases) {
             $maxIter = [int]$st.max_iterations
             $sessionId = [string]$st.session_id
             if ($status -in @('in_progress', 'revising') -and $iter -lt $maxIter) {
-                $reason = "Haha Wiggum MCP session '$sessionId' is still active (phase: $phase, status: $status, iteration: $iter/$maxIter). Task: $($st.task_description)"
+                $reason = "Headless Agentic Harness Adapter MCP session '$sessionId' is still active (phase: $phase, status: $status, iteration: $iter/$maxIter). Task: $($st.task_description)"
                 if (-not [string]::IsNullOrWhiteSpace([string]$st.review_feedback)) {
                     $reason += " | Latest Reviewer Feedback: $($st.review_feedback)"
                 }

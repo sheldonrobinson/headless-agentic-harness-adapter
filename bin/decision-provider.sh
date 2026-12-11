@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # decision-provider.sh - Optional typed Decisions API provider layer for the
-# Haha Loop. Bash mirror of bin/decision-provider.psm1.
+# Headless Agentic Harness Adapter. Bash mirror of bin/decision-provider.psm1.
 #
 # The Decisions APIs return typed judgments and probabilities, never the
 # actionable written feedback Haha requires on REVISE. The generative reviewer

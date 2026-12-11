@@ -12,9 +12,9 @@ metadata:
   repository: https://github.com/sheldonrobinson/headless-agentic-harness-adapter
 ---
 
-# Haha Wiggum Loop
+# Headless Agentic Harness Adapter
 
-> Autonomous iterative AI coding combining Geoffrey Huntley's Haha loop methodology, spec-driven development, in-session Stop hooks, and multi-model Worker/Reviewer verification across **Linux/macOS (Bash)** and **Windows (PowerShell)**.
+> Autonomous iterative AI coding combining Geoffrey Huntley's original loop methodology, spec-driven development, in-session Stop hooks, and multi-model Worker/Reviewer verification across **Linux/macOS (Bash)** and **Windows (PowerShell)**.
 
 ## Installation (Canonical `.agents/skills/` Path)
 
@@ -106,9 +106,9 @@ Before starting a loop, invoking CLI scripts, or starting the Streamable HTTP se
 
 ---
 
-## 2. How the Agent Should Run the Haha Loop
+## 2. How the Agent Should Run the Headless Agentic Harness Adapter
 
-The agent can run the Haha Loop in **three modes** depending on the task and environment:
+The agent can run the Headless Agentic Harness Adapter in **three modes** depending on the task and environment:
 
 ### Mode A: Multi-Model Worker/Reviewer Loop via MCP Tools (Cross-Platform)
 When connected to the active OS-appropriate MCP server (`Haha` on Linux/macOS, `Haha-pwsh` or `Haha-powershell` on Windows, or `Haha-http` over Streamable HTTP):
@@ -233,7 +233,7 @@ Both the Bash and PowerShell Streamable HTTP servers recognize these environment
 - `MCP_HTTP_HOST=127.0.0.1` — Bind IP address (use `127.0.0.1` or `localhost` per MCP security rules)
 - `MCP_HTTP_PORT=8080` — TCP port (default: `8080`)
 - `MCP_HTTP_ENDPOINT=/mcp` — HTTP path (default: `/mcp`)
-- `HAHA_STATE_BASE` — Directory for persisting Haha Loop session state (defaults to `${PLUGIN_DATA}/state` or `.haha`)
+- `HAHA_STATE_BASE` — Directory for persisting Headless Agentic Harness Adapter session state (defaults to `${PLUGIN_DATA}/state` or `.haha`)
 
 To manually verify a running `streamable-http` server:
 - **Bash (`curl`):**
@@ -272,7 +272,7 @@ To manually verify a running `streamable-http` server:
    review flow and can interrupt the Work and Review stages and inject hints. See section 5 below.
 
 ### MCP Tools Reference
-- `Haha_initialize` - Initialize a new Haha Loop session
+- `Haha_initialize` - Initialize a new Headless Agentic Harness Adapter session
 - `Haha_get_task` - Retrieve the task for the worker phase
 - `Haha_submit_work` - Submit worker implementation and summary
 - `Haha_get_work` - Retrieve submitted work for the reviewer phase
@@ -285,8 +285,8 @@ To manually verify a running `streamable-http` server:
 - `Haha_decide` - Evaluate the goal-tree node using the decision model: COMPLETE, REVISIT, or INDETERMINATE
 - `Haha_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
 - `Haha_run` - Run the full automated multi-model loop
-- `Haha_harness_adapter_run` - Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
-- `Haha_harness_adapter_run_multi` - Run the Haha Loop headlessly using multiple harness catalog keys concurrently and aggregate the results. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
+- `Haha_harness_adapter_run` - Run the Headless Agentic Harness Adapter using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
+- `Haha_harness_adapter_run_multi` - Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently and aggregate the results. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
 
 ---
 
@@ -366,9 +366,9 @@ values. The remaining catalog entries are metadata for REST/CLI access.
 
 ---
 
-## 4.2 Headless Harness Adapter
+## 4.2 Headless Agentic Harness Adapter
 
-The **Headless Harness Adapter** (`Haha_harness_adapter_run` MCP tool) runs the Haha Loop without requiring a TTY
+The **Headless Agentic Harness Adapter** (`Haha_harness_adapter_run` MCP tool) runs without requiring a TTY
 or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
 catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
 
@@ -404,7 +404,7 @@ catalog key, then executes the full Worker/Reviewer loop autonomously with autom
 ### How it works
 
 1. **Harness resolution**: The adapter looks up the harness key in the dynamic catalog to resolve worker/reviewer/monitor models, providers, and agent CLIs
-2. **Session initialization**: Creates a Haha Loop session with the resolved configuration
+2. **Session initialization**: Creates a Headless Agentic Harness Adapter session with the resolved configuration
 3. **Autonomous loop**: Runs Work → Review iterations, with the Monitor Stage able to interrupt and inject hints
 4. **Interrupt resolution**: On interrupt, the adapter auto-resolves via adaptive tier switching, hint injection, and retry (up to `maxAutonomousRetries`)
 5. **Decision model phase**: After every review, the goal-tree decision model evaluates the current node to exactly one of `COMPLETE` (task completed - loop ends successfully), `REVISIT` (task updated with information from the session/history; loop continues), or `INDETERMINATE` (insufficient information - child nodes are added to gather more information; loop continues). The decision-model result takes precedence over the reviewer verdict, mirroring the main loop. Configure with `HAHA_GOAL_DECISION_MODEL`, `HAHA_GOAL_DECISION_PROVIDER`, `HAHA_GOAL_DECISION_AGENT`, and `HAHA_GOAL_DECISION_STRATEGY`
@@ -580,7 +580,7 @@ The monitor stage wraps both the **Work** and **Review** stages:
 
 #### 5.6.1 Execution modes: interactive vs autonomous
 
-The Haha Loop supports two execution modes for handling interrupts and hint injections:
+The Headless Agentic Harness Adapter supports two execution modes for handling interrupts and hint injections:
 
 **Interactive mode (`-i`):** When the Monitor Stage requests an interrupt, the loop exits with CLI code `2` (or MCP
 result `interrupted: true`). The session state is persisted to `monitor-checkpoint.json`, and the user resumes later by

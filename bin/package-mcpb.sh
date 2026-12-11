@@ -301,7 +301,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
       "environmentVariables": [
         {
           "name": "HAHA_STATE_BASE",
-          "description": "Directory path where active Haha Loop state and iteration history are stored",
+          "description": "Directory path where active Headless Agentic Harness Adapter state and iteration history are stored",
           "isRequired": false
         },
         {
@@ -330,7 +330,7 @@ cat > "${SERVER_JSON_PATH}" <<EOF
       "environmentVariables": [
         {
           "name": "HAHA_STATE_BASE",
-          "description": "Directory path where active Haha Loop state and iteration history are stored",
+          "description": "Directory path where active Headless Agentic Harness Adapter state and iteration history are stored",
           "isRequired": false
         },
         {

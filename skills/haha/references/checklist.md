@@ -1,4 +1,4 @@
-# Haha Wiggum Loop - Specification & Review Quality Checklist
+# Headless Agentic Harness Adapter - Specification & Review Quality Checklist
 
 ## 1. Specification Readiness (Pre-Loop)
 - [ ] Requirements are unambiguous, measurable, and testable

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# Haha Wiggum Loop Stop Hook (Agent-Harness Agnostic & POSIX sh compliant)
-# Prevents session exit when a Haha loop is active and completion criteria are not yet met.
+# Headless Agentic Harness Adapter Stop Hook (Agent-Harness Agnostic & POSIX sh compliant)
+# Prevents session exit when a Headless Agentic Harness Adapter is active and completion criteria are not yet met.
 # Supports:
 #   1. In-session state file (.agents/haha-loop.local.md) with <promise>...</promise>
 #   2. Multi-model MCP session state (.haha/<session>/state.json or ${PLUGIN_DATA}/state/<session>/state.json)
@@ -122,7 +122,7 @@ if [ -f "$HAHA_STATE_FILE" ]; then
   COMPLETION_PROMISE=$(printf '%s\n' "$FRONTMATTER" | grep '^completion_promise:' | sed 's/completion_promise: *//' | sed 's/^"\(.*\)"$/\1/' | tr -d '\r')
 
   if ! is_non_neg_int "$ITERATION" || ! is_non_neg_int "$MAX_ITERATIONS"; then
-    echo "Haha loop: corrupted state file ($HAHA_STATE_FILE); stopping loop." >&2
+    echo "Headless Agentic Harness Adapter: corrupted state file ($HAHA_STATE_FILE); stopping loop." >&2
     rm -f "$HAHA_STATE_FILE"
     exit 0
   fi
@@ -185,7 +185,7 @@ for HAHA_MCP_STATE_BASE in ${HAHA_STATE_BASES}; do
       if [ "$ITER" -lt "$MAX_ITER" ]; then
         TASK_DESC=$(jq -r '.task_description // ""' "$state_json" 2>/dev/null || echo "")
         FEEDBACK=$(jq -r '.review_feedback // ""' "$state_json" 2>/dev/null || echo "")
-        REASON="Haha Wiggum MCP session '$SESSION_ID' is still active (phase: $PHASE, status: $STATUS, iteration: $ITER/$MAX_ITER). Task: $TASK_DESC"
+        REASON="Headless Agentic Harness Adapter MCP session '$SESSION_ID' is still active (phase: $PHASE, status: $STATUS, iteration: $ITER/$MAX_ITER). Task: $TASK_DESC"
         if [ -n "$FEEDBACK" ]; then
           REASON="${REASON} | Latest Reviewer Feedback: ${FEEDBACK}"
         fi

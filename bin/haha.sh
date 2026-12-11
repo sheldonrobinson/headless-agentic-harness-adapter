@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Haha.sh - Haha Loop Agent Plugin (bash compliant: MCP Server + CLI Orchestration)
-# Cross-platform implementation of the Haha Loop iterative development technique.
+# haha.sh - Headless Agentic Harness Adapter (bash compliant: MCP Server + CLI Orchestration)
+# Cross-platform implementation of the Headless Agentic Harness Adapter's iterative loop.
 # Sources generic mcp-sdk.sh for shared MCP protocol utilities.
 
 set -eu
@@ -1055,7 +1055,7 @@ call_llm_decision() {
         _cd_agent="${DECISION_AGENT:-goose}"
     fi
 
-    _cd_prompt="You are the DECISION MODEL in a Haha Loop iteration ${_cd_iter}.
+    _cd_prompt="You are the DECISION MODEL in a Headless Agentic Harness Adapter iteration ${_cd_iter}.
 Task: ${_cd_task}
 "
     if [ -n "${_cd_work}" ]; then
@@ -1504,7 +1504,7 @@ call_llm_worker() {
     _clw_existing="${9:-false}"
     _clw_hints="${10:-}"
 
-    _clw_prompt="You are the WORKER in a Haha Loop iteration ${_clw_iter}.
+    _clw_prompt="You are the WORKER in a Headless Agentic Harness Adapter iteration ${_clw_iter}.
 
 Task: ${_clw_task}"
 
@@ -1598,7 +1598,7 @@ call_llm_reviewer() {
     _clr_hints="${11:-}"
     _clr_forced="${12:-}"
 
-    _clr_prompt="You are the REVIEWER in a Haha Loop iteration ${_clr_iter}.
+    _clr_prompt="You are the REVIEWER in a Headless Agentic Harness Adapter iteration ${_clr_iter}.
 
 Original Task: ${_clr_task}
 
@@ -3012,7 +3012,7 @@ handle_haha_initialize() {
     _hri_status=$(get_status "${_hri_session}" "${_hri_max_iter}")
 
     _hri_res=$(jq -n \
-        --arg msg "Haha Loop initialized for session \"${_hri_session}\"" \
+        --arg msg "Headless Agentic Harness Adapter initialized for session \"${_hri_session}\"" \
         --argjson status "${_hri_status}" \
         --argjson validation "${_hri_val}" \
         --argjson enforced "${_hri_enforced}" \
@@ -3814,13 +3814,13 @@ handle_run() {
     json_response "${_hrun_id}" "${_hrun_res}"
 }
 
-# Override SDK handle_tools_list to expose the 11 Haha Loop MCP tools
+# Override SDK handle_tools_list to expose the Haha MCP tools
 handle_tools_list() {
     _htl_id="${1}"
     _htl_tools='[
   {
     "name": "Haha_initialize",
-    "description": "Initialize a new Haha Loop session with a task, model configuration, and guidelines",
+    "description": "Initialize a new Headless Agentic Harness Adapter session with a task, model configuration, and guidelines",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3933,7 +3933,7 @@ handle_tools_list() {
   },
   {
     "name": "Haha_resume",
-    "description": "Resume an interrupted Haha loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)",
+    "description": "Resume an interrupted Headless Agentic Harness Adapter session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3945,7 +3945,7 @@ handle_tools_list() {
   },
   {
     "name": "Haha_harness_adapter_run",
-    "description": "Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.",
+    "description": "Run the Headless Agentic Harness Adapter using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3963,7 +3963,7 @@ handle_tools_list() {
   },
   {
     "name": "Haha_harness_adapter_run_multi",
-    "description": "Run the Haha Loop headlessly using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.",
+    "description": "Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -4025,7 +4025,7 @@ handle_tools_list() {
   },
   {
     "name": "Haha_run",
-    "description": "Run complete automated Haha Loop (initialization -> orchestration -> execution -> state management)",
+    "description": "Run complete automated Headless Agentic Harness Adapter (initialization -> orchestration -> execution -> state management)",
     "inputSchema": {
       "type": "object",
       "properties": {

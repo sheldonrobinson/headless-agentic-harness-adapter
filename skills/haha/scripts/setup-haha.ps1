@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# Haha Wiggum Loop - In-Session Setup Script (PowerShell)
+# Headless Agentic Harness Adapter - In-Session Setup Script (PowerShell)
 # Creates state file (.agents/haha-loop.local.md) for in-session Stop hook loops
 
 Set-StrictMode -Version Latest
@@ -16,7 +16,7 @@ while ($idx -lt $args.Count) {
     switch ($arg) {
         { $_ -in @('-h', '--help') } {
             Write-Output @"
-Haha Wiggum Loop - Interactive self-referential development loop
+Headless Agentic Harness Adapter - Interactive self-referential development loop
 
 USAGE:
   scripts/setup-haha.ps1 [PROMPT...] [OPTIONS]
@@ -87,7 +87,7 @@ $FullStatePath = if ([System.IO.Path]::IsPathRooted($StateFile)) { $StateFile } 
 
 $MaxIterDisplay = if ($MaxIterations -gt 0) { $MaxIterations } else { 'unlimited' }
 Write-Output @"
-Haha Wiggum loop activated in this session!
+Headless Agentic Harness Adapter activated in this session!
 - State file: $StateFile
 - Iteration: 1
 - Max iterations: $MaxIterDisplay

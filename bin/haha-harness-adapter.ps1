@@ -1,8 +1,8 @@
 <#>
 .SYNOPSIS
-    haha-harness-adapter.ps1 - Haha Loop Headless Agentic Harness Adapter (PowerShell)
+    haha-harness-adapter.ps1 - Headless Agentic Harness Adapter (PowerShell)
 .DESCRIPTION
-    A headless agentic harness adapter that wraps the Haha Loop with harness catalog
+    A headless agentic harness adapter that runs the iterative Worker/Reviewer loop with harness catalog
     integration. Instead of specifying individual worker/reviewer/monitor model+provider+agent
     parameters, you specify a single harness key (e.g. 'bifrost/goose/nvidia') and the adapter
     resolves everything from the dynamic harness catalog.
@@ -120,7 +120,7 @@ function Resolve-HarnessSettings {
     }
 }
 
-# --- ADAPTER RUN: Headless Haha Loop ----------------------------------------
+# --- ADAPTER RUN: Headless Agentic Harness Adapter ---------------------------
 function Invoke-HahaHarnessAdapterRun {
     param(
         [string]$Task,

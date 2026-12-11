@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    decision-provider.psm1 - Optional typed Decisions API provider layer for the Haha Loop.
+    decision-provider.psm1 - Optional typed Decisions API provider layer for the Headless Agentic Harness Adapter.
 
 .DESCRIPTION
     This module implements the SEPARATE, OPTIONAL decision-provider layer that wraps Haha's

@@ -25,7 +25,7 @@ ln -s "${REPO_ROOT}/bin/mcp-sdk.sh" "${LIB_DIR}/mcp-sdk.sh"
 ln -s "${REPO_ROOT}/bin/decision-provider.sh" "${LIB_DIR}/decision-provider.sh"
 ln -s "${REPO_ROOT}/bin/haha-harness-adapter.sh" "${LIB_DIR}/haha-harness-adapter.sh"
 
-# Source the Haha Loop module directly. BASH_SOURCE[0] inside the script
+# Source the Headless Agentic Harness Adapter module directly. BASH_SOURCE[0] inside the script
 # resolves to the temp copy, so SCRIPT_DIR is correct for finding mcp-sdk.sh
 # and decision-provider.sh symlinks.
 # shellcheck source=/dev/null

@@ -302,7 +302,7 @@ try {
                 environmentVariables = @(
                     [ordered]@{
                         name        = "HAHA_STATE_BASE"
-                        description = "Directory path where active Haha Loop state and iteration history are stored"
+                        description = "Directory path where active Headless Agentic Harness Adapter state and iteration history are stored"
                         isRequired  = $false
                     },
                     [ordered]@{
@@ -331,7 +331,7 @@ try {
                 environmentVariables = @(
                     [ordered]@{
                         name        = "HAHA_STATE_BASE"
-                        description = "Directory path where active Haha Loop state and iteration history are stored"
+                        description = "Directory path where active Headless Agentic Harness Adapter state and iteration history are stored"
                         isRequired  = $false
                     },
                     [ordered]@{

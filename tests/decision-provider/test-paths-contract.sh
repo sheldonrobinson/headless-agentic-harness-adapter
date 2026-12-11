@@ -182,10 +182,12 @@ fi
 # The contract test itself necessarily spells out the legacy identifiers it
 # scans for, so it is excluded from its own scan.
 LEGACY_HITS=""
-for _legacy in "ralph-wiggum-loop" "RALPH_STATE_BASE" "RALPH_DECISION" "ra-ha" "HaHa"; do
+for _legacy in "ralph-wiggum-loop" "RALPH_STATE_BASE" "RALPH_DECISION" "ra-ha" "HaHa" \
+               "Haha Wiggum" "Haha Loop" "ha_ha_" \
+               "ha-ha-sh" "ha-ha-pwsh" "ha-ha-powershell" "ha-ha-http" \
+               "setup-Haha-loop"; do
     _hits="$(git grep -l -I -- "${_legacy}" -- . 2>/dev/null \
         | grep -v '^references/' \
-        | grep -v '^docs/' \
         | grep -v 'tests/decision-provider/test-paths-contract' \
         | tr '\n' ' ')"
     [ -n "${_hits}" ] && LEGACY_HITS="${LEGACY_HITS} [${_legacy}: ${_hits}]"

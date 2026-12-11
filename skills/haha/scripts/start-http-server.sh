@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Haha Wiggum Loop - Streamable HTTP Service Manager (Linux / macOS - POSIX sh)
+# Headless Agentic Harness Adapter - Streamable HTTP Service Manager (Linux / macOS - POSIX sh)
 # Starts, stops, or checks the status of the Streamable HTTP MCP server.
 
 set -eu
@@ -56,7 +56,7 @@ while [ $# -gt 0 ]; do
       ;;
     -h|--help)
       cat << 'EOF'
-Haha Wiggum Loop - Streamable HTTP Service Manager (Linux/macOS)
+Headless Agentic Harness Adapter - Streamable HTTP Service Manager (Linux/macOS)
 
 USAGE:
   ./skills/haha/scripts/start-http-server.sh [start|stop|status|foreground] [OPTIONS]
@@ -102,7 +102,7 @@ case "${ACTION}" in
     export MCP_HTTP_PORT="${PORT}"
     export MCP_HTTP_ENDPOINT="${ENDPOINT}"
     export MCP_HTTP_LISTEN="true"
-    echo "Starting Haha Wiggum Loop Streamable HTTP server (foreground) at http://${HOST}:${PORT}${ENDPOINT} ..."
+    echo "Starting Headless Agentic Harness Adapter Streamable HTTP server (foreground) at http://${HOST}:${PORT}${ENDPOINT} ..."
     exec sh "${SERVER_SCRIPT}" --streamable-http --host "${HOST}" --port "${PORT}" --listen
     ;;
 
@@ -129,7 +129,7 @@ case "${ACTION}" in
     new_pid=$!
     echo "${new_pid}" > "${PID_FILE}"
 
-    echo "Started Haha Wiggum Loop Streamable HTTP server (PID: ${new_pid})"
+    echo "Started Headless Agentic Harness Adapter Streamable HTTP server (PID: ${new_pid})"
     echo "  Endpoint: http://${HOST}:${PORT}${ENDPOINT}"
     echo "  Log file: ${LOG_FILE}"
     echo "  PID file: ${PID_FILE}"

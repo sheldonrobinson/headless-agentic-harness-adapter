@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "Haha",
   "version": "1.2.3",
-  "description": "Multi-model iterative development agent plugin - Haha Loop with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
+  "description": "Headless Agentic Harness Adapter - multi-model iterative development agent plugin with cross-model worker/reviewer architecture, spec-driven development skills, Stop hooks, and SHIP/REVISE decision engine.",
   "author": {
     "name": "sheldonrobinson",
     "email": "sheldon.robinson@gmail.com",

@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# Haha Wiggum Loop - Streamable HTTP Service Manager (Windows - PowerShell)
+# Headless Agentic Harness Adapter - Streamable HTTP Service Manager (Windows - PowerShell)
 # Starts, stops, or checks the status of the Streamable HTTP MCP server.
 
 Set-StrictMode -Version Latest
@@ -55,7 +55,7 @@ while ($idx -lt $args.Count) {
         }
         { $_ -in @('-h', '--help') } {
             Write-Output @"
-Haha Wiggum Loop - Streamable HTTP Service Manager (Windows PowerShell)
+Headless Agentic Harness Adapter - Streamable HTTP Service Manager (Windows PowerShell)
 
 USAGE:
   pwsh -NoProfile -ExecutionPolicy Bypass -File .\skills\Haha\scripts\start-http-server.ps1 [start|stop|status|foreground] [OPTIONS]
@@ -111,7 +111,7 @@ switch ($Action) {
         $env:MCP_HTTP_HOST = $HostName
         $env:MCP_HTTP_PORT = [string]$Port
         $env:MCP_HTTP_ENDPOINT = $Endpoint
-        Write-Output "Starting Haha Wiggum Loop Streamable HTTP server (foreground) at http://${HostName}:${Port}${Endpoint} ..."
+        Write-Output "Starting Headless Agentic Harness Adapter Streamable HTTP server (foreground) at http://${HostName}:${Port}${Endpoint} ..."
         & $ServerScript '--streamable-http' '--host' $HostName '--port' ([string]$Port)
     }
 
@@ -142,7 +142,7 @@ switch ($Action) {
         Set-Content -LiteralPath $PidFile -Value ([string]$proc.Id) -NoNewline
         Start-Sleep -Milliseconds 500
 
-        Write-Output "Started Haha Wiggum Loop Streamable HTTP server (PID: $($proc.Id))"
+        Write-Output "Started Headless Agentic Harness Adapter Streamable HTTP server (PID: $($proc.Id))"
         Write-Output "  Endpoint: http://${HostName}:${Port}${Endpoint}"
         Write-Output "  Log file: $LogFile"
         Write-Output "  PID file: $PidFile"

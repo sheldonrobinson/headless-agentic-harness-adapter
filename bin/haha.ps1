@@ -1,7 +1,7 @@
 <#>
 .SYNOPSIS
-    Haha.ps1 - Haha Loop Agent Plugin (PowerShell: MCP Server + CLI Orchestration)
-    Cross-platform implementation of the Haha Loop iterative development technique
+    haha.ps1 - Headless Agentic Harness Adapter (PowerShell: MCP Server + CLI Orchestration)
+    Cross-platform implementation of the Headless Agentic Harness Adapter's iterative loop.
     Imports generic mcp-sdk.psm1 for shared MCP protocol utilities.
 #>
 
@@ -995,7 +995,7 @@ function Block-Iteration {
 # =============================================================================
 function Call-WorkerLlm {
     param([string]$Task, [string]$Feedback, [int]$Iteration, [string]$SessionId, [string]$WorkerModel, [string]$WorkerProvider, [string]$WorkerAgent, [string]$WorkGuidelines, [bool]$IsExisting = $false, [string]$Hints = '')
-    $prompt = "You are the WORKER in a Haha Loop iteration $Iteration.`n`nTask: $Task`n"
+    $prompt = "You are the WORKER in a Headless Agentic Harness Adapter iteration $Iteration.`n`nTask: $Task`n"
     if ($Hints) { $prompt += "HINTS (from the monitor stage - follow them):`n$Hints`n`n" }
     if ($Feedback) { $prompt += "Previous feedback from reviewer: $Feedback`nPlease revise your work based on this feedback.`n" }
     $prompt += "Provide your complete work output and a brief summary.`nOutput format:`nWORK:`n[your complete work here]`n`nSUMMARY:`n[brief summary of what you did]`n"
@@ -1051,7 +1051,7 @@ function Call-WorkerLlm {
 
 function Call-ReviewerLlm {
     param([string]$Task, [string]$Work, [string]$Summary, [int]$Iteration, [string]$SessionId, [string]$ReviewerModel, [string]$ReviewerProvider, [string]$ReviewerAgent, [string]$ReviewGuidelines, [bool]$IsExisting = $false, [string]$Hints = '', [string]$ForcedDecision = '')
-    $prompt = "You are the REVIEWER in a Haha Loop iteration $Iteration.`n`nOriginal Task: $Task`n`nWorker's Work:`n$Work`n`nWorker's Summary: $Summary`n`n"
+    $prompt = "You are the REVIEWER in a Headless Agentic Harness Adapter iteration $Iteration.`n`nOriginal Task: $Task`n`nWorker's Work:`n$Work`n`nWorker's Summary: $Summary`n`n"
     if ($Hints) { $prompt += "HINTS (from the monitor stage - take them into account):`n$Hints`n`n" }
     if ($ForcedDecision -eq 'REVISE') {
         $prompt += "A typed decision provider determined that this work REQUIRES REVISION.`nYour job is to produce the actionable feedback the worker needs.`nYou MUST identify the concrete failed acceptance criteria and produce non-empty FEEDBACK.`n`nOutput format:`nDECISION: REVISE`nFEEDBACK: [specific, actionable feedback]`n"
@@ -1198,7 +1198,7 @@ function Call-DecisionModel {
         if (-not $DecisionAgent) { $DecisionAgent = $script:WorkerAgent }
     }
 
-    $prompt = "You are the DECISION MODEL in a Haha Loop iteration $Iteration.`n`nTask: $Task`n"
+    $prompt = "You are the DECISION MODEL in a Headless Agentic Harness Adapter iteration $Iteration.`n`nTask: $Task`n"
     if ($Work) { $prompt += "Worker's Work:`n$Work`n`n" }
     if ($Summary) { $prompt += "Worker's Summary: $Summary`n`n" }
     if ($Feedback) { $prompt += "Previous Reviewer Feedback: $Feedback`n`n" }
@@ -2453,7 +2453,7 @@ function Handle-Initialize {
     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
     $result = [ordered]@{
         success          = $true
-        message          = "Haha Loop initialized for session `"$sessionId`""
+        message          = "Headless Agentic Harness Adapter initialized for session `"$sessionId`""
         status           = $status
         crossModelReview = [ordered]@{
             enforced = $crossModelEnforced
@@ -3233,7 +3233,7 @@ function global:Handle-ListTools {
     $tools = @(
         @{
             name        = 'Haha_initialize'
-            description = 'Initialize a new Haha Loop session with a task, model configuration, and guidelines'
+            description = 'Initialize a new Headless Agentic Harness Adapter session with a task, model configuration, and guidelines'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3348,7 +3348,7 @@ function global:Handle-ListTools {
         },
         @{
             name        = 'Haha_harness_adapter_run'
-            description = 'Run the Haha Loop headlessly using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.'
+            description = 'Run the Headless Agentic Harness Adapter using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3366,7 +3366,7 @@ function global:Handle-ListTools {
         },
         @{
             name        = 'Haha_harness_adapter_run_multi'
-            description = 'Run the Haha Loop headlessly using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.'
+            description = 'Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3387,7 +3387,7 @@ function global:Handle-ListTools {
 
         @{
             name        = 'Haha_resume'
-            description = 'Resume an interrupted Haha loop session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
+            description = 'Resume an interrupted Headless Agentic Harness Adapter session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
             inputSchema = @{
                 type       = 'object'
                 properties = @{
@@ -3442,7 +3442,7 @@ function global:Handle-ListTools {
         },
         @{
             name        = 'Haha_run'
-            description = 'Run complete automated Haha Loop (initialization -> orchestration -> execution -> state management)'
+            description = 'Run complete automated Headless Agentic Harness Adapter (initialization -> orchestration -> execution -> state management)'
             inputSchema = @{
                 type       = 'object'
                 properties = @{

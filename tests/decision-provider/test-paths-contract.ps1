@@ -181,11 +181,14 @@ Assert-True 'bin/script-runner.ps1 matches bin/script-runner.sh' $samePs1
 
 # --- 6. No legacy names may survive in the tracked tree --------------------
 $legacyHits = @()
-foreach ($legacy in @('ralph-wiggum-loop', 'RALPH_STATE_BASE', 'RALPH_DECISION', 'ra-ha', 'HaHa')) {
+foreach ($legacy in @('ralph-wiggum-loop', 'RALPH_STATE_BASE', 'RALPH_DECISION', 'ra-ha', 'HaHa',
+                    'Haha Wiggum', 'Haha Loop', 'ha_ha_',
+                    'ha-ha-sh', 'ha-ha-pwsh', 'ha-ha-powershell', 'ha-ha-http',
+                    'setup-Haha-loop')) {
     $hits = @()
     foreach ($f in $tracked) {
         if (-not $f) { continue }
-        if ($f -like 'references/*' -or $f -like 'docs/*') { continue }
+        if ($f -like 'references/*') { continue }
         # The contract test itself necessarily spells out the legacy identifiers
         # it scans for, so it is excluded from its own scan.
         if ($f -like 'tests/decision-provider/test-paths-contract*') { continue }
