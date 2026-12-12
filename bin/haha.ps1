@@ -209,7 +209,7 @@ $script:HarnessModelCatalog = @{
 # offered under every provider/agent/family key.
 $script:ModelFamilyCatalog = @{
     'groq-hosted'       = @{ providers=@('bifrost','groq'); ultra='openai/gpt-oss-120b'; pro='qwen/qwen3.8-27b'; lite='openai/gpt-oss-20b' }
-    'openrouter'        = @{ providers=@('bifrost','openrouter'); ultra='particle-ai/particle-1:free'; pro='recursive/flint-v1.1:free'; lite='liquid/lfm-3-1.7b:free' }
+    'openrouter'        = @{ providers=@('bifrost','openrouter'); ultra='meta/muse-ember-1.1:free'; pro='recursive/flint-v1.1:free'; lite='liquid/lfm-3-1.7b:free' }
     'openrouter-nvidia' = @{ providers=@('bifrost','openrouter'); ultra='nvidia/nemotron-3-ultra-550b-a55b:free'; pro='nvidia/nemotron-3.5-super-vl:free'; lite='nvidia/nemotron-3.5-lightning:free' }
     'nvidia'            = @{ providers=@('bifrost','nvidia'); ultra='nvidia/nemotron-3-ultra-550b-a55b'; pro='nvidia/nemotron-3.5-super-vl-120b-a12b'; lite='nvidia/nemotron-3.5-lightning-30b-a3b' }
     'enterprise-closed' = @{ providers=@('bifrost','nvidia'); ultra='mistralai/mistral-large-4-1t-a52b'; pro='thinkingmachines/inkling-2-small'; lite='nvidia/nemotron-3.5-lightning-30b-a3b' }
@@ -289,7 +289,7 @@ $script:ProviderCatalog = @{
     'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel=''; docs='https://platform.claude.com/docs' }
     'openai'     = @{ apiKeyEnv='OPENAI_API_KEY'; baseUrl='https://api.openai.com/'; cli='openai'; apiFamily='Responses'; decisionsUrl='https://api.openai.com/v1/decisions'; decisionsModel='gpt-6-luna'; docs='https://developers.openai.com/' }
     'google'     = @{ apiKeyEnv='GEMINI_API_KEY'; baseUrl='https://generativelanguage.googleapis.com/v1beta'; cli='gemini-api'; apiFamily='Interactions'; decisionsUrl='https://generativelanguage.googleapis.com/v1beta/decisions'; decisionsModel='gemini-decision-1'; docs='https://aistudio.google.com/docs' }
-    'microsoft'  = @{ apiKeyEnv='GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='SystemOne'; decisionsUrl='http://api.individual.githubcopilot.com/v1/systemone'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
+    'microsoft'  = @{ apiKeyEnv='COPILOT_GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='SystemOne'; decisionsUrl='http://api.individual.githubcopilot.com/v1/systemone'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
     'opencode'   = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/inference'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/inference/systemone/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
     'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='omp'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
     'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl=''; decisionsModel=''; docs='https://build.nvidia.com/' }

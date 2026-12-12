@@ -613,9 +613,12 @@ function Get-DecisionRequestHeaders {
             if ($key) { $headers['Authorization'] = "Bearer $key" }
         }
         'microsoft-copilot' {
-            $key = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_API_KEY')
-            if (-not $key) { $key = [Environment]::GetEnvironmentVariable('GITHUB_TOKEN') }
-            if (-not $key) { $key = [Environment]::GetEnvironmentVariable('GH_TOKEN') }
+            # Precedence: MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN ->
+            # GITHUB_TOKEN -> GH_TOKEN.
+            $key = Get-CdpEnv 'MICROSOFT_COPILOT_API_KEY' ''
+            if (-not $key) { $key = Get-CdpEnv 'COPILOT_GITHUB_TOKEN' '' }
+            if (-not $key) { $key = Get-CdpEnv 'GITHUB_TOKEN' '' }
+            if (-not $key) { $key = Get-CdpEnv 'GH_TOKEN' '' }
             $token = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_TOKEN')
             if ($key) { $headers['Authorization'] = "Bearer $key" }
             elseif ($token) { $headers['Authorization'] = "Bearer $token" }

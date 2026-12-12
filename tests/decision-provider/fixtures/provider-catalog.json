@@ -59,7 +59,7 @@
     {
       "provider": "microsoft",
       "decisionProvider": "microsoft-copilot",
-      "apiKeyEnv": "GITHUB_TOKEN",
+      "apiKeyEnv": "COPILOT_GITHUB_TOKEN",
       "baseUrl": "http://api.individual.githubcopilot.com",
       "cli": "copilot",
       "apiFamily": "SystemOne",

@@ -245,7 +245,7 @@ family keys = 47 harnesses in total).
 | Family | Providers | `ultra` | `pro` | `lite` |
 |---|---|---|---|---|
 | `groq-hosted` | `bifrost`, `groq` | `openai/gpt-oss-120b` | `qwen/qwen3.8-27b` | `openai/gpt-oss-20b` |
-| `openrouter` | `bifrost`, `openrouter` | `particle-ai/particle-1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
+| `openrouter` | `bifrost`, `openrouter` | `meta/muse-ember-1.1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
 | `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
 | `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
 | `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |

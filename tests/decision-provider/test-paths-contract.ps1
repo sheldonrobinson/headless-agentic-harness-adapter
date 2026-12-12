@@ -170,6 +170,19 @@ Assert-Eq 'no tracked file carries a UTF-8 BOM' '' ($bomFiles -join ' ')
 Assert-Eq 'no shell script uses CRLF line endings' '' ($crlfFiles -join ' ')
 Assert-Eq 'every shell script starts with a shebang' '' ($noShebang -join ' ')
 
+# The CRLF detector itself must be proven to detect CRLF, otherwise the
+# assertion above could pass vacuously on any platform.
+$crlfProbe = Join-Path ([System.IO.Path]::GetTempPath()) ("haha-crlf-probe-{0}.sh" -f [guid]::NewGuid().ToString('N'))
+try {
+    [System.IO.File]::WriteAllBytes($crlfProbe, [byte[]]@(0x23, 0x21, 0x2F, 0x75, 0x73, 0x72, 0x2F, 0x62, 0x69, 0x6E, 0x2F, 0x65, 0x6E, 0x76, 0x20, 0x62, 0x61, 0x73, 0x68, 0x0D, 0x0A, 0x65, 0x63, 0x68, 0x6F, 0x20, 0x70, 0x72, 0x6F, 0x62, 0x65, 0x0D, 0x0A))
+    $probeBytes = [System.IO.File]::ReadAllBytes($crlfProbe)
+    $probeText = [System.Text.Encoding]::UTF8.GetString($probeBytes)
+    Assert-True 'CRLF detector recognises a CRLF file' ($probeText.Contains("`r"))
+}
+finally {
+    Remove-Item -LiteralPath $crlfProbe -Force -ErrorAction SilentlyContinue
+}
+
 # --- 5. Polyglot runners stay byte-identical -------------------------------
 $runnerSh = [System.IO.File]::ReadAllBytes((Join-Path $repoRoot 'bin\script-runner.sh'))
 $runner = [System.IO.File]::ReadAllBytes((Join-Path $repoRoot 'bin\script-runner'))

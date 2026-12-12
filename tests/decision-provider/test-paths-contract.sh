@@ -148,6 +148,9 @@ assert_eq "no tracked file carries a UTF-8 BOM" "" "${BOM_FILES}"
 # --- 5. Shell scripts: LF endings and a shebang ----------------------------
 CRLF_FILES=""
 NO_SHEBANG=""
+# -U forces binary mode. Without it, MSYS/Git Bash text-mode grep translates
+# CRLF away and can never observe a CR byte, which turns this check into a
+# silent no-op on Windows. Binary mode is correct on both Linux and Git Bash.
 while IFS= read -r -d '' _f; do
     case "${_f}" in
         *.sh) ;;
@@ -156,7 +159,7 @@ while IFS= read -r -d '' _f; do
     # package.sh is a package manifest, not an executable script.
     [ "${_f}" = "package.sh" ] && continue
     [ -f "${_f}" ] || continue
-    if LC_ALL=C grep -q $'\r' "${_f}" 2>/dev/null; then
+    if LC_ALL=C grep -qU $'\r' "${_f}" 2>/dev/null; then
         CRLF_FILES="${CRLF_FILES} ${_f}"
     fi
     if [ -s "${_f}" ] && [ "$(head -c 2 "${_f}")" != "#!" ]; then
@@ -165,6 +168,17 @@ while IFS= read -r -d '' _f; do
 done < <(git ls-files -z 2>/dev/null)
 assert_eq "no shell script uses CRLF line endings" "" "${CRLF_FILES}"
 assert_eq "every shell script starts with a shebang" "" "${NO_SHEBANG}"
+
+# The CRLF detector itself must be proven to detect CRLF, otherwise the
+# assertion above could pass vacuously on any platform.
+CRLF_PROBE="${TMPDIR:-/tmp}/haha-crlf-probe-$$.sh"
+printf '#!/usr/bin/env bash\r\necho probe\r\n' > "${CRLF_PROBE}"
+if LC_ALL=C grep -qU $'\r' "${CRLF_PROBE}" 2>/dev/null; then
+    PASS=$((PASS + 1)); echo "  ok   CRLF detector recognises a CRLF file"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL CRLF detector does not recognise a CRLF file"
+fi
+rm -f "${CRLF_PROBE}"
 
 # --- 6. Polyglot runners stay byte-identical -------------------------------
 if cmp -s bin/script-runner bin/script-runner.sh; then

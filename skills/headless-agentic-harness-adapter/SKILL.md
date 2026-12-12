@@ -329,7 +329,7 @@ The `oh-my-pi` agent is driven by the `omp` CLI - see <https://omp.sh/docs/cli> 
 | Family | Providers | `ultra` | `pro` | `lite` |
 |---|---|---|---|---|
 | `groq-hosted` | `bifrost`, `groq` | `openai/gpt-oss-120b` | `qwen/qwen3.8-27b` | `openai/gpt-oss-20b` |
-| `openrouter` | `bifrost`, `openrouter` | `particle-ai/particle-1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
+| `openrouter` | `bifrost`, `openrouter` | `meta/muse-ember-1.1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
 | `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
 | `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
 | `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
@@ -362,7 +362,7 @@ do not have.
 | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` | `ant` | Messages | - | - |
 | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/` | `openai` | Responses | `https://api.openai.com/v1/decisions` | `gpt-6-luna` |
 | `google` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-api` | Interactions | `https://generativelanguage.googleapis.com/v1beta/decisions` | `gemini-decision-1` |
-| `microsoft` | `GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | SystemOne | `http://api.individual.githubcopilot.com/v1/systemone` | `microsoft-decision-1.1` |
+| `microsoft` | `COPILOT_GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | SystemOne | `http://api.individual.githubcopilot.com/v1/systemone` | `microsoft-decision-1.1` |
 | `opencode` | `OPENCODE_API_KEY` | `https://opencode.ai/inference` | `opencode` | Inference | `https://opencode.ai/inference/systemone/v1/systemone` | `jev-1.13-free` |
 | `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/` | `omp` | Response | `https://openrouter.ai/api/alpha/decisions` | `perplexity/pplx-decider-v1.3:free` |
 | `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | - | - |
@@ -463,7 +463,7 @@ They never terminate the MCP server. A single-harness failure does not discard t
 |---------|--------|----------|---------|
 | `anthropic/claude-code` | claude-3-5-sonnet | claude-3-5-sonnet | claude-3-5-sonnet |
 | `bifrost/goose/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
-| `openrouter/oh-my-pi/openrouter` | particle-1 | recursive/flint-v1.1 | liquid/lfm-3-1.7b |
+| `openrouter/oh-my-pi/openrouter` | meta/muse-ember-1.1:free | recursive/flint-v1.1:free | liquid/lfm-3-1.7b:free |
 | `nvidia/codewhale/nvidia` | nemotron-3-ultra | nemotron-3.5-super-vl | nemotron-3.5-lightning |
 
 Use `Haha_list_harnesses` and `Haha_get_models` to inspect available harnesses at runtime.
@@ -564,6 +564,10 @@ Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-mo
 `--decision-ship-min-probability`, `--decision-revise-min-probability`, `--decision-timeout`.
 Credentials stay in the environment (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`/`AZURE_OPENAI_TOKEN`, `GEMINI_API_KEY`,
 `MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`) and are never written to session state.
+
+The `microsoft-copilot` decision provider resolves its credential in this order:
+`MICROSOFT_COPILOT_API_KEY` -> `COPILOT_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`
+(`MICROSOFT_COPILOT_TOKEN` is used only when none of those are set).
 
 Keep `HAHA_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
 

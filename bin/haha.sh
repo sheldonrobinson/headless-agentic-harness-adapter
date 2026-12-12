@@ -141,7 +141,7 @@ declare -A HARNESS_MODEL_CATALOG=(
 # offered under each provider key.
 declare -A MODEL_FAMILY_CATALOG=(
     [groq-hosted]="bifrost,groq|openai/gpt-oss-120b|qwen/qwen3.8-27b|openai/gpt-oss-20b"
-    [openrouter]="bifrost,openrouter|particle-ai/particle-1:free|recursive/flint-v1.1:free|liquid/lfm-3-1.7b:free"
+    [openrouter]="bifrost,openrouter|meta/muse-ember-1.1:free|recursive/flint-v1.1:free|liquid/lfm-3-1.7b:free"
     [openrouter-nvidia]="bifrost,openrouter|nvidia/nemotron-3-ultra-550b-a55b:free|nvidia/nemotron-3.5-super-vl:free|nvidia/nemotron-3.5-lightning:free"
     [nvidia]="bifrost,nvidia|nvidia/nemotron-3-ultra-550b-a55b|nvidia/nemotron-3.5-super-vl-120b-a12b|nvidia/nemotron-3.5-lightning-30b-a3b"
     [enterprise-closed]="bifrost,nvidia|mistralai/mistral-large-4-1t-a52b|thinkingmachines/inkling-2-small|nvidia/nemotron-3.5-lightning-30b-a3b"
@@ -221,7 +221,7 @@ declare -A PROVIDER_CATALOG=(
     [anthropic]="ANTHROPIC_API_KEY|https://api.anthropic.com|ant|Messages|||https://platform.claude.com/docs"
     [openai]="OPENAI_API_KEY|https://api.openai.com/|openai|Responses|https://api.openai.com/v1/decisions|gpt-6-luna|https://developers.openai.com/"
     [google]="GEMINI_API_KEY|https://generativelanguage.googleapis.com/v1beta|gemini-api|Interactions|https://generativelanguage.googleapis.com/v1beta/decisions|gemini-decision-1|https://aistudio.google.com/docs"
-    [microsoft]="GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|SystemOne|http://api.individual.githubcopilot.com/v1/systemone|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
+    [microsoft]="COPILOT_GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|SystemOne|http://api.individual.githubcopilot.com/v1/systemone|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
     [opencode]="OPENCODE_API_KEY|https://opencode.ai/inference|opencode|Inference|https://opencode.ai/inference/systemone/v1/systemone|jev-1.13-free|https://opencode.ai/docs/api"
     [openrouter]="OPENROUTER_API_KEY|https://openrouter.ai/api/|omp|Response|https://openrouter.ai/api/alpha/decisions|perplexity/pplx-decider-v1.3:free|https://openrouter.ai/docs/"
     [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|||https://build.nvidia.com/"

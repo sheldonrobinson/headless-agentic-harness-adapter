@@ -547,7 +547,9 @@ dp_request_headers() {
             [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
             ;;
         microsoft-copilot)
-            _dprh_key=$(dp_env_any "" "MICROSOFT_COPILOT_API_KEY" "GITHUB_TOKEN" "GH_TOKEN")
+            # Precedence: MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN ->
+            # GITHUB_TOKEN -> GH_TOKEN.
+            _dprh_key=$(dp_env_any "" "MICROSOFT_COPILOT_API_KEY" "COPILOT_GITHUB_TOKEN" "GITHUB_TOKEN" "GH_TOKEN")
             _dprh_token=$(dp_env_any "" "MICROSOFT_COPILOT_TOKEN")
             if [ -n "${_dprh_key}" ]; then
                 echo "Authorization: Bearer ${_dprh_key}"

@@ -231,6 +231,30 @@ assert_eq "copilot default model" "microsoft-decision-1.1" "$(printf '%s' "${SET
 assert_eq "copilot endpoint" "http://api.individual.githubcopilot.com/v1/systemone" "$(dp_request_uri microsoft-copilot "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url microsoft-copilot)")"
 BODY=$(dp_request_body "microsoft-copilot" "microsoft-decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
 assert_eq "copilot body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+
+# Copilot credential precedence:
+#   MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN -> GITHUB_TOKEN -> GH_TOKEN
+_copilot_auth() {
+    dp_request_headers microsoft-copilot | grep -i '^authorization:' | head -n 1 | sed 's/^[Aa]uthorization:[[:space:]]*//'
+}
+unset MICROSOFT_COPILOT_API_KEY MICROSOFT_COPILOT_TOKEN COPILOT_GITHUB_TOKEN GITHUB_TOKEN GH_TOKEN
+assert_eq "copilot no credential sends no auth header" "" "$(_copilot_auth)"
+MICROSOFT_COPILOT_API_KEY=api-key-value COPILOT_GITHUB_TOKEN=copilot-token-value \
+    GITHUB_TOKEN=github-token-value GH_TOKEN=gh-token-value
+export MICROSOFT_COPILOT_API_KEY COPILOT_GITHUB_TOKEN GITHUB_TOKEN GH_TOKEN
+assert_eq "copilot prefers MICROSOFT_COPILOT_API_KEY" "Bearer api-key-value" "$(_copilot_auth)"
+unset MICROSOFT_COPILOT_API_KEY
+assert_eq "copilot falls back to COPILOT_GITHUB_TOKEN" "Bearer copilot-token-value" "$(_copilot_auth)"
+unset COPILOT_GITHUB_TOKEN
+assert_eq "copilot falls back to GITHUB_TOKEN" "Bearer github-token-value" "$(_copilot_auth)"
+unset GITHUB_TOKEN
+assert_eq "copilot falls back to GH_TOKEN" "Bearer gh-token-value" "$(_copilot_auth)"
+unset GH_TOKEN
+export MICROSOFT_COPILOT_API_KEY=api-key-value
+assert_eq "copilot MICROSOFT_COPILOT_API_KEY outranks GITHUB_TOKEN" "Bearer api-key-value" \
+    "$(GITHUB_TOKEN=github-token-value dp_request_headers microsoft-copilot | grep -i '^authorization:' | head -n 1 | sed 's/^[Aa]uthorization:[[:space:]]*//')"
+unset MICROSOFT_COPILOT_API_KEY GITHUB_TOKEN
+
 SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')
 assert_eq "matrix auto provider for codex" "openai" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
 SETTINGS=$(HAHA_DECISION_AUTO_PROVIDER=false dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')

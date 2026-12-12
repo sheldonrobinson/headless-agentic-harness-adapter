@@ -238,6 +238,38 @@ Assert-Eq 'copilot default model' 'microsoft-decision-1.1' $settings.model
 Assert-Eq 'copilot endpoint' 'http://api.individual.githubcopilot.com/v1/systemone' (Get-DecisionRequestUri -Provider 'microsoft-copilot' -Question 'haha_review' -BaseUrl (Resolve-DecisionBaseUrl -Provider 'microsoft-copilot'))
 $body = New-DecisionRequestBody -Provider 'microsoft-copilot' -Model 'microsoft-decision-1.1' -Question 'haha_review' -Options $reviewOptions -Evidence (@{ task = 't' })
 Assert-Eq 'copilot body uses state' 't' ($body.state | ConvertFrom-Json).task
+
+# Copilot credential precedence:
+#   MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN -> GITHUB_TOKEN -> GH_TOKEN
+function Get-CopilotAuth {
+    $h = Get-DecisionRequestHeaders -Provider 'microsoft-copilot'
+    foreach ($k in $h.Keys) {
+        if ($k -eq 'Authorization') { return [string]$h[$k] }
+    }
+    return ''
+}
+$copilotEnvNames = @(
+    'MICROSOFT_COPILOT_API_KEY', 'MICROSOFT_COPILOT_TOKEN',
+    'COPILOT_GITHUB_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN'
+)
+foreach ($n in $copilotEnvNames) { [Environment]::SetEnvironmentVariable($n, $null) }
+Assert-Eq 'copilot no credential sends no auth header' '' (Get-CopilotAuth)
+[Environment]::SetEnvironmentVariable('MICROSOFT_COPILOT_API_KEY', 'api-key-value')
+[Environment]::SetEnvironmentVariable('COPILOT_GITHUB_TOKEN', 'copilot-token-value')
+[Environment]::SetEnvironmentVariable('GITHUB_TOKEN', 'github-token-value')
+[Environment]::SetEnvironmentVariable('GH_TOKEN', 'gh-token-value')
+Assert-Eq 'copilot prefers MICROSOFT_COPILOT_API_KEY' 'Bearer api-key-value' (Get-CopilotAuth)
+[Environment]::SetEnvironmentVariable('MICROSOFT_COPILOT_API_KEY', $null)
+Assert-Eq 'copilot falls back to COPILOT_GITHUB_TOKEN' 'Bearer copilot-token-value' (Get-CopilotAuth)
+[Environment]::SetEnvironmentVariable('COPILOT_GITHUB_TOKEN', $null)
+Assert-Eq 'copilot falls back to GITHUB_TOKEN' 'Bearer github-token-value' (Get-CopilotAuth)
+[Environment]::SetEnvironmentVariable('GITHUB_TOKEN', $null)
+Assert-Eq 'copilot falls back to GH_TOKEN' 'Bearer gh-token-value' (Get-CopilotAuth)
+[Environment]::SetEnvironmentVariable('MICROSOFT_COPILOT_API_KEY', 'api-key-value')
+[Environment]::SetEnvironmentVariable('GITHUB_TOKEN', 'github-token-value')
+Assert-Eq 'copilot MICROSOFT_COPILOT_API_KEY outranks GITHUB_TOKEN' 'Bearer api-key-value' (Get-CopilotAuth)
+foreach ($n in $copilotEnvNames) { [Environment]::SetEnvironmentVariable($n, $null) }
+
 $settings = Get-DecisionProviderSettings -Config (@{ decisionMode = 'shadow'; workerAgent = 'codex' })
 Assert-Eq 'matrix auto provider for codex' 'openai' $settings.provider
 $env:HAHA_DECISION_AUTO_PROVIDER = 'false'
