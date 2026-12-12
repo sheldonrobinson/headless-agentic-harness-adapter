@@ -34,7 +34,7 @@ $script:ScriptDir = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } el
 # The repository VERSION file is the single source of truth for the package
 # version. The literal below is only a fallback for packaged layouts where the
 # VERSION file is not shipped alongside the engine.
-$script:McpServerVersion = '1.3.0'
+$script:McpServerVersion = '1.3.1'
 $versionFile = Join-Path (Split-Path -Parent $script:ScriptDir) 'VERSION'
 if (-not (Test-Path -LiteralPath $versionFile)) {
     $versionFile = Join-Path $script:ScriptDir 'VERSION'

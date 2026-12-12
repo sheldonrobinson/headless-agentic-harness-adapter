@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "headless-agentic-harness-adapter.sh",
   "display_name": "Headless Agentic Harness Adapter (Bash)",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Autonomous iterative AI development MCP server (Bash edition for Linux/macOS) with spec-driven worker/reviewer SHIP/REVISE loops and the goal-tree decision model (COMPLETE / REVISIT / INDETERMINATE).",
   "author": {
     "name": "sheldonrobinson",

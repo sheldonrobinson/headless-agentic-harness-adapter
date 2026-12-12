@@ -66,7 +66,7 @@ if [ -z "${VERSION}" ]; then
         VERSION="$(jq -r '.version // empty' "${REPO_ROOT}/plugin.json")"
     fi
     if [ -z "${VERSION}" ]; then
-        VERSION="1.3.0"
+        VERSION="1.3.1"
     fi
 fi
 
