@@ -315,9 +315,9 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - mistralai/mistral-large-4-1t-a52b, capable, free,
- - thinkingmachines/inkling-2-small, efficient, free
- - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+ - thinkingmachines/inkling-2-small, capable, free
+ - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+ - thinkingmachines/inkling-2-mini, fast, free
 ### Agent Harness
 CLI: codewhale
 Source: https://github.com/aaif-goose/goose
@@ -328,9 +328,9 @@ CLI: goose
 api-family: Completions
 Source: https://github.com/aaif-goose/goose
 Documentation:
-  - https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference
   - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
-  - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+  - https://build.nvidia.com/thinkingmachines/inkling-2-mini/apireference
   - https://docs.getbifrost.ai/api
 ### Decisions API
 Provider: bifrost
@@ -487,9 +487,9 @@ Models:
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
 Documentation:
-  - https://build.nvidia.com/mistralai/mistral-large-4-1t-a52b/apireference
   - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
-  - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+  - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
+  - https://build.nvidia.com/thinkingmachines/inkling-2-mini/apireference
 ### Decisions API
 Provider: nvidia
 CLI: jev-cli
@@ -686,13 +686,13 @@ Models:
 ---
 ## Compatibility Matrix
 
-| Agent        |  List of Decision Providers              | List of AI Providers                                                                                                |
-|:-------------|-----------------------------------------:|--------------------------------------------------------------------------------------------------------------------:|
-| claude-code  | TypeSafe                                 | anthropic                                                                                                           |
-| codex        | OpenAI                                   | openai                                                                                                              |
-| copilot      | Microsoft                                | microsoft                                                                                                           |
-| antigravity  | Google                                   | google                                                                                                              |
-| oh-my-pi     | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
-| opencode     | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
-| codewhale    | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
-| goose        | OpenRouter, OpenCode, AISense, Bifrost   | groq-hosted, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| Agent        |  List of Decision Providers              | List of AI Providers                                                                                                            |
+|:-------------|-----------------------------------------------:|--------------------------------------------------------------------------------------------------------------------------------:|
+| claude-code  | TypeSafe                                       | anthropic                                                                                                                       |
+| codex        | OpenAI                                         | openai                                                                                                                          |
+| copilot      | Microsoft                                      | microsoft                                                                                                                       |
+| antigravity  | Google                                         | google                                                                                                                          |
+| oh-my-pi     | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| opencode     | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| codewhale    | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| goose        | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
