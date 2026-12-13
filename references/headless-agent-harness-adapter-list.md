@@ -25,8 +25,7 @@ api-key: TYPESAFE_API_KEY
 URL: https://api.typesafe.ai/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://docs.typesafe.ai/api/system-one
-Models:
- - jev-latest, non-free
+Models: jev-latest, non-free
 
 ## Codex CLI / ChatGPT Work (OpenAI)
 Name: codex
@@ -54,8 +53,7 @@ api-key: OPENAI_API_KEY
 URL: https://api.openai.com/v1/decisions
 Source: https://github.com/openai/openai-cli
 Documentation: https://developers.openai.com/api/reference/resources/decisions
-Models:
- - gpt-6-luna, non-free
+Models: gpt-6-luna, non-free
 
 ## Antigravity (Google)
 Name: antigravity
@@ -79,12 +77,14 @@ Documentation: https://aistudio.google.com/docs
 ### Decisions API
 Provider: Google
 CLI: gemini-api
+decisions-api-family: decisions
 api-key: GEMINI_API_KEY
 URL: https://generativelanguage.googleapis.com/v1beta/decisions
 Source: https://github.com/google-gemini/gemini-api-cli
-Documentation: https://aistudio.google.com/docs/decisions-api
-Models:
- - gemini-decision-1, non-free
+Documentation:
+  - https://aistudio.google.com/docs/decisions-api
+  - https://developers.openai.com/api/reference/cli/resources/decisions
+Models: gemini-decision-1, non-free
 
 # GitHub Copilot (Microsoft)
 Name: copilot
@@ -112,12 +112,17 @@ Documentation:
 ### Decisions API
 Provider: Microsoft
 CLI: copilot
+CLI (alternate): openai
+decisions-api-family: decisions
 api-key: COPILOT_GITHUB_TOKEN
 URL: http://api.individual.githubcopilot.com/v1/decisions
-Source:  https://github.com/github/copilot-cli
-Documentation: https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
-Models:
- - microsoft-decision-1.1, non-free
+Source:
+  - https://github.com/github/copilot-cli
+  - https://github.com/openai/openai-cli
+Documentation:
+  - https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
+  - https://developers.openai.com/api/reference/cli/resources/decisions
+Models: microsoft-decision-1.1, non-free
 
 # OpenCode
 Name: opencode
@@ -144,12 +149,15 @@ Documentation:
 ### Decisions API
 Provider: Opencode
 CLI: opencode
+CLI (alternate): jev-cli
+decisions-api-family: systemone
 api-key: OPENCODE_API_KEY
 URL: https://opencode.ai/inference/systemone/v1/systemone
-Source:  https://github.com/anomalyco/opencode
+Source:
+  - https://github.com/anomalyco/opencode
+  - https://github.com/shaharia-lab/jev-cli
 Documentation: https://opencode.ai/docs/api#tag-generate
-Models:
- - jev-1.13-free, free
+Models: jev-1.13-free, free
 
 # oh-my-pi
 Name: oh-my-pi
@@ -175,15 +183,16 @@ Documentation:
   - https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
-CLI: jev-cli
+CLI: openai
+decisions-api-family: decisions
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
-Source:  https://github.com/shaharia-lab/jev-cli
+Source: https://github.com/openai/openai-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free?view=api
-Models:
- - perplexity/pplx-decider-flash-v1.3:free, free
+  - https://openrouter.ai/perplexity/pplx-decider-v1.3:free?view=api
+  - https://developers.openai.com/api/reference/cli/resources/decisions
+Models: perplexity/pplx-decider-v1.3:free, free
 
 # Codewhale
 name: codewhale
@@ -210,13 +219,16 @@ Documentation:
   - https://build.nvidia.com/minimaxai/minimax-m3.1-flash/apireference
   - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
 ### Decisions API
-Provider: aisense
+Provider: nvidia
 CLI: jev-cli
-api-key:
-URL: https://aisenseapi.com/services/v1/decide
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
+Documentation:
+  - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+  - https://docs.typesafe.ai/api/system-one
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 # Codewhale with Bifrost
 name: codewhale
@@ -246,10 +258,16 @@ Documentation:
 ### Decisions API
 Provider: bifrost
 CLI: codewhale
+CLI (alternate): openai
+decisions-api-family: decisions
 api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
-Source: https://github.com/codewhale-hq/Codewhale
-Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+Source:
+  - https://github.com/codewhale-hq/Codewhale
+  - https://github.com/openai/openai-cli
+Documentation:
+  - https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+  - https://developers.openai.com/api/reference/cli/resources/decisions
 Models: vllm-sr/d3-mini
 
 # Goose (Block)
@@ -277,13 +295,16 @@ Documentation:
   - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
-Provider: aisense
+Provider: nvidia
 CLI: jev-cli
-api-key:
-URL: https://aisenseapi.com/services/v1/decide
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
+Documentation:
+  - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+  - https://docs.typesafe.ai/api/system-one
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 # Goose (Block) with Bifrost
 name Goose
@@ -314,10 +335,16 @@ Documentation:
 ### Decisions API
 Provider: bifrost
 CLI: goose
+CLI (alternate): openai
+decisions-api-family: decisions
 api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
-Source: https://github.com/aaif-goose/goose
-Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+Source:
+  - https://github.com/aaif-goose/goose
+  - https://github.com/openai/openai-cli
+Documentation:
+  - https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
+  - https://developers.openai.com/api/reference/cli/resources/decisions
 Models: vllm-sr/d3-mini
 
 
@@ -330,11 +357,41 @@ Documentation:
 Models:
  - openai/gpt-oss-120b, capable, free
  - qwen/qwen3.8-27b, efficient, free
- - openai/gpt-oss-20b, fast, non-free
+ - openai/gpt-oss-20b, fast, free
 ### REST API
 URL: https://api.groq.com/openai/
 api-family: Responses
 Documentation: https://console.groq.com/docs/api-reference
+## Decisions API
+Provider: AISense
+CLI: curl
+decisions-api-family: decisions
+api-key: "default"
+URL: https://aisenseapi.com/services/v1/decide
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models: rules
+
+## NaraRouter
+provider: bifrost OR nararouter
+api-key: BIFROST_TOKEN OR NARAROUTER_API_KEY
+Documentation:
+  - https://router.bynara.id/docs
+Models:
+ - glm-5.3-flash-free, capable, free
+ - muse-ember-1.1-free, efficient, free
+ - mistral-medium-free, fast, free
+### REST API
+URL: https://router.bynara.id/v1
+api-family: Responses
+Documentation: https://router.bynara.id/docs#endpoints
+## Decisions API
+Provider: AISense
+CLI: curl
+decisions-api-family: decisions
+api-key: "default"
+URL: https://aisenseapi.com/services/v1/decide
+Documentation: https://aisense.no/free-public-api-decide-api-endpoint
+Models: rules
 
 ## OpenRouter
 provider: bifrost OR openrouter
@@ -351,15 +408,15 @@ api-family: Response
 Documentation: https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
-CLI: jev-cli
+CLI: curl
+decisions-api-family: decisions
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
-Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free?view=api
-Models:
- - perplexity/pplx-decider-flash-v1.3:free, free
+  - https://developers.openai.com/api/reference/cli/resources/decisions
+  - https://openrouter.ai/perplexity/pplx-decider-v1.3:free?view=api
+Models: perplexity/pplx-decider-v1.3:free, free
 
 ## OpenRouter-NVIDIA
 provider: bifrost OR openrouter
@@ -376,13 +433,15 @@ api-family: Responses
 Documentation: https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
-CLI: jev-cli
+CLI: openai or curl
+decisions-api-family: decisions
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
-Source: https://github.com/shaharia-lab/jev-cli
+Source: https://github.com/openai/openai-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free
+  - https://developers.openai.com/api/reference/cli/resources/decisions
+  - https://openrouter.ai/perplexity/pplx-decider-v1.3:free
 Models:
  - perplexity/pplx-decider-v1.3:free, free
 
@@ -394,7 +453,7 @@ Documentation:
   - https://build.nvidia.com/
 Models:
  - nvidia/nemotron-3-ultra-550b-a55b, capable, free
- - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient
+ - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
  - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
@@ -404,13 +463,14 @@ Documentation:
   - https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
-Provider: aisense
+Provider: nvidia
 CLI: jev-cli
-api-key:
-URL: https://aisenseapi.com/services/v1/decide
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
+Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 ## Enterprise-Closed
 provider: bifrost OR nvidia
@@ -420,9 +480,9 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - mistralai/mistral-large-4-1t-a52b, capable, free
- - thinkingmachines/inkling-2-small, efficient, free
- - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+ - thinkingmachines/inkling-2-small, capable, free
+ - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+ - thinkingmachines/inkling-2-mini, fast, free
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
@@ -431,13 +491,14 @@ Documentation:
   - https://build.nvidia.com/thinkingmachines/inkling-2-small/apireference
   - https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
 ### Decisions API
-Provider: aisense
+Provider: nvidia
 CLI: jev-cli
-api-key:
-URL: https://aisenseapi.com/services/v1/decide
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
+Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 ## Enterprise-Open
 provider: bifrost OR nvidia
@@ -457,13 +518,14 @@ Documentation:
   - https://build.nvidia.com/z-ai/glm-5-3-flash/apireference
   - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
 ### Decisions API
-Provider: aisense
+Provider: nvidia
 CLI: jev-cli
-api-key:
-URL: https://aisenseapi.com/services/v1/decide
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
+Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 ## Professional-Open
 provider: bifrost OR nvidia
@@ -483,13 +545,14 @@ Documentation:
   - https://build.nvidia.com/minimaxai/minimax-m3.1-flash/apireference
   - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
 ### Decisions API
-Provider: aisense
-CLI (alternate): jev-cli
-api-key:
-URL: https://aisenseapi.com/services/v1/decide
+Provider: nvidia
+CLI: jev-cli
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
+Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 ## OpenCode
 provider: bifrost OR opencode
@@ -511,7 +574,9 @@ Documentation:
 ### Decisions API
 Provider: opencode
 CLI (alternate): jev-cli
+decisions-api-family: systemone
 api-key: OPENCODE_API_KEY
+api-key (alternate): TYPESAFE_API_KEY=$OPENCODE_API_KEY
 URL: https://opencode.ai/inference/systemone/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://opencode.ai/docs/api#tag-generate
@@ -521,30 +586,44 @@ Models:
 ## Decision Providers
 ### AISense
 Provider: AISense
-CLI (alternate): jev-cli
-api-key:
+CLI: curl
 URL: https://aisenseapi.com/services/v1/decide
-Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 
 ### OpenRouter
 Provider: Openrouter
-CLI (alternate): jev-cli
+CLI: openai or curl
+decisions-api-family: decisions
 api-key: OPENROUTER_API_KEY
+api-key (alternate): TYPESAFE_API_KEY=$OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
-Source: https://github.com/shaharia-lab/jev-cli
+Source: https://github.com/openai/openai-cli
 Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
-  - https://openrouter.ai/perplexity/pplx-decider-flash-v1.3:free
+  - https://openrouter.ai/perplexity/pplx-decider-v1.3:free
   - https://openrouter.ai/antdigital/lingdt-decision-fast-1.0:free
 Models:
-  - perplexity/pplx-decider-v1.3:free, free
-  - antdigital/lingdt-decision-fast-1.0:free, free
+ - perplexity/pplx-decider-v1.3:free, free
+ - antdigital/lingdt-decision-fast-1.0:free, free
+
+### NVIDIA
+Provider: nvidia
+CLI: jev-cli
+decisions-api-family: systemone
+api-key: NVIDIA_API_KEY
+URL: https://integrate.api.nvidia.com/v1/systemone
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation:
+  - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
+  - https://docs.typesafe.ai/api/system-one
+Models: perplexity-ai/pplx-decider-v1.3, non-free
 
 ### Opencode
 Provider: Opencode
 CLI (alternate):  jev-cli
+decisions-api-family: systemone
 api-key: OPENCODE_API_KEY
+api-key (alternate): TYPESAFE_API_KEY=$OPENCODE_API_KEY
 URL: https://opencode.ai/inference/systemone/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://opencode.ai/docs/api#tag-generate
@@ -553,7 +632,8 @@ Models:
 
 ### Bifrost
 Provider: Bifrost
-CLI (alternate): jev-cli
+CLI (alternate): openai
+decisions-api-family: decisions
 api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/shaharia-lab/jev-cli
@@ -563,6 +643,8 @@ Models: vllm-sr/d3-mini
 ### Microsoft
 Provider: Microsoft
 CLI: copilot
+CLI (alternate): openai
+decisions-api-family: decisions
 api-key: COPILOT_GITHUB_TOKEN
 URL: http://api.individual.githubcopilot.com/v1/decisions
 Source:  https://github.com/github/copilot-cli
@@ -573,6 +655,7 @@ Models:
 ### Google
 Provider: Google
 CLI: gemini-api
+decisions-api-family: decisions
 api-key: GEMINI_API_KEY
 URL: https://generativelanguage.googleapis.com/v1beta/decisions
 Source: https://github.com/google-gemini/gemini-api-cli
