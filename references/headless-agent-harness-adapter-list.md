@@ -268,7 +268,7 @@ Source:
 Documentation:
   - https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
   - https://developers.openai.com/api/reference/cli/resources/decisions
-Models: vllm-sr/d3-mini
+Models: LlaMaCpp/LiquidAI/d1-Omni-2B-GGUF:Q8_0
 
 # Goose (Block)
 name Goose
@@ -345,7 +345,7 @@ Source:
 Documentation:
   - https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
   - https://developers.openai.com/api/reference/cli/resources/decisions
-Models: vllm-sr/d3-mini
+Models: LlaMaCpp/LiquidAI/d1-Omni-2B-GGUF:Q8_0
 
 
 # Other AI Providers
