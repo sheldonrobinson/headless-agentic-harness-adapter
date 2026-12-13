@@ -638,7 +638,7 @@ api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-Models: vllm-sr/d3-mini, free
+Models: LlaMaCpp/LiquidAI/d1-Omni-2B-GGUF:Q8_0, free
 
 ### Microsoft
 Provider: Microsoft
@@ -686,7 +686,7 @@ Models:
 ---
 ## Compatibility Matrix
 
-| Agent        |  List of Decision Providers              | List of AI Providers                                                                                                            |
+| Agent        |  List of Decision Providers                    | List of AI Providers                                                                                                            |
 |:-------------|-----------------------------------------------:|--------------------------------------------------------------------------------------------------------------------------------:|
 | claude-code  | TypeSafe                                       | anthropic                                                                                                                       |
 | codex        | OpenAI                                         | openai                                                                                                                          |
