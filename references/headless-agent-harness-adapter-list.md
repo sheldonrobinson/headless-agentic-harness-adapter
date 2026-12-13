@@ -470,7 +470,7 @@ api-key: NVIDIA_API_KEY
 URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, ree
 
 ## Enterprise-Closed
 provider: bifrost OR nvidia
@@ -498,7 +498,7 @@ api-key: NVIDIA_API_KEY
 URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, free
 
 ## Enterprise-Open
 provider: bifrost OR nvidia
@@ -525,7 +525,7 @@ api-key: NVIDIA_API_KEY
 URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, free
 
 ## Professional-Open
 provider: bifrost OR nvidia
@@ -536,7 +536,7 @@ Documentation:
 Models:
  - stepfun-ai/step-5-preview, capable, free
  - minimaxai/minimax-m3.1-flash, efficient, free
- - poolside/laguna-xs-2.1, fast,free
+ - poolside/laguna-xs-2.1, fast, free
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
@@ -552,7 +552,7 @@ api-key: NVIDIA_API_KEY
 URL: https://integrate.api.nvidia.com/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, free
 
 ## OpenCode
 provider: bifrost OR opencode
@@ -616,7 +616,7 @@ Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
   - https://docs.typesafe.ai/api/system-one
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, free
 
 ### Opencode
 Provider: Opencode
@@ -638,7 +638,7 @@ api-key: BIFROST_TOKEN
 URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-Models: vllm-sr/d3-mini
+Models: vllm-sr/d3-mini, free
 
 ### Microsoft
 Provider: Microsoft
