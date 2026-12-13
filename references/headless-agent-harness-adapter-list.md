@@ -228,7 +228,7 @@ Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
   - https://docs.typesafe.ai/api/system-one
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, free
 
 # Codewhale with Bifrost
 name: codewhale
@@ -304,7 +304,7 @@ Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
   - https://docs.typesafe.ai/api/system-one
-Models: perplexity-ai/pplx-decider-v1.3, non-free
+Models: perplexity-ai/pplx-decider-v1.3, free
 
 # Goose (Block) with Bifrost
 name Goose
