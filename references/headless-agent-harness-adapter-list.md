@@ -384,7 +384,7 @@ Models:
 URL: https://router.bynara.id/v1
 api-family: Responses
 Documentation: https://router.bynara.id/docs#endpoints
-## Decisions API
+### Decisions API
 Provider: AISense
 CLI: curl
 decisions-api-family: decisions
