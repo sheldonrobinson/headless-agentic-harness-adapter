@@ -8,7 +8,7 @@ flowchart TD
     C --> D[Load / Initialize config.json]
 
     %% Profile resolution
-    D --> E[--profile harness \| family\|tier]
+    D --> E[--profile harness\family\tier]
     E --> F[Resolve Harness Name]
     F --> G[Alias Chain depth â≥ 8]
     G --> H[Catalog Key: provider/agent/family]
