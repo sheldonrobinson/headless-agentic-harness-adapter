@@ -55,15 +55,16 @@ assert_eq "provider catalog matches the canonical fixture" "${EXPECTED_PROVIDERS
 assert_eq "compatibility matrix matches the canonical fixture" "${EXPECTED_COMPAT}" "${ACTUAL_COMPAT}"
 
 # Field-level assertions for the providers most likely to drift.
-assert_eq "provider count" "11" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq 'length')"
+assert_eq "provider count" "14" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq 'length')"
 assert_eq "aisense decision model" "rules" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="aisense") | .decisionsModel')"
-assert_eq "bifrost decision model" "vllm-sr/d3-mini" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="bifrost") | .decisionsModel')"
+assert_eq "bifrost decision model" "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="bifrost") | .decisionsModel')"
+assert_eq "llamacpp decision model" "LiquidAI/d1-Omni-2B-GGUF:Q8_0" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="llamacpp") | .decisionsModel')"
 assert_eq "anthropic has no decision provider" "null" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="anthropic") | .decisionProvider')"
 assert_eq "anthropic decisionsModel is empty" "" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="anthropic") | .decisionsModel')"
 assert_eq "anthropic docs url is intact" "https://platform.claude.com/docs" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="anthropic") | .docs')"
 assert_eq "groq has no decision provider" "null" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="groq") | .decisionProvider')"
 assert_eq "groq docs url is intact" "https://console.groq.com/docs/" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="groq") | .docs')"
-assert_eq "nvidia has no decision provider" "null" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="nvidia") | .decisionProvider')"
+assert_eq "nvidia maps to nvidia" "nvidia" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="nvidia") | .decisionProvider')"
 assert_eq "microsoft maps to microsoft-copilot" "microsoft-copilot" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="microsoft") | .decisionProvider')"
 assert_eq "google maps to gemini" "gemini" "$(printf '%s' "${ACTUAL_PROVIDERS}" | jq -r '.[] | select(.provider=="google") | .decisionProvider')"
 

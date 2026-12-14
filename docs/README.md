@@ -121,16 +121,18 @@ A separate provider layer wraps the existing review flow with typed judgments fr
 | `azure-openai` | `/openai/v1/decisions` | Azure deployment name |
 | `gemini` | `/v1beta/decisions` | `gemini-decision-1` |
 | `microsoft-foundry` | `/providers/microsoft/v1/systemone` | Foundry deployment name |
-| `microsoft-copilot` | `/v1/systemone` | `microsoft-decision-1.1` |
+| `microsoft-copilot` | `/v1/decisions` | `microsoft-decision-1.1` |
 | `openrouter` | `/decisions` | `perplexity/pplx-decider-v1.3:free` |
 | `opencode` | `/systemone` | `jev-1.13-free` |
-| `bifrost` | `/decisions` | `vllm-sr/d3-mini` |
+| `nvidia` | `/v1/systemone` | `perplexity-ai/pplx-decider-v1.3` |
+| `bifrost` | `/v1/systemone` | `SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0` |
+| `llamacpp` | `/v1/systemone` | `LiquidAI/d1-Omni-2B-GGUF:Q8_0` |
 | `typesafe` | `/systemone` | `jev-latest` |
 | `aisense` | `/v1/decide` | `rules` |
 
 Agent compatibility (`Haha_list_harnesses` -> `decisionCompatibility`): `claude-code` -> TypeSafe, `codex` -> OpenAI,
-`copilot` -> Microsoft Copilot, `antigravity` -> Gemini, and `oh-my-pi` / `opencode` / `codewhale` / `goose` -> OpenRouter
-(default), OpenCode, AISense, or Bifrost.
+`copilot` -> Microsoft Copilot, `antigravity` -> Gemini, and `oh-my-pi` / `opencode` / `codewhale` / `goose` -> AISense
+(default), OpenRouter, OpenCode, Bifrost, NVIDIA, or LlaMaCpp.
 
 The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
 It returns typed judgments and probabilities (not actionable written feedback). Configure with
@@ -142,14 +144,18 @@ It returns typed judgments and probabilities (not actionable written feedback). 
 selection was made for, `compatible`, `supported`, and `fallbackReason`.
 
 The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
-for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
-as a callable tool.
+for every fallback. The decision provider is a standalone callable service that is always invoked directly - there are
+no `off` / `shadow` / `hybrid` modes.
 
 Failure handling: a provider request is retried **once** for network errors, HTTP `408`, `429` and retryable `5xx`,
 honoring `Retry-After`. Authentication, authorization, validation and schema errors are never retried, credentials and
 providers are never switched silently, and every failure abstains and falls back to the generative reviewer. Bootstrap
 thresholds are asymmetric (`SHIP` >= 0.95 probability / >= 0.90 confidence / >= 0.30 margin, `REVISE` >= 0.80 / >= 0.70 /
->= 0.20) and should be calibrated per provider from shadow-mode results.
+>= 0.20) and should be calibrated per provider from representative provider results.
+
+Vendor-conformance fixtures verify locally generated requests against repository expectations; they are not live vendor
+response captures. The changed Gemini, Microsoft Copilot, NVIDIA, and Bifrost contracts still require credentialed live
+verification before external API acceptance can be claimed.
 
 ### Execution modes: interactive vs autonomous
 
@@ -248,7 +254,7 @@ family keys = 47 harnesses in total).
 | `openrouter` | `bifrost`, `openrouter` | `meta/muse-ember-1.1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
 | `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
 | `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
-| `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-closed` | `bifrost`, `nvidia` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `thinkingmachines/inkling-2-mini` |
 | `enterprise-open` | `bifrost`, `nvidia` | `moonshotai/kimi-k3.1-pro` | `z-ai/glm-5.3-flash` | `poolside/laguna-xs-2.1` |
 | `professional-open` | `bifrost`, `nvidia` | `stepfun-ai/step-5-preview` | `minimaxai/minimax-m3.1-flash` | `poolside/laguna-xs-2.1` |
 

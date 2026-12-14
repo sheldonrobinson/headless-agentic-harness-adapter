@@ -162,7 +162,7 @@ function Invoke-HahaHarnessAdapterRun {
         -WorkGuidelines $WorkGuidelines -ReviewGuidelines $ReviewGuidelines `
         -InitialBackoff 5 -ThrottleDelay 0 -MaxRetries 3 `
         -DecisionModel $dmModel -DecisionProvider $dmProvider -DecisionAgent $dmAgent -DecisionStrategy $dmStrategy `
-        -DecisionMode 'off' -DecisionServiceProvider '' -DecisionServiceModel ''
+        -DecisionServiceProvider '' -DecisionServiceModel ''
 
     if (-not (Get-Config -SessionId $SessionId)) {
         return @{ success = $false; stage = 'init'; reason = 'failed to write session configuration'; sessionId = $SessionId }

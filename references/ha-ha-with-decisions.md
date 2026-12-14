@@ -1,5 +1,10 @@
 # Recommendation
 
+> **Historical design proposal - not active documentation.** This document records the original `off` / `shadow` /
+> `hybrid` mode proposal. Those modes have since been removed: the decision provider is now a standalone callable
+> service that is always invoked directly (see `HAHA_EXECUTION_PATH.md` and the current README). Keep this file for
+> design history only; do not use it as a reference for CLI flags, environment variables, or current behavior.
+
 Add a **separate, optional decision-provider layer** around Ralph’s existing review flow. Do **not** add `gpt-6-luna`, `gemini-decision-1`, or `Microsoft-Decision-1.1` as ordinary reviewer models.
 
 The Decisions APIs return typed judgments and probabilities. They do **not** return the actionable written feedback required when HaHa returns `REVISE`. The existing generative reviewer must therefore remain responsible for feedback, confirmation, and fallback.

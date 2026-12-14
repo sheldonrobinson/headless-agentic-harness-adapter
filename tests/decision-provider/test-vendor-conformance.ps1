@@ -40,8 +40,9 @@ $envNames = @(
     'OPENAI_API_KEY', 'AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_TOKEN', 'GEMINI_API_KEY',
     'MICROSOFT_COPILOT_API_KEY', 'MICROSOFT_COPILOT_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN',
     'MICROSOFT_COPILOT_BASE_URL', 'GITHUB_COPILOT_BASE_URL',
-    'OPENROUTER_API_KEY', 'OPENCODE_API_KEY', 'BIFROST_TOKEN', 'TYPESAFE_API_KEY',
-    'AISENSE_API_KEY', 'BIFROST_HOST', 'BIFROST_PORT'
+    'OPENROUTER_API_KEY', 'OPENCODE_API_KEY', 'NVIDIA_API_KEY', 'NVIDIA_DECISIONS_BASE_URL',
+    'BIFROST_TOKEN', 'TYPESAFE_API_KEY', 'AISENSE_API_KEY', 'BIFROST_HOST', 'BIFROST_PORT',
+    'LLAMA_API_KEY', 'LLAMA_HOST', 'LLAMA_PORT', 'LLAMA_BASE_URL'
 )
 
 function Get-JqValue {
@@ -142,7 +143,8 @@ foreach ($fixtureFile in (Get-ChildItem -LiteralPath $FixtureDir -Filter '*.json
         foreach ($k in $headers.Keys) {
             if ($k -eq $headerName) { $actualValue = [string]$headers[$k] }
         }
-        Assert-Eq "$provider auth header" "$valuePrefix conformance-test-key" $actualValue
+        $expectedValue = if ($valuePrefix) { "$valuePrefix conformance-test-key" } else { 'conformance-test-key' }
+        Assert-Eq "$provider auth header" $expectedValue $actualValue
     }
     else {
         $hasAuth = $false

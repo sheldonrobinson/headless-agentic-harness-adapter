@@ -16,8 +16,7 @@
       * A monitor question "haha_monitor" with options proceed / interrupt used by the
         monitor stage that wraps the Work and Review stages (interrupt + hints)
       * Adapters: openai, azure-openai, gemini, microsoft-foundry,
-        microsoft-copilot, openrouter, opencode, bifrost, typesafe, aisense
-      * Modes: off (default) / shadow / hybrid
+        microsoft-copilot, openrouter, opencode, nvidia, bifrost, typesafe, aisense, llamacpp
       * Asymmetric thresholds and the retry / failure policy
       * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
 
@@ -34,10 +33,9 @@ $script:ReviewQuestion = 'haha_review'
 $script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
 $script:MonitorQuestion = 'haha_monitor'
 $script:MonitorOptions = @('proceed', 'interrupt')
-$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry', 'microsoft-copilot', 'openrouter', 'opencode', 'bifrost', 'typesafe', 'aisense')
-$script:SupportedModes = @('off', 'shadow', 'hybrid')
+$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry', 'microsoft-copilot', 'openrouter', 'opencode', 'nvidia', 'bifrost', 'typesafe', 'aisense', 'llamacpp')
 
-# Bootstrap thresholds (shadow calibration values, not calibrated defaults)
+# Bootstrap thresholds (starting values, not calibrated defaults)
 $script:ShipMinConfidence = 0.90
 $script:ReviseMinConfidence = 0.70
 $script:ShipMinMargin = 0.30
@@ -52,6 +50,15 @@ $script:OptionDescriptions = @{
     'insufficient_evidence' = 'The evidence is incomplete, truncated, contradictory, or unsuitable for a reliable decision'
     'proceed'              = 'The stage may proceed; no interruption is required'
     'interrupt'            = 'Processing should be interrupted so a human or another system can supply guidance'
+}
+
+# Human-readable question instructions required by SystemOne decision
+# servers that validate them (llamacpp + bifrost; per-question
+# "instructions" field). Kept in sync with DP_QUESTION_INSTRUCTIONS
+# in bin/decision-provider.sh.
+$script:QuestionInstructions = @{
+    'haha_review'  = 'Based on the supplied evidence, are all acceptance criteria met (ship), do specific requirements remain incomplete or incorrect (revise), or is the evidence insufficient for a reliable decision (insufficient_evidence)? Choose exactly one option.'
+    'haha_monitor' = 'Based on the supplied evidence, should processing proceed without interruption (proceed), or must it be interrupted so a human or another system can supply guidance (interrupt)? Choose exactly one option.'
 }
 
 # =============================================================================
@@ -102,6 +109,21 @@ function Get-CdpAsDouble {
     $parsed = 0.0
     if ([double]::TryParse("$Value", [ref]$parsed)) { return $parsed }
     return $null
+}
+
+# Strict decimal-literal probability parse for SETTINGS values: mirrors the
+# bash grep validation (plain non-negative decimal notation only, no exponent
+# or sign forms) plus a [0,1] range check. Response parsing deliberately
+# keeps the lenient Get-CdpAsDouble above (vendors may emit exponent forms).
+function ConvertTo-DecisionProbability {
+    param($Value, [double]$Fallback)
+    if ($null -eq $Value) { return $Fallback }
+    $text = ("$Value").Trim()
+    if ($text -notmatch '^[0-9]+(\.[0-9]+)?$') { return $Fallback }
+    $parsed = 0.0
+    if (-not [double]::TryParse($text, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsed)) { return $Fallback }
+    if ($parsed -lt 0 -or $parsed -gt 1) { return $Fallback }
+    return $parsed
 }
 
 function ConvertTo-CdpBool {
@@ -169,7 +191,7 @@ function Get-DecisionDefaultProviderForAgent {
         'codex' { return 'openai' }
         'copilot' { return 'microsoft-copilot' }
         'antigravity' { return 'gemini' }
-        { $_ -in @('oh-my-pi','opencode','codewhale','goose') } { return 'openrouter' }
+        { $_ -in @('oh-my-pi','opencode','codewhale','goose') } { return 'aisense' }
         default { return '' }
     }
 }
@@ -180,7 +202,7 @@ function Test-DecisionProviderCompatible {
     $default = Get-DecisionDefaultProviderForAgent $normalizedAgent
     if (-not $default) { return $true }
     if ($normalizedAgent -in @('oh-my-pi','opencode','codewhale','goose')) {
-        return $Provider -in @('openrouter','opencode','aisense','bifrost')
+        return $Provider -in @('openrouter','opencode','aisense','bifrost','nvidia','llamacpp')
     }
     return $Provider -eq $default
 }
@@ -195,9 +217,11 @@ function Get-DecisionProviderDisplayName {
         'microsoft-copilot' { return 'Microsoft' }
         'openrouter' { return 'OpenRouter' }
         'opencode' { return 'OpenCode' }
+        'nvidia' { return 'NVIDIA' }
         'bifrost' { return 'Bifrost' }
         'typesafe' { return 'TypeSafe' }
         'aisense' { return 'AISense' }
+        'llamacpp' { return 'LlaMaCpp' }
         default { return $Provider }
     }
 }
@@ -216,11 +240,6 @@ function Get-DecisionProviderDisplayName {
 function Get-DecisionProviderSettings {
     param($Config = $null)
 
-    $mode = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionMode') ''
-    if (-not $mode) { $mode = Get-HahaDecisionEnv 'MODE' 'off' }
-    $mode = $mode.ToLowerInvariant()
-    if ($script:SupportedModes -notcontains $mode) { $mode = 'off' }
-
     $provider = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceProvider') ''
     if (-not $provider) { $provider = Get-HahaDecisionEnv 'PROVIDER' '' }
     $providerAlias = [string]$provider
@@ -229,7 +248,7 @@ function Get-DecisionProviderSettings {
     if (-not $agentName) { $agentName = Get-CdpValue (Get-CdpProp -Object $Config -Name 'reviewerAgent') 'goose' }
     $agentName = Get-DecisionAgentForSettings $agentName
     $autoProvider = Get-HahaDecisionEnv 'AUTO_PROVIDER' 'true'
-    if (-not $provider -and $mode -ne 'off' -and $autoProvider -notin @('false','0','no')) {
+    if (-not $provider -and $autoProvider -notin @('false','0','no')) {
         $provider = Get-DecisionDefaultProviderForAgent $agentName
     }
     $compatible = (-not $provider) -or (Test-DecisionProviderCompatible -Provider $provider -Agent $agentName)
@@ -241,53 +260,54 @@ function Get-DecisionProviderSettings {
             'microsoft-copilot' { $model = 'microsoft-decision-1.1' }
             'openrouter' { $model = 'perplexity/pplx-decider-v1.3:free' }
             'opencode' { $model = 'jev-1.13-free' }
-            'bifrost' { $model = 'vllm-sr/d3-mini' }
+            'nvidia' { $model = 'perplexity-ai/pplx-decider-v1.3' }
+            'bifrost' { $model = 'SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0' }
             'typesafe' { $model = 'jev-latest' }
             'aisense' { $model = 'rules' }
+            'llamacpp' { $model = 'LiquidAI/d1-Omni-2B-GGUF:Q8_0' }
         }
     }
 
     $shipMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionShipMinProbability') ''
     if (-not $shipMin) { $shipMin = Get-HahaDecisionEnv 'SHIP_MIN_PROBABILITY' '0.95' }
-    $shipMinValue = Get-CdpAsDouble $shipMin
-    if ($null -eq $shipMinValue) { $shipMinValue = 0.95 }
+    $shipMinValue = ConvertTo-DecisionProbability $shipMin 0.95
 
     $reviseMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionReviseMinProbability') ''
     if (-not $reviseMin) { $reviseMin = Get-HahaDecisionEnv 'REVISE_MIN_PROBABILITY' '0.80' }
-    $reviseMinValue = Get-CdpAsDouble $reviseMin
-    if ($null -eq $reviseMinValue) { $reviseMinValue = 0.80 }
+    $reviseMinValue = ConvertTo-DecisionProbability $reviseMin 0.80
 
     $timeout = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionTimeoutSeconds') ''
     if (-not $timeout) { $timeout = Get-HahaDecisionEnv 'TIMEOUT_SECONDS' '30' }
-    $timeoutValue = 0
-    if (-not [int]::TryParse($timeout, [ref]$timeoutValue) -or $timeoutValue -le 0) { $timeoutValue = 30 }
+    $timeoutValue = 30
+    $parsedTimeout = 0
+    if ("$timeout" -match '^[0-9]+$' -and [int]::TryParse("$timeout", [ref]$parsedTimeout) -and $parsedTimeout -gt 0) { $timeoutValue = $parsedTimeout }
 
     $shipConfidence = Get-HahaDecisionEnv 'SHIP_MIN_CONFIDENCE' ''
-    $shipConfidenceValue = if ($shipConfidence) { Get-CdpAsDouble $shipConfidence } else { $null }
+    $shipConfidenceValue = if ($shipConfidence) { ConvertTo-DecisionProbability $shipConfidence $script:ShipMinConfidence } else { $null }
     if ($null -eq $shipConfidenceValue) { $shipConfidenceValue = $script:ShipMinConfidence }
 
     $reviseConfidence = Get-HahaDecisionEnv 'REVISE_MIN_CONFIDENCE' ''
-    $reviseConfidenceValue = if ($reviseConfidence) { Get-CdpAsDouble $reviseConfidence } else { $null }
+    $reviseConfidenceValue = if ($reviseConfidence) { ConvertTo-DecisionProbability $reviseConfidence $script:ReviseMinConfidence } else { $null }
     if ($null -eq $reviseConfidenceValue) { $reviseConfidenceValue = $script:ReviseMinConfidence }
 
     $shipMargin = Get-HahaDecisionEnv 'SHIP_MIN_MARGIN' ''
-    $shipMarginValue = if ($shipMargin) { Get-CdpAsDouble $shipMargin } else { $null }
+    $shipMarginValue = if ($shipMargin) { ConvertTo-DecisionProbability $shipMargin $script:ShipMinMargin } else { $null }
     if ($null -eq $shipMarginValue) { $shipMarginValue = $script:ShipMinMargin }
 
     $reviseMargin = Get-HahaDecisionEnv 'REVISE_MIN_MARGIN' ''
-    $reviseMarginValue = if ($reviseMargin) { Get-CdpAsDouble $reviseMargin } else { $null }
+    $reviseMarginValue = if ($reviseMargin) { ConvertTo-DecisionProbability $reviseMargin $script:ReviseMinMargin } else { $null }
     if ($null -eq $reviseMarginValue) { $reviseMarginValue = $script:ReviseMinMargin }
 
     $monitorMin = Get-HahaDecisionEnv 'MONITOR_MIN_PROBABILITY' ''
-    $monitorMinValue = if ($monitorMin) { Get-CdpAsDouble $monitorMin } else { $null }
+    $monitorMinValue = if ($monitorMin) { ConvertTo-DecisionProbability $monitorMin $reviseMinValue } else { $null }
     if ($null -eq $monitorMinValue) { $monitorMinValue = $reviseMinValue }
 
     $monitorConfidence = Get-HahaDecisionEnv 'MONITOR_MIN_CONFIDENCE' ''
-    $monitorConfidenceValue = if ($monitorConfidence) { Get-CdpAsDouble $monitorConfidence } else { $null }
+    $monitorConfidenceValue = if ($monitorConfidence) { ConvertTo-DecisionProbability $monitorConfidence $reviseConfidenceValue } else { $null }
     if ($null -eq $monitorConfidenceValue) { $monitorConfidenceValue = $reviseConfidenceValue }
 
     $monitorMargin = Get-HahaDecisionEnv 'MONITOR_MIN_MARGIN' ''
-    $monitorMarginValue = if ($monitorMargin) { Get-CdpAsDouble $monitorMargin } else { $null }
+    $monitorMarginValue = if ($monitorMargin) { ConvertTo-DecisionProbability $monitorMargin $reviseMarginValue } else { $null }
     if ($null -eq $monitorMarginValue) { $monitorMarginValue = $reviseMarginValue }
 
     $transport = Get-HahaDecisionEnv 'TRANSPORT' 'auto'
@@ -304,7 +324,6 @@ function Get-DecisionProviderSettings {
     }
 
     return [ordered]@{
-        mode                    = $mode
         provider                = $provider
         normalizedProvider      = $provider
         alias                   = $providerAlias
@@ -372,17 +391,26 @@ function Resolve-DecisionBaseUrl {
         }
         'openrouter' { return (Get-CdpEnv 'OPENROUTER_DECISIONS_BASE_URL' 'https://openrouter.ai/api/alpha').TrimEnd('/') }
         'opencode' { return (Get-CdpEnv 'OPENCODE_DECISIONS_BASE_URL' 'https://opencode.ai/inference/systemone/v1').TrimEnd('/') }
+        'nvidia' { return (Get-CdpEnv 'NVIDIA_DECISIONS_BASE_URL' 'https://integrate.api.nvidia.com/v1').TrimEnd('/') }
         'bifrost' {
             $base = Get-CdpEnv 'BIFROST_BASE_URL' ''
             if ($base) { return $base.TrimEnd('/') }
-            $host = Get-CdpEnv 'BIFROST_HOST' 'localhost'
+            $hostName = Get-CdpEnv 'BIFROST_HOST' 'localhost'
             $port = Get-CdpEnv 'BIFROST_PORT' '8080'
-            if ($host -match '^https?://') { return "${host}:${port}".TrimEnd('/') }
-            if ($host -eq 'localhost' -or $host -match '^127\.' -or $host -eq '[::1]') { return "http://${host}:${port}" }
-            return "https://${host}:${port}"
+            if ($hostName -match '^https?://') { return "${hostName}:${port}".TrimEnd('/') }
+            if ($hostName -eq 'localhost' -or $hostName -match '^127\.' -or $hostName -eq '[::1]') { return "http://${hostName}:${port}" }
+            return "https://${hostName}:${port}"
         }
         'typesafe' { return (Get-CdpEnv 'TYPESAFE_BASE_URL' 'https://api.typesafe.ai/v1').TrimEnd('/') }
         'aisense' { return (Get-CdpEnv 'AISENSE_BASE_URL' 'https://aisenseapi.com/services').TrimEnd('/') }
+        'llamacpp' {
+            $base = Get-CdpEnv 'LLAMA_BASE_URL' ''
+            if ($base) { return $base.TrimEnd('/') }
+            $hostName = Get-CdpEnv 'LLAMA_HOST' 'localhost'
+            $port = Get-CdpEnv 'LLAMA_PORT' '8080'
+            if ($hostName -match '^https?://') { return "${hostName}:${port}".TrimEnd('/') }
+            return "http://${hostName}:${port}".TrimEnd('/')
+        }
         default { return '' }
     }
 }
@@ -393,6 +421,23 @@ function Resolve-DecisionBaseUrl {
 .DESCRIPTION
     HTTPS is required except for localhost or literal loopback addresses.
 #>
+function Test-DecisionPrivateNetworkHost {
+    param([string]$HostName)
+    # RFC1918 (10/8, 172.16/12, 192.168/16) + link-local (169.254/16) IPv4.
+    if ($HostName -notmatch '^(\d+)\.(\d+)\.(\d+)\.(\d+)$') { return $false }
+    $a = [int]$Matches[1]; $b = [int]$Matches[2]; $c = [int]$Matches[3]; $d = [int]$Matches[4]
+    # Reject non-canonical zero-padded octets other than a bare zero.
+    foreach ($raw in $HostName.Split('.')) {
+        if ($raw.Length -gt 1 -and $raw.StartsWith('0')) { return $false }
+        if ([int]$raw -lt 0 -or [int]$raw -gt 255) { return $false }
+    }
+    if ($a -eq 10) { return $true }
+    if ($a -eq 172 -and $b -ge 16 -and $b -le 31) { return $true }
+    if ($a -eq 192 -and $b -eq 168) { return $true }
+    if ($a -eq 169 -and $b -eq 254) { return $true }
+    return $false
+}
+
 function Test-DecisionBaseUrl {
     param([string]$Url)
     if (-not $Url) { return $false }
@@ -400,11 +445,14 @@ function Test-DecisionBaseUrl {
     if (-not [System.Uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri)) { return $false }
     if ($uri.Scheme -eq 'https') { return $true }
     if ($uri.Scheme -ne 'http') { return $false }
-    $host = $uri.Host.ToLowerInvariant()
-    if ($host -eq 'localhost') { return $true }
-    if ($host -eq 'api.individual.githubcopilot.com') { return $true }
-    if ($host -eq '127.0.0.1' -or $host -eq '::1' -or $host -eq '[::1]') { return $true }
-    if ($host -match '^127\.\d+\.\d+\.\d+$') { return $true }
+    $hostName = $uri.Host.ToLowerInvariant()
+    if ($hostName -eq 'localhost') { return $true }
+    if ($hostName -eq 'api.individual.githubcopilot.com') { return $true }
+    if ($hostName -eq '127.0.0.1' -or $hostName -eq '::1' -or $hostName -eq '[::1]') { return $true }
+    if ($hostName -match '^127\.\d+\.\d+\.\d+$') { return $true }
+    # Private-network HTTP is an explicit opt-in: HAHA_DECISION_ALLOW_PRIVATE_HTTP=true
+    # plus an RFC1918/link-local IPv4 host. Public plaintext stays blocked.
+    if ((Get-CdpEnvBool 'HAHA_DECISION_ALLOW_PRIVATE_HTTP' $false) -and (Test-DecisionPrivateNetworkHost $hostName)) { return $true }
     return $false
 }
 
@@ -423,10 +471,12 @@ function Get-DecisionRequestUri {
         'azure-openai' { return "$BaseUrl/openai/v1/decisions" }
         'gemini' { return "$BaseUrl/decisions" }
         'microsoft-foundry' { return "$BaseUrl/providers/microsoft/v1/systemone" }
-        'microsoft-copilot' { return "$BaseUrl/v1/systemone" }
+        'microsoft-copilot' { return "$BaseUrl/v1/decisions" }
         'openrouter' { return "$BaseUrl/decisions" }
-        'bifrost' { return "$BaseUrl/decisions" }
+        'bifrost' { return "$BaseUrl/v1/systemone" }
+        'llamacpp' { return "$BaseUrl/v1/systemone" }
         'opencode' { return "$BaseUrl/systemone" }
+        'nvidia' { return "$BaseUrl/systemone" }
         'typesafe' { return "$BaseUrl/systemone" }
         'aisense' { return "$BaseUrl/v1/decide" }
         default { return '' }
@@ -534,10 +584,12 @@ function New-DecisionRequestBody {
 
     $evidenceText = ConvertTo-DecisionEvidenceText -Evidence $Evidence
     switch -Regex ($Provider) {
-        '^(openai|azure-openai|openrouter|bifrost|aisense)$' {
+        '^(openai|azure-openai|gemini|microsoft-copilot|aisense)$' {
             $choices = @()
             foreach ($option in $Options) {
-                $choices += [ordered]@{ value = $option; description = $script:OptionDescriptions[$option] }
+                $desc = $script:OptionDescriptions[$option]
+                if ($null -eq $desc) { $desc = '' }
+                $choices += [ordered]@{ value = $option; description = $desc }
             }
             return [ordered]@{
                 model = $Model
@@ -545,22 +597,28 @@ function New-DecisionRequestBody {
                 questions = @([ordered]@{ name = $Question; type = 'choice'; choices = $choices })
             }
         }
-        '^(gemini)$' {
-            $criteria = [ordered]@{}
-            foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
-            return [ordered]@{
-                model = $Model
-                input = $evidenceText
-                questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; criteria = $criteria } }
-            }
-        }
-        '^(microsoft-foundry|microsoft-copilot|opencode|typesafe)$' {
+        '^(microsoft-foundry|opencode|nvidia|typesafe|openrouter)$' {
             $criteria = [ordered]@{}
             foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
             return [ordered]@{
                 model = $Model
                 state = $evidenceText
                 questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; criteria = $criteria } }
+            }
+        }
+        '^(llamacpp|bifrost)$' {
+            # Live contract: these decision servers additionally require a
+            # per-question "instructions" string (the question text).
+            $instructions = $script:QuestionInstructions[$Question]
+            if (-not $instructions) {
+                $instructions = 'Answer the question "' + ($Question -replace '_', ' ') + '" by choosing exactly one of: ' + ($Options -join ', ') + '.'
+            }
+            $criteria = [ordered]@{}
+            foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
+            return [ordered]@{
+                model = $Model
+                state = $evidenceText
+                questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; instructions = $instructions; criteria = $criteria } }
             }
         }
         default { return $null }
@@ -600,9 +658,13 @@ function Get-DecisionRequestHeaders {
             $key = Get-CdpEnv 'OPENCODE_API_KEY' ''
             if ($key) { $headers['Authorization'] = "Bearer $key" }
         }
+        'nvidia' {
+            $key = Get-CdpEnv 'NVIDIA_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
         'bifrost' {
             $key = Get-CdpEnv 'BIFROST_TOKEN' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
+            if ($key) { $headers['x-bf-vk'] = $key }
         }
         'typesafe' {
             $key = Get-CdpEnv 'TYPESAFE_API_KEY' ''
@@ -610,6 +672,10 @@ function Get-DecisionRequestHeaders {
         }
         'aisense' {
             $key = Get-CdpEnv 'AISENSE_API_KEY' ''
+            if ($key) { $headers['Authorization'] = "Bearer $key" }
+        }
+        'llamacpp' {
+            $key = Get-CdpEnv 'LLAMA_API_KEY' ''
             if ($key) { $headers['Authorization'] = "Bearer $key" }
         }
         'microsoft-copilot' {

@@ -332,7 +332,7 @@ The `oh-my-pi` agent is driven by the `omp` CLI - see <https://omp.sh/docs/cli> 
 | `openrouter` | `bifrost`, `openrouter` | `meta/muse-ember-1.1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
 | `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
 | `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
-| `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-closed` | `bifrost`, `nvidia` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `thinkingmachines/inkling-2-mini` |
 | `enterprise-open` | `bifrost`, `nvidia` | `moonshotai/kimi-k3.1-pro` | `z-ai/glm-5.3-flash` | `poolside/laguna-xs-2.1` |
 | `professional-open` | `bifrost`, `nvidia` | `stepfun-ai/step-5-preview` | `minimaxai/minimax-m3.1-flash` | `poolside/laguna-xs-2.1` |
 
@@ -362,17 +362,18 @@ do not have.
 | `anthropic` | `ANTHROPIC_API_KEY` | `https://api.anthropic.com` | `ant` | Messages | - | - |
 | `openai` | `OPENAI_API_KEY` | `https://api.openai.com/` | `openai` | Responses | `https://api.openai.com/v1/decisions` | `gpt-6-luna` |
 | `google` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-api` | Interactions | `https://generativelanguage.googleapis.com/v1beta/decisions` | `gemini-decision-1` |
-| `microsoft` | `COPILOT_GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | SystemOne | `http://api.individual.githubcopilot.com/v1/systemone` | `microsoft-decision-1.1` |
+| `microsoft` | `COPILOT_GITHUB_TOKEN` | `http://api.individual.githubcopilot.com` | `copilot` | Response | `http://api.individual.githubcopilot.com/v1/decisions` | `microsoft-decision-1.1` |
 | `opencode` | `OPENCODE_API_KEY` | `https://opencode.ai/inference` | `opencode` | Inference | `https://opencode.ai/inference/systemone/v1/systemone` | `jev-1.13-free` |
 | `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/` | `omp` | Response | `https://openrouter.ai/api/alpha/decisions` | `perplexity/pplx-decider-v1.3:free` |
-| `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | - | - |
-| `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/decisions` | `vllm-sr/d3-mini` |
+| `nvidia` | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` | `codewhale` | Completions | `https://integrate.api.nvidia.com/v1/systemone` | `perplexity-ai/pplx-decider-v1.3` |
+| `bifrost` | `BIFROST_TOKEN` | `https://${BIFROST_HOST}:${BIFROST_PORT}` | `codewhale` | Completions | `https://${BIFROST_HOST}:${BIFROST_PORT}/v1/systemone` | `SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0` |
+| `llamacpp` | `LLAMA_API_KEY` | `http://${LLAMA_HOST}:${LLAMA_PORT}` | `curl` | SystemOne | `http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone` | `LiquidAI/d1-Omni-2B-GGUF:Q8_0` |
 | `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/` | - | Responses | - | - |
 | `typesafe` | `TYPESAFE_API_KEY` | `https://api.typesafe.ai/v1` | `jev-cli` | SystemOne | `https://api.typesafe.ai/v1/systemone` | `jev-latest` |
-| `aisense` | - | `https://aisenseapi.com/services` | `jev-cli` | Decide | `https://aisenseapi.com/services/v1/decide` | `rules` |
+| `aisense` | - | `https://aisenseapi.com/services` | `curl` | Decide | `https://aisenseapi.com/services/v1/decide` | `rules` |
 
 The typed Decisions layer in section 5 accepts `openai`, `azure-openai`, `gemini`, `microsoft-foundry`,
-`microsoft-copilot`, `openrouter`, `opencode`, `bifrost`, `typesafe`, and `aisense` as `HAHA_DECISION_PROVIDER`
+`microsoft-copilot`, `openrouter`, `opencode`, `nvidia`, `bifrost`, `typesafe`, `aisense`, and `llamacpp` as `HAHA_DECISION_PROVIDER`
 values. The remaining catalog entries are metadata for REST/CLI access.
 
 ---
@@ -492,12 +493,17 @@ Implementation files:
 | `azure-openai` | `POST /openai/v1/decisions` | Azure deployment name | Typed judgment, separate credentials |
 | `gemini` | `POST /v1beta/decisions` | `gemini-decision-1` | Typed judgment |
 | `microsoft-foundry` | `POST /providers/microsoft/v1/systemone` | Foundry deployment | Typed judgment |
-| `microsoft-copilot` | `POST /v1/systemone` | `microsoft-decision-1.1` | Typed judgment (GitHub Copilot endpoint) |
+| `microsoft-copilot` | `POST /v1/decisions` | `microsoft-decision-1.1` | Typed judgment (GitHub Copilot endpoint) |
 | `openrouter` | `POST /decisions` | `perplexity/pplx-decider-v1.3:free` | Typed judgment |
 | `opencode` | `POST /systemone` | `jev-1.13-free` | Typed judgment |
-| `bifrost` | `POST /decisions` | `vllm-sr/d3-mini` | Typed judgment |
+| `nvidia` | `POST /v1/systemone` | `perplexity-ai/pplx-decider-v1.3` | Typed judgment |
+| `bifrost` | `POST /v1/systemone` | `SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0` | Typed judgment |
+| `llamacpp` | `POST /v1/systemone` | `LiquidAI/d1-Omni-2B-GGUF:Q8_0` | Typed judgment (local LlamaCpp server) |
 | `typesafe` | `POST /systemone` | `jev-latest` | Typed judgment |
 | `aisense` | `POST /v1/decide` | `rules` | Typed judgment (three kinds of rule question) |
+
+The Gemini and Microsoft Copilot adapters use Decisions-style `input` and `questions`-array requests. NVIDIA uses the
+SystemOne-style `state` and question-map request with criteria. These payload families are not interchangeable.
 
 `codex`, `claude`, `agy`, `copilot`, and `goose` remain **agent/generative** harnesses. `openai` is the official OpenAI
 REST CLI (separate from Codex) and supports Decisions. `ant`/`anthropic-cli` is **not** registered as a typed provider
@@ -511,10 +517,12 @@ because no Anthropic Decisions contract has been verified.
 | `codex` | `openai` |
 | `copilot` | `microsoft-copilot` |
 | `antigravity` | `gemini` |
-| `oh-my-pi`, `opencode`, `codewhale`, `goose` | `openrouter` (default), `opencode`, `aisense`, `bifrost` |
+| `oh-my-pi`, `opencode`, `codewhale`, `goose` | `aisense` (default), `openrouter`, `opencode`, `bifrost`, `nvidia`, `llamacpp` |
 
 `Haha_list_harnesses` exposes this matrix as `decisionCompatibility`. When a decision provider is not configured
 explicitly, the matrix default for the worker agent is selected (set `HAHA_DECISION_AUTO_PROVIDER=false` to disable).
+NVIDIA is listed as a compatible provider for the goose family but is intentionally not an automatic
+compatibility-matrix default.
 
 ### 5.2 The common question
 
@@ -534,8 +542,8 @@ It returns typed judgments and probabilities (not actionable written feedback). 
 `HAHA_DECISION_REVISE_MIN_PROBABILITY`, and `HAHA_DECISION_TIMEOUT_SECONDS`.
 
 The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
-for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
-as a callable tool.
+for every fallback. The provider is a standalone callable service that is always invoked directly - there are no
+`off` / `shadow` / `hybrid` modes.
 
 ### 5.4 Thresholds (bootstrap values, not calibrated defaults)
 
@@ -552,24 +560,24 @@ providers are never switched silently.
 ### 5.5 Configuration (non-secret)
 
 ```text
-HAHA_DECISION_MODE=off|shadow|hybrid
-HAHA_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry|microsoft-copilot|openrouter|opencode|bifrost|typesafe|aisense
+HAHA_DECISION_PROVIDER=openai|azure-openai|gemini|microsoft-foundry|microsoft-copilot|openrouter|opencode|nvidia|bifrost|typesafe|aisense|llamacpp
 HAHA_DECISION_MODEL=<model-or-deployment>
 HAHA_DECISION_SHIP_MIN_PROBABILITY=0.95
 HAHA_DECISION_REVISE_MIN_PROBABILITY=0.80
 HAHA_DECISION_TIMEOUT_SECONDS=30
 ```
 
-Equivalent CLI options: `--decision-mode`, `--decision-provider`, `--decision-model`,
+Equivalent CLI options: `--decision-provider`, `--decision-model`,
 `--decision-ship-min-probability`, `--decision-revise-min-probability`, `--decision-timeout`.
 Credentials stay in the environment (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`/`AZURE_OPENAI_TOKEN`, `GEMINI_API_KEY`,
-`MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`) and are never written to session state.
+`MICROSOFT_FOUNDRY_API_KEY`/`MICROSOFT_FOUNDRY_TOKEN`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY`, `NVIDIA_API_KEY`,
+`BIFROST_TOKEN`, and `TYPESAFE_API_KEY`) and are never written to session state.
 
 The `microsoft-copilot` decision provider resolves its credential in this order:
 `MICROSOFT_COPILOT_API_KEY` -> `COPILOT_GITHUB_TOKEN` -> `GITHUB_TOKEN` -> `GH_TOKEN`
 (`MICROSOFT_COPILOT_TOKEN` is used only when none of those are set).
 
-Keep `HAHA_DECISION_MODE=off` until shadow mode has been evaluated with real credentials and representative tasks.
+The decision provider is always used as a direct callable service; when no provider is configured and automatic provider selection is enabled, the compatibility-matrix default for the worker agent is selected.
 
 `OPENAI_BASE_URL` is honoured **only** by the native OpenAI adapter (default `https://api.openai.com/v1`). HTTPS is
 required except for localhost/loopback addresses, authorization is never forwarded across cross-origin redirects, and the
@@ -585,7 +593,7 @@ OPENAI_UNTRUSTED_STDIN=true openai --format json decisions create < request.json
 
 The monitor stage wraps both the **Work** and **Review** stages:
 
-- In `hybrid` mode the monitor question can return `interrupt`. The loop then writes a `monitor-checkpoint.json`, exits
+- The monitor question can return `interrupt`. The loop then writes a `monitor-checkpoint.json`, exits
   with status `interrupted` (CLI exit code `2`, MCP result `interrupted: true`), and can be resumed by re-running the
   same session.
 - Hints are contextual constraints, preferences, or guidance injected into the reasoning of the next Work and Review
@@ -638,7 +646,7 @@ MCP tools that support these modes: `Haha_initialize`, `Haha_run`, `Haha_add_hin
 `Haha_submit_review` is unchanged: `decision` is `SHIP` or `REVISE`, and `feedback` is mandatory and non-empty for
 `REVISE`. Manual reviewers never have to provide probabilities or provider metadata. The normalized provider result is
 exposed as optional metadata through `Haha_get_status` (`lastDecisionService`, `pendingHints`,
-`monitorCheckpoint`) and `Haha_get_config` (`decisionMode`, `decisionServiceProvider`, `decisionServiceModel`,
+`monitorCheckpoint`) and `Haha_get_config` (`decisionServiceProvider`, `decisionServiceModel`,
 `decisionShipMinProbability`, `decisionReviseMinProbability`, `decisionTimeoutSeconds`).
 
 ### 5.8 Tests
@@ -658,6 +666,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-t
 The suites cover malformed answers, refusals, low confidence, the retry-once policy (network/`408`/`429`/`5xx`, honoring
 `Retry-After`), missing feedback, unresolvable disagreement, typed `SHIP` confirmation/downgrade, profile settings and
 MCP manual-review compatibility. The Bash and PowerShell suites are twins and must report the same results.
+Vendor-conformance fixtures verify locally generated requests against repository expectations, not live vendor responses.
+The changed Gemini, Microsoft Copilot, NVIDIA, and Bifrost contracts require credentialed live verification before external
+API acceptance can be claimed.
 
 ---
 

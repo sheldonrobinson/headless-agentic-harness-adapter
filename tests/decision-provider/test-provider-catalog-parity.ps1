@@ -97,15 +97,16 @@ function Get-ProviderField {
     return [string]$v
 }
 
-Assert-Eq 'provider count' 11 $actualProviders.Count
+Assert-Eq 'provider count' 14 $actualProviders.Count
 Assert-Eq 'aisense decision model' 'rules' (Get-ProviderField $actualProviders 'aisense' 'decisionsModel')
-Assert-Eq 'bifrost decision model' 'vllm-sr/d3-mini' (Get-ProviderField $actualProviders 'bifrost' 'decisionsModel')
+Assert-Eq 'bifrost decision model' 'SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0' (Get-ProviderField $actualProviders 'bifrost' 'decisionsModel')
+Assert-Eq 'llamacpp decision model' 'LiquidAI/d1-Omni-2B-GGUF:Q8_0' (Get-ProviderField $actualProviders 'llamacpp' 'decisionsModel')
 Assert-Eq 'anthropic has no decision provider' '<null>' (Get-ProviderField $actualProviders 'anthropic' 'decisionProvider')
 Assert-Eq 'anthropic decisionsModel is empty' '' (Get-ProviderField $actualProviders 'anthropic' 'decisionsModel')
 Assert-Eq 'anthropic docs url is intact' 'https://platform.claude.com/docs' (Get-ProviderField $actualProviders 'anthropic' 'docs')
 Assert-Eq 'groq has no decision provider' '<null>' (Get-ProviderField $actualProviders 'groq' 'decisionProvider')
 Assert-Eq 'groq docs url is intact' 'https://console.groq.com/docs/' (Get-ProviderField $actualProviders 'groq' 'docs')
-Assert-Eq 'nvidia has no decision provider' '<null>' (Get-ProviderField $actualProviders 'nvidia' 'decisionProvider')
+Assert-Eq 'nvidia maps to nvidia' 'nvidia' (Get-ProviderField $actualProviders 'nvidia' 'decisionProvider')
 Assert-Eq 'microsoft maps to microsoft-copilot' 'microsoft-copilot' (Get-ProviderField $actualProviders 'microsoft' 'decisionProvider')
 Assert-Eq 'google maps to gemini' 'gemini' (Get-ProviderField $actualProviders 'google' 'decisionProvider')
 

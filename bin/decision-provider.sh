@@ -14,8 +14,7 @@
 #   * A monitor question "haha_monitor" with options proceed / interrupt used by
 #     the monitor stage that wraps the Work and Review stages (interrupt + hints)
 #   * Adapters: openai, azure-openai, gemini, microsoft-foundry,
-#     microsoft-copilot, openrouter, opencode, bifrost, typesafe, aisense
-#   * Modes: off (default) / shadow / hybrid
+#     microsoft-copilot, openrouter, opencode, nvidia, bifrost, typesafe, aisense, llamacpp
 #   * Asymmetric thresholds and the retry / failure policy
 #   * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
 #
@@ -37,10 +36,18 @@ DP_OPTION_DESCRIPTIONS='{
   "proceed":"The stage may proceed; no interruption is required",
   "interrupt":"Processing should be interrupted so a human or another system can supply guidance"
 }'
-DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","microsoft-copilot","openrouter","opencode","bifrost","typesafe","aisense"]'
-DP_SUPPORTED_MODES='["off","shadow","hybrid"]'
 
-# Bootstrap thresholds (shadow calibration values, not calibrated defaults)
+# Human-readable question instructions required by SystemOne decision
+# servers that validate them (llamacpp + bifrost; per-question
+# "instructions" field). Kept in sync with $script:QuestionInstructions
+# in bin/decision-provider.psm1.
+declare -A DP_QUESTION_INSTRUCTIONS=(
+    ["haha_review"]="Based on the supplied evidence, are all acceptance criteria met (ship), do specific requirements remain incomplete or incorrect (revise), or is the evidence insufficient for a reliable decision (insufficient_evidence)? Choose exactly one option."
+    ["haha_monitor"]="Based on the supplied evidence, should processing proceed without interruption (proceed), or must it be interrupted so a human or another system can supply guidance (interrupt)? Choose exactly one option."
+)
+DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","microsoft-copilot","openrouter","opencode","nvidia","bifrost","typesafe","aisense","llamacpp"]'
+
+# Bootstrap thresholds (starting values, not calibrated defaults)
 DP_SHIP_MIN_CONFIDENCE=0.90
 DP_REVISE_MIN_CONFIDENCE=0.70
 DP_SHIP_MIN_MARGIN=0.30
@@ -114,7 +121,7 @@ dp_default_provider_for_agent() {
         codex) echo "openai" ;;
         copilot) echo "microsoft-copilot" ;;
         antigravity) echo "gemini" ;;
-        oh-my-pi|opencode|codewhale|goose) echo "openrouter" ;;
+        oh-my-pi|opencode|codewhale|goose) echo "aisense" ;;
         *) echo "" ;;
     esac
 }
@@ -127,7 +134,7 @@ dp_provider_compatible() {
     case "${_dppc_agent}" in
         claude-code|codex|copilot|antigravity) [ "${_dppc_provider}" = "${_dppc_default}" ] ;;
         oh-my-pi|opencode|codewhale|goose)
-            case " openrouter opencode aisense bifrost " in *" ${_dppc_provider} "*) return 0 ;; *) return 1 ;; esac ;;
+            case " openrouter opencode aisense bifrost nvidia llamacpp " in *" ${_dppc_provider} "*) return 0 ;; *) return 1 ;; esac ;;
         *) return 0 ;;
     esac
 }
@@ -141,9 +148,11 @@ dp_provider_display_name() {
         microsoft-copilot) echo "Microsoft" ;;
         openrouter) echo "OpenRouter" ;;
         opencode) echo "OpenCode" ;;
+        nvidia) echo "NVIDIA" ;;
         bifrost) echo "Bifrost" ;;
         typesafe) echo "TypeSafe" ;;
         aisense) echo "AISense" ;;
+        llamacpp) echo "LlaMaCpp" ;;
         *) printf '%s' "${1:-}" ;;
     esac
 }
@@ -178,10 +187,6 @@ dp_json_get() {
 dp_get_settings() {
     # dp_get_settings [config_json]
     _dpgs_cfg="${1:-null}"
-    _dpgs_mode=$(dp_json_get "${_dpgs_cfg}" "decisionMode" "")
-    [ -z "${_dpgs_mode}" ] && _dpgs_mode=$(dp_env "HAHA_DECISION_MODE" "off")
-    _dpgs_mode=$(printf '%s' "${_dpgs_mode}" | tr '[:upper:]' '[:lower:]')
-    jq -ne --argjson modes "${DP_SUPPORTED_MODES}" --arg m "${_dpgs_mode}" '$modes | index($m) != null' >/dev/null 2>&1 || _dpgs_mode="off"
 
     _dpgs_provider=$(dp_json_get "${_dpgs_cfg}" "decisionServiceProvider" "")
     [ -z "${_dpgs_provider}" ] && _dpgs_provider=$(dp_env "HAHA_DECISION_PROVIDER" "")
@@ -189,7 +194,7 @@ dp_get_settings() {
     _dpgs_provider=$(dp_normalize_provider "${_dpgs_provider}")
     _dpgs_agent=$(dp_agent_for_config "${_dpgs_cfg}")
     _dpgs_auto=$(dp_env "HAHA_DECISION_AUTO_PROVIDER" "true")
-    if [ -z "${_dpgs_provider}" ] && [ "${_dpgs_mode}" != "off" ] && [ "${_dpgs_auto}" != "false" ] && [ "${_dpgs_auto}" != "0" ]; then
+    if [ -z "${_dpgs_provider}" ] && [ "${_dpgs_auto}" != "false" ] && [ "${_dpgs_auto}" != "0" ]; then
         _dpgs_provider=$(dp_default_provider_for_agent "${_dpgs_agent}")
     fi
     _dpgs_compatible="true"
@@ -204,23 +209,28 @@ dp_get_settings() {
             microsoft-copilot) _dpgs_model="microsoft-decision-1.1" ;;
             openrouter) _dpgs_model="perplexity/pplx-decider-v1.3:free" ;;
             opencode) _dpgs_model="jev-1.13-free" ;;
-            bifrost) _dpgs_model="vllm-sr/d3-mini" ;;
+            nvidia) _dpgs_model="perplexity-ai/pplx-decider-v1.3" ;;
+            bifrost) _dpgs_model="SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" ;;
             typesafe) _dpgs_model="jev-latest" ;;
             aisense) _dpgs_model="rules" ;;
+            llamacpp) _dpgs_model="LiquidAI/d1-Omni-2B-GGUF:Q8_0" ;;
         esac
     fi
 
     _dpgs_ship=$(dp_json_get "${_dpgs_cfg}" "decisionShipMinProbability" "")
     [ -z "${_dpgs_ship}" ] && _dpgs_ship=$(dp_env "HAHA_DECISION_SHIP_MIN_PROBABILITY" "0.95")
     printf '%s' "${_dpgs_ship}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship="0.95"
+    printf '%s' "${_dpgs_ship}" | jq -e '. >= 0 and . <= 1' >/dev/null 2>&1 || _dpgs_ship="0.95"
 
     _dpgs_revise=$(dp_json_get "${_dpgs_cfg}" "decisionReviseMinProbability" "")
     [ -z "${_dpgs_revise}" ] && _dpgs_revise=$(dp_env "HAHA_DECISION_REVISE_MIN_PROBABILITY" "0.80")
     printf '%s' "${_dpgs_revise}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_revise="0.80"
+    printf '%s' "${_dpgs_revise}" | jq -e '. >= 0 and . <= 1' >/dev/null 2>&1 || _dpgs_revise="0.80"
 
     _dpgs_timeout=$(dp_json_get "${_dpgs_cfg}" "decisionTimeoutSeconds" "")
     [ -z "${_dpgs_timeout}" ] && _dpgs_timeout=$(dp_env "HAHA_DECISION_TIMEOUT_SECONDS" "30")
     printf '%s' "${_dpgs_timeout}" | grep -Eq '^[0-9]+$' || _dpgs_timeout="30"
+    [ "${_dpgs_timeout}" -gt 0 ] 2>/dev/null || _dpgs_timeout="30"
 
     _dpgs_ship_conf=$(dp_env "HAHA_DECISION_SHIP_MIN_CONFIDENCE" "")
     printf '%s' "${_dpgs_ship_conf}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship_conf="${DP_SHIP_MIN_CONFIDENCE}"
@@ -260,7 +270,6 @@ dp_get_settings() {
     fi
 
     jq -nc \
-        --arg mode "${_dpgs_mode}" \
         --arg provider "${_dpgs_provider}" \
         --arg model "${_dpgs_model}" \
         --argjson shipMinProbability "${_dpgs_ship}" \
@@ -281,7 +290,6 @@ dp_get_settings() {
         --argjson compatible "${_dpgs_compatible}" \
         --argjson supported "${_dpgs_supported}" \
         '{
-            mode: $mode,
             provider: $provider,
             normalizedProvider: $provider,
             alias: $alias,
@@ -327,6 +335,9 @@ dp_resolve_base_url() {
         opencode)
             _dpbu_url=$(dp_env "OPENCODE_DECISIONS_BASE_URL" "https://opencode.ai/inference/systemone/v1")
             ;;
+        nvidia)
+            _dpbu_url=$(dp_env "NVIDIA_DECISIONS_BASE_URL" "https://integrate.api.nvidia.com/v1")
+            ;;
         bifrost)
             _dpbu_url=$(dp_env "BIFROST_BASE_URL" "")
             if [ -z "${_dpbu_url}" ]; then
@@ -344,6 +355,18 @@ dp_resolve_base_url() {
             ;;
         aisense)
             _dpbu_url=$(dp_env "AISENSE_BASE_URL" "https://aisenseapi.com/services")
+            ;;
+        llamacpp)
+            _dpbu_url=$(dp_env "LLAMA_BASE_URL" "")
+            if [ -z "${_dpbu_url}" ]; then
+                _dpbu_host=$(dp_env "LLAMA_HOST" "localhost")
+                _dpbu_port=$(dp_env "LLAMA_PORT" "8080")
+                case "${_dpbu_host}" in
+                    http://*|https://*) _dpbu_url="${_dpbu_host}:${_dpbu_port}" ;;
+                    localhost|127.*|\[::1\]) _dpbu_url="http://${_dpbu_host}:${_dpbu_port}" ;;
+                    *) _dpbu_url="http://${_dpbu_host}:${_dpbu_port}" ;;
+                esac
+            fi
             ;;
         microsoft-foundry)
             _dpbu_url=$(dp_env "MICROSOFT_FOUNDRY_BASE_URL" "")
@@ -366,8 +389,31 @@ dp_test_base_url() {
         https://*) return 0 ;;
         http://api.individual.githubcopilot.com|http://api.individual.githubcopilot.com:*) return 0 ;;
         http://localhost:*|http://localhost) return 0 ;;
-        http://127.*) return 0 ;;
+        http://127.*)
+            _dptbu_host="${_dptbu_url#http://}"
+            _dptbu_host="${_dptbu_host%%:*}"
+            _dptbu_host="${_dptbu_host%%/*}"
+            printf '%s' "${_dptbu_host}" | grep -Eq '^127\.[0-9]+\.[0-9]+\.[0-9]+$' && return 0
+            return 1
+            ;;
         http://[::1]:*|http://[::1]) return 0 ;;
+        http://*)
+            # Private-network HTTP is an explicit opt-in:
+            # HAHA_DECISION_ALLOW_PRIVATE_HTTP=true plus an RFC1918/link-local
+            # IPv4 host. Public plaintext stays blocked.
+            dp_is_true "$(dp_env "HAHA_DECISION_ALLOW_PRIVATE_HTTP" "")" || return 1
+            _dptbu_host="${_dptbu_url#http://}"
+            _dptbu_host="${_dptbu_host%%:*}"
+            _dptbu_host="${_dptbu_host%%/*}"
+            printf '%s' "${_dptbu_host}" | grep -Eq '^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)' || return 1
+            _dptbu_rest="${_dptbu_host#*.}"
+            [ "${_dptbu_host}" = "${_dptbu_rest}" ] && return 1
+            case "${_dptbu_rest}" in *[!0-9.]*) return 1 ;; esac
+            dot_count=$(printf '%s' "${_dptbu_host}" | tr -cd '.' | wc -c)
+            [ "${dot_count}" -eq 3 ] || return 1
+            printf '%s' "${_dptbu_host}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' && return 0
+            return 1
+            ;;
         *) return 1 ;;
     esac
 }
@@ -375,12 +421,12 @@ dp_test_base_url() {
 dp_request_uri() {
     # dp_request_uri <provider> <question> <base_url>
     case "$1" in
-        openai|gemini) echo "$3/decisions" ;;
+        openai|gemini|openrouter) echo "$3/decisions" ;;
         azure-openai) echo "$3/openai/v1/decisions" ;;
         microsoft-foundry) echo "$3/providers/microsoft/v1/systemone" ;;
-        microsoft-copilot) echo "$3/v1/systemone" ;;
-        openrouter|bifrost) echo "$3/decisions" ;;
-        opencode|typesafe) echo "$3/systemone" ;;
+        microsoft-copilot) echo "$3/v1/decisions" ;;
+        bifrost|llamacpp) echo "$3/v1/systemone" ;;
+        opencode|nvidia|typesafe) echo "$3/systemone" ;;
         aisense) echo "$3/v1/decide" ;;
         *) echo "" ;;
     esac
@@ -460,7 +506,7 @@ dp_request_body() {
     _dprb_evidence_text=$(dp_evidence_text "${5:-null}")
 
     case "${_dprb_provider}" in
-        openai|azure-openai|openrouter|bifrost|aisense)
+        openai|azure-openai|gemini|microsoft-copilot|aisense)
             jq -nc \
                 --arg model "${_dprb_model}" \
                 --arg input "${_dprb_evidence_text}" \
@@ -479,24 +525,45 @@ dp_request_body() {
                     ]
                 }'
             ;;
-        gemini|microsoft-foundry|microsoft-copilot|opencode|typesafe)
-            _dprb_field="input"
-            case "${_dprb_provider}" in
-                microsoft-foundry|microsoft-copilot|opencode|typesafe) _dprb_field="state" ;;
-            esac
+        microsoft-foundry|opencode|nvidia|typesafe|openrouter)
             jq -nc \
                 --arg model "${_dprb_model}" \
                 --arg input "${_dprb_evidence_text}" \
                 --arg question "${_dprb_question}" \
                 --argjson options "${_dprb_options}" \
-                --arg field "${_dprb_field}" \
                 --argjson descriptions "${DP_OPTION_DESCRIPTIONS}" \
                 '{
                     model: $model,
-                    ($field): $input,
+                    state: $input,
                     questions: {
                         ($question): {
                             type: "choice",
+                            criteria: ( $options | map({ key: ., value: ($descriptions[.] // "") }) | from_entries )
+                        }
+                    }
+                }'
+            ;;
+        llamacpp|bifrost)
+            # Live contract: these decision servers additionally require a
+            # per-question "instructions" string (the question text).
+            _dprb_instructions="${DP_QUESTION_INSTRUCTIONS[${_dprb_question}]:-}"
+            if [ -z "${_dprb_instructions}" ]; then
+                _dprb_instructions="Answer the question \"$(printf '%s' "${_dprb_question}" | tr '_' ' ')\" by choosing exactly one of: $(printf '%s' "${_dprb_options}" | jq -r 'join(", ")')."
+            fi
+            jq -nc \
+                --arg model "${_dprb_model}" \
+                --arg input "${_dprb_evidence_text}" \
+                --arg question "${_dprb_question}" \
+                --arg instructions "${_dprb_instructions}" \
+                --argjson options "${_dprb_options}" \
+                --argjson descriptions "${DP_OPTION_DESCRIPTIONS}" \
+                '{
+                    model: $model,
+                    state: $input,
+                    questions: {
+                        ($question): {
+                            type: "choice",
+                            instructions: $instructions,
                             criteria: ( $options | map({ key: ., value: ($descriptions[.] // "") }) | from_entries )
                         }
                     }
@@ -534,9 +601,13 @@ dp_request_headers() {
             _dprh_key=$(dp_env "OPENCODE_API_KEY" "")
             [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
             ;;
+        nvidia)
+            _dprh_key=$(dp_env "NVIDIA_API_KEY" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
         bifrost)
             _dprh_key=$(dp_env "BIFROST_TOKEN" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            [ -n "${_dprh_key}" ] && echo "x-bf-vk: ${_dprh_key}"
             ;;
         typesafe)
             _dprh_key=$(dp_env "TYPESAFE_API_KEY" "")
@@ -544,6 +615,10 @@ dp_request_headers() {
             ;;
         aisense)
             _dprh_key=$(dp_env "AISENSE_API_KEY" "")
+            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
+            ;;
+        llamacpp)
+            _dprh_key=$(dp_env "LLAMA_API_KEY" "")
             [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
             ;;
         microsoft-copilot)

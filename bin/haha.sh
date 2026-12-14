@@ -69,7 +69,7 @@ haha_normalize_env() {
 }
 for _hne_suffix in STATE_BASE RECIPE_DIR WORK_GUIDELINES REVIEW_GUIDELINES MAX_RETRIES INITIAL_BACKOFF \
     THROTTLE_DELAY WORKER_MODEL WORKER_PROVIDER WORKER_AGENT REVIEWER_MODEL REVIEWER_PROVIDER REVIEWER_AGENT \
-    MONITOR_MODEL MONITOR_PROVIDER MONITOR_AGENT MAX_ITERATIONS DECISION_MODE DECISION_PROVIDER DECISION_MODEL \
+    MONITOR_MODEL MONITOR_PROVIDER MONITOR_AGENT MAX_ITERATIONS DECISION_PROVIDER DECISION_MODEL \
     DECISION_SHIP_MIN_PROBABILITY DECISION_REVISE_MIN_PROBABILITY DECISION_TIMEOUT_SECONDS \
     GOAL_DECISION_MODEL GOAL_DECISION_PROVIDER GOAL_DECISION_AGENT GOAL_DECISION_STRATEGY PROFILE; do
     haha_normalize_env "HAHA_${_hne_suffix}"
@@ -100,10 +100,10 @@ MONITOR_MODEL="${HAHA_MONITOR_MODEL:-}"
 MONITOR_PROVIDER="${HAHA_MONITOR_PROVIDER:-}"
 MONITOR_AGENT="${HAHA_MONITOR_AGENT:-goose}"
 # The typed Decisions API provider layer (decision-provider.sh) owns
-# HAHA_DECISION_MODE / HAHA_DECISION_PROVIDER / HAHA_DECISION_MODEL. The goal
-# tree decision model is configured independently through the dedicated
-# HAHA_GOAL_DECISION_* variables and never reads the HAHA_DECISION_* names.
-DECISION_SERVICE_MODE="${HAHA_DECISION_MODE:-off}"
+# HAHA_DECISION_PROVIDER / HAHA_DECISION_MODEL and is always invoked directly
+# as a callable service on every review. The goal tree decision model is
+# configured independently through the dedicated HAHA_GOAL_DECISION_* variables
+# and never reads the HAHA_DECISION_* names.
 DECISION_SERVICE_PROVIDER="${HAHA_DECISION_PROVIDER:-}"
 DECISION_SERVICE_MODEL="${HAHA_DECISION_MODEL:-}"
 DECISION_SHIP_MIN_PROBABILITY="${HAHA_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
@@ -141,12 +141,14 @@ declare -A HARNESS_MODEL_CATALOG=(
 # offered under each provider key.
 declare -A MODEL_FAMILY_CATALOG=(
     [groq-hosted]="bifrost,groq|openai/gpt-oss-120b|qwen/qwen3.8-27b|openai/gpt-oss-20b"
+    [nararouter]="bifrost,nararouter|glm-5.3-flash-free|muse-ember-1.1-free|mistral-medium-free"
     [openrouter]="bifrost,openrouter|meta/muse-ember-1.1:free|recursive/flint-v1.1:free|liquid/lfm-3-1.7b:free"
     [openrouter-nvidia]="bifrost,openrouter|nvidia/nemotron-3-ultra-550b-a55b:free|nvidia/nemotron-3.5-super-vl:free|nvidia/nemotron-3.5-lightning:free"
     [nvidia]="bifrost,nvidia|nvidia/nemotron-3-ultra-550b-a55b|nvidia/nemotron-3.5-super-vl-120b-a12b|nvidia/nemotron-3.5-lightning-30b-a3b"
-    [enterprise-closed]="bifrost,nvidia|mistralai/mistral-large-4-1t-a52b|thinkingmachines/inkling-2-small|nvidia/nemotron-3.5-lightning-30b-a3b"
+    [enterprise-closed]="bifrost,nvidia|thinkingmachines/inkling-2-small|nvidia/nemotron-3.5-super-vl-120b-a12b|thinkingmachines/inkling-2-mini"
     [enterprise-open]="bifrost,nvidia|moonshotai/kimi-k3.1-pro|z-ai/glm-5.3-flash|poolside/laguna-xs-2.1"
     [professional-open]="bifrost,nvidia|stepfun-ai/step-5-preview|minimaxai/minimax-m3.1-flash|poolside/laguna-xs-2.1"
+    [opencode-zen]="bifrost,opencode-zen|qwen4-max-free|mimo-v2.6-flash-free|hy4-flash-free"
 )
 
 # Agents that can serve every model family.
@@ -162,7 +164,75 @@ declare -A HARNESS_AGENTS=(
     [opencode/opencode]="opencode"
 )
 
+# EXTERNAL CATALOG OVERRIDE (config.json)
+# When a config.json with catalog sections is present (HAHA_CONFIG env path,
+# else <plugin-root>/config.json), its entries overlay the built-in catalogs
+# per key: missing sections/keys keep the built-in defaults; present entries
+# replace individual families/providers (and, after expansion, harness model
+# entries); unknown keys are added. Definitions only below — call sites are
+# placed (a) before family expansion and (b) after PROVIDER_CATALOG.
+# =============================================================================
+_haha_catalog_config_file() {
+    _hlcc_file="${HAHA_CONFIG:-}"
+    if [ -z "${_hlcc_file}" ]; then
+        _hlcc_file="${PLUGIN_ROOT}/config.json"
+    fi
+    if [ -f "${_hlcc_file}" ] && jq -e . "${_hlcc_file}" >/dev/null 2>&1; then
+        printf '%s' "${_hlcc_file}"
+    fi
+    unset _hlcc_file
+}
+
+_haha_apply_family_config() {
+    _hlcc_file="$(_haha_catalog_config_file)"
+    [ -n "${_hlcc_file}" ] || return 0
+    if jq -e '.modelFamilies | type == "object"' "${_hlcc_file}" >/dev/null 2>&1; then
+        while IFS="$(printf '\t')" read -r _hlcc_family _hlcc_spec; do
+            [ -n "${_hlcc_family}" ] || continue
+            MODEL_FAMILY_CATALOG["${_hlcc_family}"]="${_hlcc_spec}"
+        done < <(jq -r '.modelFamilies | to_entries[] | [.key, ((.value.providers | join(",")) + "|" + .value.tiers.ultra + "|" + .value.tiers.pro + "|" + .value.tiers.lite)] | @tsv' "${_hlcc_file}" 2>/dev/null || true)
+    fi
+    unset _hlcc_file _hlcc_family _hlcc_spec
+}
+
+_haha_apply_provider_config() {
+    _hlcc_file="$(_haha_catalog_config_file)"
+    [ -n "${_hlcc_file}" ] || return 0
+    if jq -e '.providers | type == "object"' "${_hlcc_file}" >/dev/null 2>&1; then
+        while IFS="$(printf '\t')" read -r _hlcc_provider _hlcc_spec; do
+            [ -n "${_hlcc_provider}" ] || continue
+            PROVIDER_CATALOG["${_hlcc_provider}"]="${_hlcc_spec}"
+        done < <(jq -r '.providers | to_entries[] | [.key, ([.value.apiKeyEnv // "", .value.baseUrl // "", .value.cli // "", .value.apiFamily // "", .value.decisionsUrl // "", .value.decisionsModel // "", .value.docs // ""] | join("|"))] | @tsv' "${_hlcc_file}" 2>/dev/null || true)
+    fi
+    unset _hlcc_file _hlcc_provider _hlcc_spec
+}
+
+_haha_apply_harness_config() {
+    _hlcc_file="$(_haha_catalog_config_file)"
+    [ -n "${_hlcc_file}" ] || return 0
+    if jq -e '.harnessModels | type == "object"' "${_hlcc_file}" >/dev/null 2>&1; then
+        while IFS="$(printf '\t')" read -r _hlcc_key _hlcc_agent _hlcc_spec; do
+            [ -n "${_hlcc_key}" ] || continue
+            HARNESS_MODEL_CATALOG["${_hlcc_key}"]="${_hlcc_spec}"
+            if [ -n "${_hlcc_agent}" ]; then
+                HARNESS_AGENTS["${_hlcc_key}"]="${_hlcc_agent}"
+            elif [ -z "${HARNESS_AGENTS[${_hlcc_key}]:-}" ]; then
+                HARNESS_AGENTS["${_hlcc_key}"]="$(printf '%s' "${_hlcc_key}" | cut -d'/' -f2)"
+            fi
+        done < <(jq -r '.harnessModels | to_entries[] | [.key, (.value.agent // ""), ((.value.models | map([.model, .provider, .tier] | join("|")) | join(" ")))] | @tsv' "${_hlcc_file}" 2>/dev/null || true)
+    fi
+    unset _hlcc_file _hlcc_key _hlcc_agent _hlcc_spec
+}
+
+
+# External catalogs: families overlay BEFORE expansion so derived keys follow.
+_haha_apply_family_config
+
 # Expand each model family into provider/agent/family harness keys.
+# Model IDs depend on the serving provider: on Bifrost a "hyperscaler" hosting
+# prefix is prepended (e.g. bifrost/nvidia/model -> nvidia/model on NVIDIA
+# direct, openrouter/model via OpenRouter, nararouter/model via NaraRouter).
+# Direct providers are reached with the unprefixed model id.
 for _mf_family in "${!MODEL_FAMILY_CATALOG[@]}"; do
     _mf_spec="${MODEL_FAMILY_CATALOG[${_mf_family}]}"
     _mf_providers=$(printf '%s' "${_mf_spec}" | cut -d'|' -f1)
@@ -170,7 +240,32 @@ for _mf_family in "${!MODEL_FAMILY_CATALOG[@]}"; do
     _mf_pro=$(printf '%s' "${_mf_spec}" | cut -d'|' -f3)
     _mf_lite=$(printf '%s' "${_mf_spec}" | cut -d'|' -f4)
     for _mf_provider in $(printf '%s' "${_mf_providers}" | tr ',' ' '); do
-        for _mf_agent in ${MULTI_FAMILY_AGENTS}; do
+        if [ "${_mf_provider}" = "bifrost" ]; then
+            _mf_agents="${MULTI_FAMILY_AGENTS}"
+            if [ "${_mf_family}" = "opencode-zen" ]; then _mf_agents="goose codewhale oh-my-pi opencode"; fi
+            _mf_hoser=""
+            case "${_mf_family}" in
+                groq-hosted) _mf_hoser="groq" ;;
+                nararouter) _mf_hoser="nararouter" ;;
+                openrouter|openrouter-nvidia) _mf_hoser="openrouter" ;;
+                nvidia|enterprise-closed|enterprise-open|professional-open) _mf_hoser="nvidia" ;;
+                opencode-zen) _mf_hoser="opencode" ;;
+            esac
+            for _mf_agent in ${_mf_agents}; do
+                if [ -n "${_mf_hoser}" ]; then
+                    HARNESS_MODEL_CATALOG["bifrost/${_mf_agent}/${_mf_family}"]="${_mf_hoser}/${_mf_ultra}|bifrost|ultra ${_mf_hoser}/${_mf_pro}|bifrost|pro ${_mf_hoser}/${_mf_lite}|bifrost|lite"
+                else
+                    HARNESS_MODEL_CATALOG["bifrost/${_mf_agent}/${_mf_family}"]="${_mf_ultra}|bifrost|ultra ${_mf_pro}|bifrost|pro ${_mf_lite}|bifrost|lite"
+                fi
+                HARNESS_AGENTS["bifrost/${_mf_agent}/${_mf_family}"]="${_mf_agent}"
+            done
+            continue
+        fi
+        _mf_agents="${MULTI_FAMILY_AGENTS}"
+        if [ "${_mf_family}" = "opencode-zen" ] && [ "${_mf_provider}" = "opencode-zen" ]; then
+            _mf_agents="goose codewhale oh-my-pi opencode"
+        fi
+        for _mf_agent in ${_mf_agents}; do
             HARNESS_MODEL_CATALOG["${_mf_provider}/${_mf_agent}/${_mf_family}"]="${_mf_ultra}|${_mf_provider}|ultra ${_mf_pro}|${_mf_provider}|pro ${_mf_lite}|${_mf_provider}|lite"
             HARNESS_AGENTS["${_mf_provider}/${_mf_agent}/${_mf_family}"]="${_mf_agent}"
         done
@@ -217,19 +312,27 @@ declare -A AGENT_HARNESSES=(
 # Provider catalog: REST/CLI metadata per provider
 # Sourced from references/headless-agent-harness-adapter-list.md
 # Fields: apiKeyEnv|baseUrl|cli|apiFamily|decisionsUrl|decisionsModel|docs
+# =============================================================================
 declare -A PROVIDER_CATALOG=(
     [anthropic]="ANTHROPIC_API_KEY|https://api.anthropic.com|ant|Messages|||https://platform.claude.com/docs"
     [openai]="OPENAI_API_KEY|https://api.openai.com/|openai|Responses|https://api.openai.com/v1/decisions|gpt-6-luna|https://developers.openai.com/"
     [google]="GEMINI_API_KEY|https://generativelanguage.googleapis.com/v1beta|gemini-api|Interactions|https://generativelanguage.googleapis.com/v1beta/decisions|gemini-decision-1|https://aistudio.google.com/docs"
-    [microsoft]="COPILOT_GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|SystemOne|http://api.individual.githubcopilot.com/v1/systemone|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
+    [microsoft]="COPILOT_GITHUB_TOKEN|http://api.individual.githubcopilot.com|copilot|Response|http://api.individual.githubcopilot.com/v1/decisions|microsoft-decision-1.1|https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
     [opencode]="OPENCODE_API_KEY|https://opencode.ai/inference|opencode|Inference|https://opencode.ai/inference/systemone/v1/systemone|jev-1.13-free|https://opencode.ai/docs/api"
+    [opencode-zen]="OPENCODE_API_KEY|https://opencode.ai/zen/v1|opencode|Inference|https://opencode.ai/zen/v1/systemone|jev-1.13-free|https://opencode.ai/docs/api"
     [openrouter]="OPENROUTER_API_KEY|https://openrouter.ai/api/|omp|Response|https://openrouter.ai/api/alpha/decisions|perplexity/pplx-decider-v1.3:free|https://openrouter.ai/docs/"
-    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|||https://build.nvidia.com/"
-    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/decisions|vllm-sr/d3-mini|https://docs.getbifrost.ai/"
+    [nvidia]="NVIDIA_API_KEY|https://integrate.api.nvidia.com/v1|codewhale|Completions|https://integrate.api.nvidia.com/v1/systemone|perplexity-ai/pplx-decider-v1.3|https://build.nvidia.com/"
+    [bifrost]="BIFROST_TOKEN|https://\${BIFROST_HOST}:\${BIFROST_PORT}|codewhale|Completions|https://\${BIFROST_HOST}:\${BIFROST_PORT}/v1/systemone|SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0|https://docs.getbifrost.ai/"
+    [llamacpp]="LLAMA_API_KEY|http://\${LLAMA_HOST}:\${LLAMA_PORT}|curl|SystemOne|http://\${LLAMA_HOST}:\${LLAMA_PORT}/v1/systemone|LiquidAI/d1-Omni-2B-GGUF:Q8_0|https://github.com/ggml-org/llama.cpp/tree/master/tools/server"
     [groq]="GROQ_API_KEY|https://api.groq.com/openai/||Responses|||https://console.groq.com/docs/"
     [typesafe]="TYPESAFE_API_KEY|https://api.typesafe.ai/v1|jev-cli|SystemOne|https://api.typesafe.ai/v1/systemone|jev-latest|https://docs.typesafe.ai/api/system-one"
-    [aisense]="|https://aisenseapi.com/services|jev-cli|Decide|https://aisenseapi.com/services/v1/decide|rules|https://aisense.no/free-public-api-decide-api-endpoint"
+    [aisense]="AISENSE_API_KEY|https://aisenseapi.com/services|curl|Decide|https://aisenseapi.com/services/v1/decide|rules|https://aisense.no/free-public-api-decide-api-endpoint"
+    [nararouter]="NARAROUTER_API_KEY|https://router.bynara.id/v1|curl|Responses|||https://router.bynara.id/docs"
 )
+
+# External catalogs: providers + direct harness models overlay after defaults.
+_haha_apply_provider_config
+_haha_apply_harness_config
 
 # Agent <-> decision/AI provider compatibility matrix from
 # references/headless-agent-harness-adapter-list.md. Explicit provider
@@ -239,30 +342,30 @@ declare -A DECISION_COMPATIBILITY_DECISIONS=(
     [codex]="openai"
     [copilot]="microsoft-copilot"
     [antigravity]="gemini"
-    [oh-my-pi]="openrouter opencode aisense bifrost"
-    [opencode]="openrouter opencode aisense bifrost"
-    [codewhale]="openrouter opencode aisense bifrost"
-    [goose]="openrouter opencode aisense bifrost"
+    [oh-my-pi]="openrouter opencode aisense bifrost nvidia llamacpp"
+    [opencode]="openrouter opencode aisense bifrost nvidia llamacpp"
+    [codewhale]="openrouter opencode aisense bifrost nvidia llamacpp"
+    [goose]="openrouter opencode aisense bifrost nvidia llamacpp"
 )
 declare -A DECISION_COMPATIBILITY_AI=(
     [claude-code]="anthropic"
     [codex]="openai"
     [copilot]="microsoft"
     [antigravity]="google"
-    [oh-my-pi]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
-    [opencode]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
-    [codewhale]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
-    [goose]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode"
+    [oh-my-pi]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode-zen"
+    [opencode]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode-zen"
+    [codewhale]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode-zen"
+    [goose]="groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode-zen"
 )
 declare -A DECISION_COMPATIBILITY_DEFAULT=(
     [claude-code]="typesafe"
     [codex]="openai"
     [copilot]="microsoft-copilot"
     [antigravity]="gemini"
-    [oh-my-pi]="openrouter"
-    [opencode]="openrouter"
-    [codewhale]="openrouter"
-    [goose]="openrouter"
+    [oh-my-pi]="aisense"
+    [opencode]="aisense"
+    [codewhale]="aisense"
+    [goose]="aisense"
 )
 
 decision_providers_for_agent() {
@@ -276,10 +379,13 @@ provider_decision_provider_id() {
         google) printf 'gemini' ;;
         microsoft) printf 'microsoft-copilot' ;;
         opencode) printf 'opencode' ;;
+        opencode-zen) printf 'opencode' ;;
         openrouter) printf 'openrouter' ;;
+        nvidia) printf 'nvidia' ;;
         bifrost) printf 'bifrost' ;;
         typesafe) printf 'typesafe' ;;
         aisense) printf 'aisense' ;;
+        llamacpp) printf 'llamacpp' ;;
         *) printf '' ;;
     esac
 }
@@ -424,12 +530,11 @@ set_config() {
     _sc_d_prov="${19:-}"
     _sc_d_agent="${20:-goose}"
     _sc_d_strat="${21:-goal-tree}"
-    _sc_ds_mode="${22:-off}"
-    _sc_ds_provider="${23:-}"
-    _sc_ds_model="${24:-}"
-    _sc_ds_ship="${25:-0.95}"
-    _sc_ds_revise="${26:-0.80}"
-    _sc_ds_timeout="${27:-30}"
+    _sc_ds_provider="${22:-}"
+    _sc_ds_model="${23:-}"
+    _sc_ds_ship="${24:-0.95}"
+    _sc_ds_revise="${25:-0.80}"
+    _sc_ds_timeout="${26:-30}"
 
     _sc_backoff="${15:-5}"
     _sc_throttle="${16:-0}"
@@ -452,7 +557,6 @@ set_config() {
         --arg decisionProvider "${_sc_d_prov}" \
         --arg decisionAgent "${_sc_d_agent}" \
         --arg decisionStrategy "${_sc_d_strat}" \
-        --arg decisionMode "${_sc_ds_mode}" \
         --arg decisionServiceProvider "${_sc_ds_provider}" \
         --arg decisionServiceModel "${_sc_ds_model}" \
         --arg decisionShipMinProbability "${_sc_ds_ship}" \
@@ -480,7 +584,6 @@ set_config() {
             decisionProvider: $decisionProvider,
             decisionAgent: $decisionAgent,
             decisionStrategy: $decisionStrategy,
-            decisionMode: $decisionMode,
             decisionServiceProvider: $decisionServiceProvider,
             decisionServiceModel: $decisionServiceModel,
             decisionShipMinProbability: $decisionShipMinProbability,
@@ -847,7 +950,7 @@ switch_adaptive_profile() {
             _sap_cur_ib=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.initialBackoff // empty' 2>/dev/null || echo "")
             _sap_cur_td=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.throttleDelay // empty' 2>/dev/null || echo "")
             _sap_cur_mr=$(printf '%s\n' "${_sap_cur_cfg}" | jq -r '.maxRetries // empty' 2>/dev/null || echo "")
-            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${HAHA_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${HAHA_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${HAHA_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_MODE:-off}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
+            set_config "${_sap_session}" "${_PS_WM}" "${_PS_WP}" "${_PS_RM}" "${_PS_RP}" "${_sap_cur_mi:-${MAX_ITERATIONS:-10}}" "true" "${_PS_AGENT}" "${_PS_AGENT}" "${WORK_GUIDELINES:-}" "${REVIEW_GUIDELINES:-}" "${_PS_MM}" "${_PS_MP}" "${_PS_AGENT}" "${_sap_cur_ib:-${HAHA_INITIAL_BACKOFF:-5}}" "${_sap_cur_td:-${HAHA_THROTTLE_DELAY:-0}}" "${_sap_cur_mr:-${HAHA_MAX_RETRIES:-3}}" "${DECISION_MODEL:-}" "${DECISION_PROVIDER:-}" "${DECISION_AGENT:-goose}" "${DECISION_STRATEGY:-goal-tree}" "${DECISION_SERVICE_PROVIDER:-}" "${DECISION_SERVICE_MODEL:-}" "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" "${DECISION_REVISE_MIN_PROBABILITY:-0.80}" "${DECISION_TIMEOUT_SECONDS:-30}"
             ;;
         *)
             echo "[ERROR] Unknown harness profile: ${_sap_new} (expected <harness>|<tier>)" >&2
@@ -1306,7 +1409,6 @@ get_status() {
     _gs_last_decision_reasoning=""
     _gs_last_decision_child_nodes=""
     _gs_last_decision_iteration=""
-    _gs_decision_mode=""
     _gs_decision_service_provider=""
     _gs_decision_service_model=""
     _gs_decision_ship_min_probability=""
@@ -1353,7 +1455,6 @@ get_status() {
     _gs_dp=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionProvider // empty')
     _gs_da=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionAgent // empty')
     _gs_ds=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionStrategy // empty')
-    _gs_decision_mode=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionMode // empty')
     _gs_decision_service_provider=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionServiceProvider // empty')
     _gs_decision_service_model=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionServiceModel // empty')
     _gs_decision_ship_min_probability=$(printf '%s\n' "${_gs_cfg}" | jq -r '.decisionShipMinProbability // empty')
@@ -1407,7 +1508,6 @@ get_status() {
         --arg lastDecisionReasoning "${_gs_last_decision_reasoning}" \
         --arg lastDecisionChildNodes "${_gs_last_decision_child_nodes}" \
         --arg lastDecisionIteration "${_gs_last_decision_iteration}" \
-        --arg decisionMode "${_gs_decision_mode}" \
         --arg decisionServiceProvider "${_gs_decision_service_provider}" \
         --arg decisionServiceModel "${_gs_decision_service_model}" \
         --arg decisionShipMinProbability "${_gs_decision_ship_min_probability}" \
@@ -1440,7 +1540,6 @@ get_status() {
             decisionProvider: (if $decisionProvider == "" then null else $decisionProvider end),
             decisionAgent: (if $decisionAgent == "" then null else $decisionAgent end),
             decisionStrategy: (if $decisionStrategy == "" then null else $decisionStrategy end),
-            decisionMode: (if $decisionMode == "" then null else $decisionMode end),
             decisionServiceProvider: (if $decisionServiceProvider == "" then null else $decisionServiceProvider end),
             decisionServiceModel: (if $decisionServiceModel == "" then null else $decisionServiceModel end),
             decisionShipMinProbability: (if $decisionShipMinProbability == "" then null else $decisionShipMinProbability end),
@@ -1885,11 +1984,7 @@ ${_pro_output}"
 # APIs return typed judgments and probabilities, never the actionable written
 # feedback Haha requires on REVISE, so the generative reviewer remains
 # responsible for feedback, confirmation and fallback.
-#
-# Modes:
-#   off    - default, exactly the current behaviour, no decision request
-#   shadow - call both, the existing reviewer decides, record agreement etc.
-#   hybrid - the typed judgment routes the review, conservatively
+# The provider is invoked directly as a callable service on every review.
 
 get_haha_hints() {
     _grh_file="$(get_state_file "${1:-default}" "hints.json")"
@@ -1971,29 +2066,26 @@ clear_monitor_checkpoint() {
 
 save_decision_service_metadata() {
     _sdsm_session="${1:-default}"
-    _sdsm_result="${2:-null}"
-    _sdsm_mode="${3:-off}"
-    _sdsm_agreement="${4:-false}"
-    _sdsm_outcome="${5:-}"
-    _sdsm_latency="${6:-0}"
-    if ! printf '%s' "${_sdsm_result}" | jq -e . >/dev/null 2>&1; then
-        _sdsm_result="null"
+    _sdsm_result="${2:-}"
+    _sdsm_latency="${3:-0}"
+    if [ -z "${_sdsm_result}" ] || [ "${_sdsm_result}" = "null" ]; then
+        return
     fi
-    case "${_sdsm_agreement}" in
-        true|false) ;;
-        *) _sdsm_agreement="false" ;;
-    esac
     case "${_sdsm_latency}" in
         ''|*[!0-9]*) _sdsm_latency="0" ;;
     esac
+    if printf '%s' "${_sdsm_result}" | jq -e . >/dev/null 2>&1; then
+        _sdsm_result_json="${_sdsm_result}"
+    else
+        _sdsm_result_json=$(printf '%s' "${_sdsm_result}" | jq -Rs .)
+    fi
     ensure_state_dir "${_sdsm_session}"
     _sdsm_file="$(get_state_file "${_sdsm_session}" "decision-service.json")"
     _sdsm_hist="$(get_state_file "${_sdsm_session}" "decision-service-history.jsonl")"
     _sdsm_recorded="$(date -Iseconds 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
-    _sdsm_obj=$(jq -nc --argjson sv 1 --arg mode "${_sdsm_mode}" --arg outcome "${_sdsm_outcome}" \
-        --argjson agreement "${_sdsm_agreement}" --argjson latencyMs "${_sdsm_latency}" \
-        --argjson result "${_sdsm_result}" --arg recordedAt "${_sdsm_recorded}" \
-        '{schemaVersion:$sv,mode:$mode,outcome:$outcome,agreement:$agreement,latencyMs:$latencyMs,result:$result,recordedAt:$recordedAt}')
+    _sdsm_obj=$(jq -nc --argjson sv 1 --argjson latencyMs "${_sdsm_latency}" \
+        --argjson result "${_sdsm_result_json}" --arg recordedAt "${_sdsm_recorded}" \
+        '{schemaVersion:$sv,latencyMs:$latencyMs,result:$result,recordedAt:$recordedAt}')
     printf '%s\n' "${_sdsm_obj}" > "${_sdsm_file}"
     printf '%s\n' "${_sdsm_obj}" >> "${_sdsm_hist}"
 }
@@ -2041,7 +2133,15 @@ invoke_haha_monitor_stage() {
     fi
 
     _irms_evidence=$(dp_new_evidence "${_irms_task}" "${_irms_work}" "${_irms_summary}" "${_irms_feedback}" "${_irms_guidelines}" "" "monitor" "${_irms_iteration}" "${_irms_hints}")
+    _irms_latency_start="$(date +%s%3N 2>/dev/null || printf '0')"
     _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "${DP_MONITOR_QUESTION}" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
+    _irms_latency_end="$(date +%s%3N 2>/dev/null || printf '0')"
+    _irms_latency_ms=0
+    case "${_irms_latency_start}${_irms_latency_end}" in
+        ''|*[!0-9]*) : ;;
+        *) _irms_latency_ms=$(( _irms_latency_end - _irms_latency_start )); [ "${_irms_latency_ms}" -lt 0 ] && _irms_latency_ms=0 ;;
+    esac
+    save_decision_service_metadata "${_irms_session}" "${_irms_normalized}" "${_irms_latency_ms}" >/dev/null 2>&1 || true
 
     # Provider supplied hints are persisted and injected into later stages.
     _irms_provider_hints=$(printf '%s' "${_irms_normalized}" | jq -c '.hints // []' 2>/dev/null || echo "[]")
@@ -2462,7 +2562,7 @@ run_cli() {
     echo ""
 
     set_task "${_rc_session}" "${_rc_task}"
-    set_config "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_rm}" "${_rc_rp}" "${_rc_max_iter}" "true" "${_rc_wa}" "${_rc_ra}" "${_rc_wg}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_backoff}" "${_rc_throttle}" "${_rc_retries}" "${_rc_dm:-${DECISION_MODEL:-}}" "${_rc_dp:-${DECISION_PROVIDER:-}}" "${_rc_da:-${DECISION_AGENT:-goose}}" "${_rc_ds:-${DECISION_STRATEGY:-goal-tree}}" "${_rc_ds_mode:-${DECISION_SERVICE_MODE:-off}}" "${_rc_ds_provider:-${DECISION_SERVICE_PROVIDER:-}}" "${_rc_ds_model:-${DECISION_SERVICE_MODEL:-}}" "${_rc_ds_ship:-${DECISION_SHIP_MIN_PROBABILITY:-0.95}}" "${_rc_ds_revise:-${DECISION_REVISE_MIN_PROBABILITY:-0.80}}" "${_rc_ds_timeout:-${DECISION_TIMEOUT_SECONDS:-30}}"
+    set_config "${_rc_session}" "${_rc_wm}" "${_rc_wp}" "${_rc_rm}" "${_rc_rp}" "${_rc_max_iter}" "true" "${_rc_wa}" "${_rc_ra}" "${_rc_wg}" "${_rc_rg}" "${_rc_mm}" "${_rc_mp}" "${_rc_ma}" "${_rc_backoff}" "${_rc_throttle}" "${_rc_retries}" "${_rc_dm:-${DECISION_MODEL:-}}" "${_rc_dp:-${DECISION_PROVIDER:-}}" "${_rc_da:-${DECISION_AGENT:-goose}}" "${_rc_ds:-${DECISION_STRATEGY:-goal-tree}}" "${_rc_ds_provider:-${DECISION_SERVICE_PROVIDER:-}}" "${_rc_ds_model:-${DECISION_SERVICE_MODEL:-}}" "${_rc_ds_ship:-${DECISION_SHIP_MIN_PROBABILITY:-0.95}}" "${_rc_ds_revise:-${DECISION_REVISE_MIN_PROBABILITY:-0.80}}" "${_rc_ds_timeout:-${DECISION_TIMEOUT_SECONDS:-30}}"
 
     if [ "${_rc_adaptive}" = "true" ]; then
         case "${_rc_strategy}" in
@@ -2991,7 +3091,6 @@ handle_haha_initialize() {
     _hri_dp=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionProvider // empty')
     _hri_da=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionAgent // "goose"')
     _hri_ds=$(printf '%s\n' "${_hri_params}" | jq -r '.decisionStrategy // "goal-tree"')
-    _hri_dmode=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SERVICE_MODE:-off}" '.decisionMode // .decision_mode // $d')
     _hri_ds_provider=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SERVICE_PROVIDER:-}" '.decisionServiceProvider // .decisionApiProvider // .decision_api_provider // $d')
     _hri_ds_model=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SERVICE_MODEL:-}" '.decisionServiceModel // .decisionApiModel // .decision_api_model // $d')
     _hri_ds_ship=$(printf '%s\n' "${_hri_params}" | jq -r --arg d "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" '.decisionShipMinProbability // .decision_ship_min_probability // $d')
@@ -3008,7 +3107,7 @@ handle_haha_initialize() {
     fi
 
     set_task "${_hri_session}" "${_hri_task}"
-    set_config "${_hri_session}" "${_hri_wm}" "${_hri_wp}" "${_hri_rm}" "${_hri_rp}" "${_hri_max_iter}" "${_hri_enforced}" "${_hri_wa}" "${_hri_ra}" "${_hri_wg}" "${_hri_rg}" "${_hri_mm}" "${_hri_mp}" "${_hri_ma}" "${_hri_backoff}" "${_hri_throttle}" "${_hri_retries}" "${_hri_dm}" "${_hri_dp}" "${_hri_da}" "${_hri_ds}" "${_hri_dmode}" "${_hri_ds_provider}" "${_hri_ds_model}" "${_hri_ds_ship}" "${_hri_ds_revise}" "${_hri_ds_timeout}"
+    set_config "${_hri_session}" "${_hri_wm}" "${_hri_wp}" "${_hri_rm}" "${_hri_rp}" "${_hri_max_iter}" "${_hri_enforced}" "${_hri_wa}" "${_hri_ra}" "${_hri_wg}" "${_hri_rg}" "${_hri_mm}" "${_hri_mp}" "${_hri_ma}" "${_hri_backoff}" "${_hri_throttle}" "${_hri_retries}" "${_hri_dm}" "${_hri_dp}" "${_hri_da}" "${_hri_ds}" "${_hri_ds_provider}" "${_hri_ds_model}" "${_hri_ds_ship}" "${_hri_ds_revise}" "${_hri_ds_timeout}"
 
     _hri_val=$(validate_cross_model "${_hri_session}")
     _hri_status=$(get_status "${_hri_session}" "${_hri_max_iter}")
@@ -3294,7 +3393,7 @@ handle_get_config() {
         --argjson config "${_hgc_cfg}" \
         --argjson validation "${_hgc_val}" \
         --argjson decisionDiagnostics "${_hgc_diag}" \
-        '{success: true, config: {workerModel: $config.workerModel, workerProvider: $config.workerProvider, workerAgent: $config.workerAgent, reviewerModel: $config.reviewerModel, reviewerProvider: $config.reviewerProvider, reviewerAgent: $config.reviewerAgent, monitorModel: $config.monitorModel, monitorProvider: $config.monitorProvider, monitorAgent: $config.monitorAgent, decisionModel: ($config.decisionModel // null), decisionProvider: ($config.decisionProvider // null), decisionAgent: ($config.decisionAgent // null), decisionStrategy: ($config.decisionStrategy // null), decisionMode: ($config.decisionMode // null), decisionServiceProvider: ($config.decisionServiceProvider // null), decisionServiceModel: ($config.decisionServiceModel // null), decisionShipMinProbability: ($config.decisionShipMinProbability // null), decisionReviseMinProbability: ($config.decisionReviseMinProbability // null), decisionTimeoutSeconds: ($config.decisionTimeoutSeconds // null), maxIterations: $config.maxIterations, crossModelReviewEnforced: $config.crossModelReviewEnforced, workGuidelines: $config.workGuidelines, reviewGuidelines: $config.reviewGuidelines, configuredAt: $config.configuredAt}, crossModelReview: {enforced: $config.crossModelReviewEnforced, valid: $validation.valid, warning: $validation.warning}, decisionDiagnostics: $decisionDiagnostics}')
+        '{success: true, config: {workerModel: $config.workerModel, workerProvider: $config.workerProvider, workerAgent: $config.workerAgent, reviewerModel: $config.reviewerModel, reviewerProvider: $config.reviewerProvider, reviewerAgent: $config.reviewerAgent, monitorModel: $config.monitorModel, monitorProvider: $config.monitorProvider, monitorAgent: $config.monitorAgent, decisionModel: ($config.decisionModel // null), decisionProvider: ($config.decisionProvider // null), decisionAgent: ($config.decisionAgent // null), decisionStrategy: ($config.decisionStrategy // null), decisionServiceProvider: ($config.decisionServiceProvider // null), decisionServiceModel: ($config.decisionServiceModel // null), decisionShipMinProbability: ($config.decisionShipMinProbability // null), decisionReviseMinProbability: ($config.decisionReviseMinProbability // null), decisionTimeoutSeconds: ($config.decisionTimeoutSeconds // null), maxIterations: $config.maxIterations, crossModelReviewEnforced: $config.crossModelReviewEnforced, workGuidelines: $config.workGuidelines, reviewGuidelines: $config.reviewGuidelines, configuredAt: $config.configuredAt}, crossModelReview: {enforced: $config.crossModelReviewEnforced, valid: $validation.valid, warning: $validation.warning}, decisionDiagnostics: $decisionDiagnostics}')
 
     json_response "${_hgc_id}" "${_hgc_res}"
 }
@@ -3357,7 +3456,6 @@ handle_run() {
     _hrun_dp=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionProvider // empty')
     _hrun_da=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionAgent // "goose"')
     _hrun_ds=$(printf '%s\n' "${_hrun_params}" | jq -r '.decisionStrategy // "goal-tree"')
-    _hrun_dmode=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SERVICE_MODE:-off}" '.decisionMode // .decision_mode // $d')
     _hrun_ds_provider=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SERVICE_PROVIDER:-}" '.decisionServiceProvider // .decisionApiProvider // .decision_api_provider // $d')
     _hrun_ds_model=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SERVICE_MODEL:-}" '.decisionServiceModel // .decisionApiModel // .decision_api_model // $d')
     _hrun_ds_ship=$(printf '%s\n' "${_hrun_params}" | jq -r --arg d "${DECISION_SHIP_MIN_PROBABILITY:-0.95}" '.decisionShipMinProbability // .decision_ship_min_probability // $d')
@@ -3391,7 +3489,7 @@ handle_run() {
     fi
 
     set_task "${_hrun_session}" "${_hrun_task}"
-    set_config "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_max_iter}" "${_hrun_enforced}" "${_hrun_wa}" "${_hrun_ra}" "${_hrun_wg}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_backoff}" "${_hrun_throttle}" "${_hrun_retries}" "${_hrun_dm}" "${_hrun_dp}" "${_hrun_da}" "${_hrun_ds}" "${_hrun_dmode}" "${_hrun_ds_provider}" "${_hrun_ds_model}" "${_hrun_ds_ship}" "${_hrun_ds_revise}" "${_hrun_ds_timeout}"
+    set_config "${_hrun_session}" "${_hrun_wm}" "${_hrun_wp}" "${_hrun_rm}" "${_hrun_rp}" "${_hrun_max_iter}" "${_hrun_enforced}" "${_hrun_wa}" "${_hrun_ra}" "${_hrun_wg}" "${_hrun_rg}" "${_hrun_mm}" "${_hrun_mp}" "${_hrun_ma}" "${_hrun_backoff}" "${_hrun_throttle}" "${_hrun_retries}" "${_hrun_dm}" "${_hrun_dp}" "${_hrun_da}" "${_hrun_ds}" "${_hrun_ds_provider}" "${_hrun_ds_model}" "${_hrun_ds_ship}" "${_hrun_ds_revise}" "${_hrun_ds_timeout}"
 
     if [ "${_hrun_adaptive}" = "true" ]; then
         case "${_hrun_strategy}" in

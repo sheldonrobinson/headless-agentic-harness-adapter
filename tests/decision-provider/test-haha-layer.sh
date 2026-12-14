@@ -52,24 +52,34 @@ assert_eq "hint id present" "true" "$(printf '%s' "${HINT}" | jq -r '(.id // "")
 assert_eq "hint count" "1" "$(get_haha_hints "${SESSION}" | jq -r 'length')"
 assert_eq "hint text" "- [guidance] Prefer small diffs" "$(get_haha_hint_text "${SESSION}")"
 
-# 2. Monitor stage in off mode never changes loop behaviour but still injects hints
-set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "off" "" "" "0.95" "0.80" "30"
+# 2. Monitor stage without a configured provider never changes loop behaviour
+#    but still injects hints
+set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "" "" "0.95" "0.80" "30"
 MON=$(invoke_haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
-assert_eq "off mode action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
-assert_eq "off mode not interrupted" "false" "$(printf '%s' "${MON}" | jq -r '.interrupted')"
-assert_eq "off mode injects hints" "- [guidance] Prefer small diffs" "$(printf '%s' "${MON}" | jq -r '.hintText')"
+assert_eq "monitor without provider action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
+assert_eq "monitor without provider not interrupted" "false" "$(printf '%s' "${MON}" | jq -r '.interrupted')"
+assert_eq "monitor without provider injects hints" "- [guidance] Prefer small diffs" "$(printf '%s' "${MON}" | jq -r '.hintText')"
 
-# 3. Hybrid mode without a configured provider degrades to continue
-set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "" "" "0.95" "0.80" "30"
+# 3. Without a configured decision provider the monitor degrades to continue.
+#    Automatic provider selection is disabled so the provider is genuinely
+#    empty (otherwise the matrix default for the worker agent is selected).
+_saved_auto="${HAHA_DECISION_AUTO_PROVIDER:-}"
+_saved_prov="${HAHA_DECISION_PROVIDER:-}"
+export HAHA_DECISION_AUTO_PROVIDER="false"
+unset HAHA_DECISION_PROVIDER
+set_config "${SESSION}"
 MON=$(invoke_haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
-assert_eq "hybrid without provider action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
-assert_eq "hybrid without provider reason" "decision provider status error" "$(printf '%s' "${MON}" | jq -r '.reason')"
+assert_eq "unconfigured provider action" "continue" "$(printf '%s' "${MON}" | jq -r '.action')"
+assert_eq "unconfigured provider reason" "decision provider not configured" "$(printf '%s' "${MON}" | jq -r '.reason')"
+if [ -n "${_saved_auto}" ]; then export HAHA_DECISION_AUTO_PROVIDER="${_saved_auto}"; else unset HAHA_DECISION_AUTO_PROVIDER; fi
+if [ -n "${_saved_prov}" ]; then export HAHA_DECISION_PROVIDER="${_saved_prov}"; fi
 
-# 4. Review orchestration in off mode uses only the generative reviewer
+# 4. Review orchestration uses only the generative reviewer; the typed decision
+#    provider is a standalone callable service, not part of the review
 REV=$(invoke_haha_review "task" "work" "summary" "" 1 "${SESSION}" "rm" "rp" "no-such-agent" "" "" "" "" "false" "" "")
-assert_eq "off mode review failed (no reviewer)" "true" "$(printf '%s' "${REV}" | jq -r '.failed')"
-assert_eq "off mode review has no provider result" "null" "$(printf '%s' "${REV}" | jq -r '.providerResult')"
-assert_eq "off mode review not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
+assert_eq "review failed (no reviewer)" "true" "$(printf '%s' "${REV}" | jq -r '.failed')"
+assert_eq "review has no provider result" "null" "$(printf '%s' "${REV}" | jq -r '.providerResult')"
+assert_eq "review not blocked" "false" "$(printf '%s' "${REV}" | jq -r '.blocked')"
 
 # 5. Monitor checkpoints drive the INTERRUPTED status
 save_monitor_checkpoint "${SESSION}" "review" 2 "decision provider requested an interrupt" "interrupted" "- [guidance] Prefer small diffs" >/dev/null
@@ -81,19 +91,34 @@ assert_eq "status phase interrupted" "INTERRUPTED" "$(printf '%s' "${STATUS}" | 
 assert_eq "status interrupted" "interrupted" "$(printf '%s' "${STATUS}" | jq -r '.status')"
 assert_eq "status pending hints" "1" "$(printf '%s' "${STATUS}" | jq -r '.pendingHints | length')"
 assert_eq "status monitor checkpoint stage" "review" "$(printf '%s' "${STATUS}" | jq -r '.monitorCheckpoint.stage')"
-assert_eq "status decision mode" "hybrid" "$(printf '%s' "${STATUS}" | jq -r '.decisionMode')"
+assert_eq "status decision service provider unconfigured" "null" "$(printf '%s' "${STATUS}" | jq -r '.decisionServiceProvider')"
 
 clear_monitor_checkpoint "${SESSION}"
 STATUS=$(get_status "${SESSION}" 10)
 assert_eq "status phase after clear" "WORK" "$(printf '%s' "${STATUS}" | jq -r '.phase')"
 
-# 6. Decision service metadata is persisted for shadow calibration
-save_decision_service_metadata "${SESSION}" '{"status":"answered","selected":"ship"}' "shadow" "true" "shadow" 42
+# 6. Decision service metadata is persisted with the provider result
+HIST_FILE="$(get_state_file "${SESSION}" "decision-service-history.jsonl")"
+HIST_BEFORE=0
+[ -f "${HIST_FILE}" ] && HIST_BEFORE=$(wc -l < "${HIST_FILE}" | tr -d ' ')
+save_decision_service_metadata "${SESSION}" '{"status":"answered","selected":"ship"}' 42
 META=$(get_decision_service_metadata "${SESSION}")
-assert_eq "metadata mode" "shadow" "$(printf '%s' "${META}" | jq -r '.mode')"
-assert_eq "metadata agreement" "true" "$(printf '%s' "${META}" | jq -r '.agreement')"
 assert_eq "metadata latency" "42" "$(printf '%s' "${META}" | jq -r '.latencyMs')"
-assert_eq "metadata history lines" "1" "$(wc -l < "$(get_state_file "${SESSION}" "decision-service-history.jsonl")" | tr -d ' ')"
+assert_eq "metadata result selected" "ship" "$(printf '%s' "${META}" | jq -r '.result.selected')"
+assert_eq "metadata history lines" "$((HIST_BEFORE + 1))" "$(wc -l < "${HIST_FILE}" | tr -d ' ')"
+
+# 6b. The monitor stage writes telemetry for every provider invocation
+_saved_prov="${HAHA_DECISION_PROVIDER:-}"
+export HAHA_DECISION_PROVIDER="gemini"
+set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "" "gemini-decision-1" "0.95" "0.80" "30"
+dp_invoke() { printf '%s' '{"status":"abstained","selected":null,"hints":[],"reason":"stub"}'; }
+HIST_BEFORE_TELE=0
+[ -f "${HIST_FILE}" ] && HIST_BEFORE_TELE=$(wc -l < "${HIST_FILE}" | tr -d ' ')
+MON=$(invoke_haha_monitor_stage "${SESSION}" "work" 1 "task" "" "" "" "")
+TeleMETA=$(get_decision_service_metadata "${SESSION}")
+assert_eq "monitor telemetry result status" "abstained" "$(printf '%s' "${TeleMETA}" | jq -r '.result.status')"
+assert_eq "monitor telemetry history lines" "$((HIST_BEFORE_TELE + 1))" "$(wc -l < "${HIST_FILE}" | tr -d ' ')"
+if [ -n "${_saved_prov}" ]; then export HAHA_DECISION_PROVIDER="${_saved_prov}"; else unset HAHA_DECISION_PROVIDER; fi
 
 # 7. MCP compatibility: Haha_submit_review is unchanged and add_hint exists
 TOOLS=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
@@ -107,9 +132,9 @@ assert_eq "add_hint tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.re
 assert_eq "harness_adapter_run_multi tool present" "true" \
     "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_harness_adapter_run_multi")] | length == 1')"
 
-# 8. Hybrid policy: typed REVISE requires actionable feedback, a disagreement
-#    blocks for manual review and a typed SHIP needs generative confirmation.
-set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "hybrid" "gemini" "gemini-decision-1" "0.95" "0.80" "30"
+# 8. Direct-service review policy: the generative reviewer owns the decision,
+#    feedback and fallback; the typed provider is a standalone callable service.
+set_config "${SESSION}" "wm" "wp" "rm" "rp" 10 true "goose" "goose" "" "" "" "" "" 5 0 3 "" "" "goose" "goal-tree" "gemini" "gemini-decision-1" "0.95" "0.80" "30"
 
 STUB_REVIEWER_OUTPUT="DECISION: REVISE"
 STUB_PROVIDER_RESULT='{"schemaVersion":1,"provider":"gemini","model":"gemini-decision-1","status":"answered","question":"haha_review","selected":"revise","decision":"REVISE","selectedProbability":0.94,"confidence":0.89,"probabilities":{"ship":0.02,"revise":0.94,"insufficient_evidence":0.04},"fallbackReason":null}'
@@ -171,7 +196,7 @@ assert_eq "harness profile worker model recorded" "nvidia/nemotron-3.5-super-vl-
     "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.workerModel')"
 assert_eq "harness profile reviewer provider recorded" "nvidia" \
     "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.reviewerProvider')"
-assert_eq "profile decision mode" "off" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionMode')"
+assert_eq "profile decision service provider default" "" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionServiceProvider // ""')"
 assert_eq "profile decision ship threshold" "0.95" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionShipMinProbability')"
 assert_eq "profile decision revise threshold" "0.80" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionReviseMinProbability')"
 assert_eq "profile decision timeout" "30" "$(printf '%s' "${PROFILE_CONFIG}" | jq -r '.decisionTimeoutSeconds')"
@@ -187,19 +212,21 @@ assert_eq "catalog dropped legacy anthropic/claude key" "no" "$([ -n "${HARNESS_
 assert_eq "catalog dropped bare provider/agent key" "no" "$([ -n "${HARNESS_MODEL_CATALOG[nvidia/goose]:-}" ] && echo yes || echo no)"
 
 # 10b. Model families shared by goose / codewhale / oh-my-pi
-assert_eq "model family count" "7" "$(printf '%s\n' "${!MODEL_FAMILY_CATALOG[@]}" | wc -l | tr -d ' ')"
-assert_eq "catalog entry count" "47" "$(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | wc -l | tr -d ' ')"
+assert_eq "model family count" "9" "$(printf '%s\n' "${!MODEL_FAMILY_CATALOG[@]}" | wc -l | tr -d ' ')"
+assert_eq "catalog entry count" "61" "$(printf '%s\n' "${!HARNESS_MODEL_CATALOG[@]}" | wc -l | tr -d ' ')"
 
 family_providers() {
     case "$1" in
         groq-hosted) echo "bifrost groq" ;;
+        nararouter) echo "bifrost nararouter" ;;
         openrouter|openrouter-nvidia) echo "bifrost openrouter" ;;
+        opencode-zen) echo "bifrost opencode-zen" ;;
         *) echo "bifrost nvidia" ;;
     esac
 }
 
 FAMILY_KEYS=0
-for _fam in groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open; do
+for _fam in groq-hosted nararouter openrouter openrouter-nvidia nvidia enterprise-closed enterprise-open professional-open opencode-zen; do
     for _prov in $(family_providers "${_fam}"); do
         for _agent in goose codewhale oh-my-pi; do
             _key="${_prov}/${_agent}/${_fam}"
@@ -209,7 +236,20 @@ for _fam in groq-hosted openrouter openrouter-nvidia nvidia enterprise-closed en
         done
     done
 done
-assert_eq "family harness key count" "42" "${FAMILY_KEYS}"
+assert_eq "family harness key count" "54" "${FAMILY_KEYS}"
+assert_eq "catalog has opencode-zen/opencode/opencode-zen" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[opencode-zen/opencode/opencode-zen]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has opencode-zen/goose/opencode-zen" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[opencode-zen/goose/opencode-zen]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has opencode-zen/codewhale/opencode-zen" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[opencode-zen/codewhale/opencode-zen]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has opencode-zen/oh-my-pi/opencode-zen" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[opencode-zen/oh-my-pi/opencode-zen]:-}" ] && echo yes || echo no)"
+assert_eq "catalog has bifrost/goose/opencode-zen" "yes" "$([ -n "${HARNESS_MODEL_CATALOG[bifrost/goose/opencode-zen]:-}" ] && echo yes || echo no)"
+assert_eq "bifrost hyperscaler opencode ultra" "opencode/qwen4-max-free" \
+    "$(harness_entry_by_tier 'bifrost/goose/opencode-zen' ultra | cut -d'|' -f1)"
+assert_eq "bifrost hyperscaler groq ultra" "groq/openai/gpt-oss-120b" \
+    "$(harness_entry_by_tier 'bifrost/goose/groq-hosted' ultra | cut -d'|' -f1)"
+assert_eq "bifrost hyperscaler nvidia ultra" "nvidia/nvidia/nemotron-3-ultra-550b-a55b" \
+    "$(harness_entry_by_tier 'bifrost/goose/nvidia' ultra | cut -d'|' -f1)"
+assert_eq "bifrost hyperscaler nararouter ultra" "nararouter/glm-5.3-flash-free" \
+    "$(harness_entry_by_tier 'bifrost/goose/nararouter' ultra | cut -d'|' -f1)"
 
 assert_eq "nvidia family ultra model" "nvidia/nemotron-3-ultra-550b-a55b" \
     "$(harness_entry_by_tier 'nvidia/goose/nvidia' ultra | cut -d'|' -f1)"
@@ -223,11 +263,15 @@ assert_eq "openrouter oh-my-pi lite model corrected" "liquid/lfm-3-1.7b:free" \
     "$(harness_entry_by_tier 'openrouter/oh-my-pi/openrouter' lite | cut -d'|' -f1)"
 assert_eq "groq hosted ultra model" "openai/gpt-oss-120b" \
     "$(harness_entry_by_tier 'groq/goose/groq-hosted' ultra | cut -d'|' -f1)"
-assert_eq "enterprise closed ultra model" "mistralai/mistral-large-4-1t-a52b" \
+assert_eq "enterprise closed ultra model" "thinkingmachines/inkling-2-small" \
     "$(harness_entry_by_tier 'nvidia/codewhale/enterprise-closed' ultra | cut -d'|' -f1)"
-assert_eq "enterprise open pro model" "z-ai/glm-5.3-flash" \
+assert_eq "enterprise closed pro model" "nvidia/nemotron-3.5-super-vl-120b-a12b" \
+    "$(harness_entry_by_tier 'nvidia/codewhale/enterprise-closed' pro | cut -d'|' -f1)"
+assert_eq "enterprise closed lite model" "thinkingmachines/inkling-2-mini" \
+    "$(harness_entry_by_tier 'nvidia/codewhale/enterprise-closed' lite | cut -d'|' -f1)"
+assert_eq "enterprise open pro model" "nvidia/z-ai/glm-5.3-flash" \
     "$(harness_entry_by_tier 'bifrost/goose/enterprise-open' pro | cut -d'|' -f1)"
-assert_eq "professional open ultra model" "stepfun-ai/step-5-preview" \
+assert_eq "professional open ultra model" "nvidia/stepfun-ai/step-5-preview" \
     "$(harness_entry_by_tier 'bifrost/oh-my-pi/professional-open' ultra | cut -d'|' -f1)"
 assert_eq "family entry provider is bifrost" "bifrost" \
     "$(harness_entry_by_tier 'bifrost/codewhale/professional-open' ultra | cut -d'|' -f2)"
@@ -317,7 +361,7 @@ assert_eq "autonomous mode parse" "autonomous" "autonomous"
 
 RESUME_SESSION="resume-test-session"
 set_task "${RESUME_SESSION}" "resume test task" >/dev/null 2>&1 || true
-set_config "${RESUME_SESSION}" "nvidia/nemotron-3-ultra-550b-a55b" "nvidia" "nvidia/nemotron-3.5-super-vl-120b-a12b" "nvidia" "10" "true" "goose" "goose" "" "" "" "" "" "5" "0" "3" "" "" "" "" "goal-tree" "off" "" "" "0.95" "0.80" "30" >/dev/null 2>&1 || true
+set_config "${RESUME_SESSION}" "nvidia/nemotron-3-ultra-550b-a55b" "nvidia" "nvidia/nemotron-3.5-super-vl-120b-a12b" "nvidia" "10" "true" "goose" "goose" "" "" "" "" "" "5" "0" "3" "" "" "goose" "goal-tree" "" "" "0.95" "0.80" "30" >/dev/null 2>&1 || true
 
 save_monitor_checkpoint "${RESUME_SESSION}" "work" "3" "test interrupt" "interrupted" "proceed with caution" >/dev/null 2>&1 || true
 

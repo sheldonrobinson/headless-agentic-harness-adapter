@@ -36,7 +36,7 @@ echo "== bash mcp decision layer =="
 OUT=$(call_mcp \
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
     '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"Haha_initialize\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"task\":\"demo task\",\"workerModel\":\"wm\",\"workerProvider\":\"wp\",\"reviewerModel\":\"rm\",\"reviewerProvider\":\"rp\",\"decisionMode\":\"shadow\",\"decisionServiceProvider\":\"gemini\",\"decisionServiceModel\":\"gemini-decision-1\",\"decisionShipMinProbability\":\"0.95\",\"decisionReviseMinProbability\":\"0.80\",\"decisionTimeoutSeconds\":\"30\"}}}" \
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"Haha_initialize\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"task\":\"demo task\",\"workerModel\":\"wm\",\"workerProvider\":\"wp\",\"reviewerModel\":\"rm\",\"reviewerProvider\":\"rp\",\"decisionServiceProvider\":\"gemini\",\"decisionServiceModel\":\"gemini-decision-1\",\"decisionShipMinProbability\":\"0.95\",\"decisionReviseMinProbability\":\"0.80\",\"decisionTimeoutSeconds\":\"30\"}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"Haha_add_hint\",\"arguments\":{\"sessionId\":\"${SESSION}\",\"text\":\"Prefer small diffs\",\"type\":\"guidance\"}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"Haha_get_status\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
     "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"Haha_get_config\",\"arguments\":{\"sessionId\":\"${SESSION}\"}}}" \
@@ -49,7 +49,7 @@ CONFIG=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 5)' | head -n 1)
 REVIEW=$(printf '%s\n' "${OUT}" | jq -c 'select(.id == 6)' | head -n 1)
 
 assert_eq "initialize succeeded" "true" "$(printf '%s' "${INIT}" | jq -r '.result.success')"
-assert_eq "initialize decision mode" "shadow" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionMode')"
+assert_eq "initialize decision ship threshold" "0.95" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionShipMinProbability')"
 assert_eq "initialize decision service provider" "gemini" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionServiceProvider')"
 assert_eq "initialize decision service model" "gemini-decision-1" "$(printf '%s' "${INIT}" | jq -r '.result.status.decisionServiceModel')"
 
@@ -59,10 +59,10 @@ assert_eq "add_hint pending count" "1" "$(printf '%s' "${HINT}" | jq -r '.result
 
 assert_eq "status pending hints" "1" "$(printf '%s' "${STATUS}" | jq -r '.result.pendingHints | length')"
 assert_eq "status monitor checkpoint" "null" "$(printf '%s' "${STATUS}" | jq -r '.result.monitorCheckpoint')"
-assert_eq "status decision mode" "shadow" "$(printf '%s' "${STATUS}" | jq -r '.result.decisionMode')"
+assert_eq "status decision service provider" "gemini" "$(printf '%s' "${STATUS}" | jq -r '.result.decisionServiceProvider')"
 assert_eq "status last decision service" "null" "$(printf '%s' "${STATUS}" | jq -r '.result.lastDecisionService')"
 
-assert_eq "config decision mode" "shadow" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionMode')"
+assert_eq "config decision service model" "gemini-decision-1" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionServiceModel')"
 assert_eq "config decision service provider" "gemini" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionServiceProvider')"
 assert_eq "config ship min probability" "0.95" "$(printf '%s' "${CONFIG}" | jq -r '.result.config.decisionShipMinProbability')"
 
@@ -87,7 +87,7 @@ FAMILY_ALIAS_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 5)' 
 FAMILY_MODELS=$(printf '%s\n' "${HARNESS_OUT}" | jq -c 'select(.id == 6)' | head -n 1)
 
 assert_eq "list_harnesses succeeded" "true" "$(printf '%s' "${HARNESSES}" | jq -r '.result.success')"
-assert_eq "list_harnesses count" "47" "$(printf '%s' "${HARNESSES}" | jq -r '.result.count')"
+assert_eq "list_harnesses count" "61" "$(printf '%s' "${HARNESSES}" | jq -r '.result.count')"
 assert_eq "list_harnesses has google/antigravity" "true" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.harnesses | index("google/antigravity") != null')"
 assert_eq "list_harnesses has openrouter/oh-my-pi/openrouter" "true" \
@@ -116,7 +116,7 @@ assert_eq "get_models returns family models" "3" \
     "$(printf '%s' "${FAMILY_ALIAS_MODELS}" | jq -r '.result.models | length')"
 assert_eq "get_models family harness" "bifrost/codewhale/enterprise-open" \
     "$(printf '%s' "${FAMILY_MODELS}" | jq -r '.result.harness')"
-assert_eq "get_models family pro model" "z-ai/glm-5.3-flash" \
+assert_eq "get_models family pro model" "nvidia/z-ai/glm-5.3-flash" \
     "$(printf '%s' "${FAMILY_MODELS}" | jq -r '.result.models[] | select(.tier == "pro") | .model')"
 assert_eq "get_models rejects unknown harness" "true" \
     "$(printf '%s' "${UNKNOWN}" | jq -r '(.error != null)')"
@@ -137,7 +137,7 @@ assert_eq "multi adapter unknown harness result" "false" "$(printf '%s' "${MULTI
 assert_eq "server survives adapter failures" "true" "$(printf '%s' "${AFTER_ADAPTER_FAIL}" | jq -r '.result.success')"
 assert_eq "adapter output is clean JSON-RPC" "0" "$(printf '%s\n' "${ADAPTER_OUT}" | jq -e . >/dev/null 2>&1; echo $?)"
 
-assert_eq "compatibility goose default decision provider" "openrouter" \
+assert_eq "compatibility goose default decision provider" "aisense" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "goose") | .defaultDecisionProvider')"
 assert_eq "compatibility claude-code decision provider" "typesafe" \
     "$(printf '%s' "${HARNESSES}" | jq -r '.result.decisionCompatibility[] | select(.agent == "claude-code") | .decisionProviders[0]')"

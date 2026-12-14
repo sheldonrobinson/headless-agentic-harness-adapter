@@ -122,7 +122,7 @@ Source:
 Documentation:
   - https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision
   - https://developers.openai.com/api/reference/cli/resources/decisions
-Models: microsoft-decision-1.1, non-free
+Models: microsoft-decision-1.1, non-free, remote
 
 # OpenCode
 Name: opencode
@@ -157,7 +157,7 @@ Source:
   - https://github.com/anomalyco/opencode
   - https://github.com/shaharia-lab/jev-cli
 Documentation: https://opencode.ai/docs/api#tag-generate
-Models: jev-1.13-free, free
+Models: jev-1.13-free, free, remote
 
 # oh-my-pi
 Name: oh-my-pi
@@ -183,8 +183,8 @@ Documentation:
   - https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
-CLI: openai
-decisions-api-family: decisions
+CLI: curl
+decisions-api-family: systemone
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
 Source: https://github.com/openai/openai-cli
@@ -192,7 +192,7 @@ Documentation:
   - https://openrouter.ai/docs/guides/features/decisions
   - https://openrouter.ai/perplexity/pplx-decider-v1.3:free?view=api
   - https://developers.openai.com/api/reference/cli/resources/decisions
-Models: perplexity/pplx-decider-v1.3:free, free
+Models: perplexity/pplx-decider-v1.3:free, free, remote
 
 # Codewhale
 name: codewhale
@@ -228,7 +228,7 @@ Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
   - https://docs.typesafe.ai/api/system-one
-Models: perplexity-ai/pplx-decider-v1.3, free
+Models: perplexity-ai/pplx-decider-v1.3, free, remote
 
 # Codewhale with Bifrost
 name: codewhale
@@ -239,9 +239,9 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - moonshotai/kimi-k3.1-pro, capable, free
- - z-ai/glm-5.3-flash, efficient, free
- - poolside/laguna-xs-2.1, fast,free
+ - nvidia/moonshotai/kimi-k3.1-pro, capable, free
+ - nvidia/z-ai/glm-5.3-flash, efficient, free
+ - nvidia/poolside/laguna-xs-2.1, fast,free
 ### Agent Harness
 CLI: codewhale
 Source: https://github.com/codewhale-hq/Codewhale
@@ -256,19 +256,19 @@ Documentation:
   - https://build.nvidia.com/z-ai/glm-5-3-flash/apireference
   - https://build.nvidia.com/poolside/laguna-xs-2.1/apireference
 ### Decisions API
-Provider: bifrost
+Provider: llamacpp
 CLI: codewhale
-CLI (alternate): openai
-decisions-api-family: decisions
-api-key: BIFROST_TOKEN
-URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
+CLI (alternate): jev-cli
+decisions-api-family: systemone
+api-key: "default"
+URL: http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone
 Source:
   - https://github.com/codewhale-hq/Codewhale
-  - https://github.com/openai/openai-cli
+  - https://github.com/shaharia-lab/jev-cli
 Documentation:
-  - https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-  - https://developers.openai.com/api/reference/cli/resources/decisions
-Models: LlaMaCpp/LiquidAI/d1-Omni-2B-GGUF:Q8_0
+  - https://github.com/ggml-org/llama.cpp/tree/master/tools/server#openai-compatible-api-endpoints
+  - https://docs.typesafe.ai/api/system-one
+Models: LiquidAI/d1-Omni-2B-GGUF:Q8_0, free, local
 
 # Goose (Block)
 name Goose
@@ -304,7 +304,7 @@ Source: https://github.com/shaharia-lab/jev-cli
 Documentation:
   - https://build.nvidia.com/perplexity-ai/pplx-decider-v1-3/apireference
   - https://docs.typesafe.ai/api/system-one
-Models: perplexity-ai/pplx-decider-v1.3, free
+Models: perplexity-ai/pplx-decider-v1.3, free, remote
 
 # Goose (Block) with Bifrost
 name Goose
@@ -315,9 +315,9 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - thinkingmachines/inkling-2-small, capable, free
- - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
- - thinkingmachines/inkling-2-mini, fast, free
+ - nvidia/thinkingmachines/inkling-2-small, capable, free
+ - nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+ - nvidia/thinkingmachines/inkling-2-mini, fast, free
 ### Agent Harness
 CLI: codewhale
 Source: https://github.com/aaif-goose/goose
@@ -333,20 +333,19 @@ Documentation:
   - https://build.nvidia.com/thinkingmachines/inkling-2-mini/apireference
   - https://docs.getbifrost.ai/api
 ### Decisions API
-Provider: bifrost
+Provider: llamacpp
 CLI: goose
-CLI (alternate): openai
-decisions-api-family: decisions
-api-key: BIFROST_TOKEN
-URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
+CLI (alternate): jev-cli
+decisions-api-family: systemone
+api-key: "default"
+URL: http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone
 Source:
   - https://github.com/aaif-goose/goose
-  - https://github.com/openai/openai-cli
+  - https://github.com/shaharia-lab/jev-cli
 Documentation:
-  - https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-  - https://developers.openai.com/api/reference/cli/resources/decisions
-Models: LlaMaCpp/LiquidAI/d1-Omni-2B-GGUF:Q8_0
-
+  - https://github.com/ggml-org/llama.cpp/tree/master/tools/server#openai-compatible-api-endpoints
+  - https://docs.typesafe.ai/api/system-one
+Models: LiquidAI/d1-Omni-2B-GGUF:Q8_0, free, local
 
 # Other AI Providers
 ## Groq-Hosted
@@ -355,21 +354,18 @@ api-key: BIFROST_TOKEN OR GROQ_API_KEY
 Documentation:
   - https://console.groq.com/docs/
 Models:
- - openai/gpt-oss-120b, capable, free
- - qwen/qwen3.8-27b, efficient, free
- - openai/gpt-oss-20b, fast, free
+ - when groq
+     - openai/gpt-oss-120b, capable, free
+     - qwen/qwen3.8-27b, efficient, free
+     - openai/gpt-oss-20b, fast, free
+ - when bifrost
+     - groq/openai/gpt-oss-120b, capable, free
+     - groq/qwen/qwen3.8-27b, efficient, free
+     - groq/openai/gpt-oss-20b, fast, free
 ### REST API
 URL: https://api.groq.com/openai/
 api-family: Responses
 Documentation: https://console.groq.com/docs/api-reference
-## Decisions API
-Provider: AISense
-CLI: curl
-decisions-api-family: decisions
-api-key: "default"
-URL: https://aisenseapi.com/services/v1/decide
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
 
 ## NaraRouter
 provider: bifrost OR nararouter
@@ -377,21 +373,18 @@ api-key: BIFROST_TOKEN OR NARAROUTER_API_KEY
 Documentation:
   - https://router.bynara.id/docs
 Models:
- - glm-5.3-flash-free, capable, free
- - muse-ember-1.1-free, efficient, free
- - mistral-medium-free, fast, free
+ - when nararouter
+     - glm-5.3-flash-free, capable, free
+     - muse-ember-1.1-free, efficient, free
+     - mistral-medium-free, fast, free
+ - when bifrost
+     - nararouter/glm-5.3-flash-free, capable, free
+     - nararouter/muse-ember-1.1-free, efficient, free
+     - nararouter/mistral-medium-free, fast, free
 ### REST API
 URL: https://router.bynara.id/v1
 api-family: Responses
 Documentation: https://router.bynara.id/docs#endpoints
-### Decisions API
-Provider: AISense
-CLI: curl
-decisions-api-family: decisions
-api-key: "default"
-URL: https://aisenseapi.com/services/v1/decide
-Documentation: https://aisense.no/free-public-api-decide-api-endpoint
-Models: rules
 
 ## OpenRouter
 provider: bifrost OR openrouter
@@ -399,9 +392,14 @@ api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
 Documentation:
   - https://docs.getbifrost.ai/
 Models:
- - meta/muse-ember-1.1:free, capable, free
- - recursive/flint-v1.1:free, efficient, free
- - liquid/lfm-3-1.7b:free, fast, free
+ - when openrouter
+     - meta/muse-ember-1.1:free, capable, free
+     - recursive/flint-v1.1:free, efficient, free
+     - liquid/lfm-3-1.7b:free, fast, free
+ - when bifrost
+     - openrouter/meta/muse-ember-1.1:free, capable, free
+     - openrouter/recursive/flint-v1.1:free, efficient, free
+     - openrouter/liquid/lfm-3-1.7b:free, fast, free
 ### REST API
 URL: https://openrouter.ai/api/
 api-family: Response
@@ -409,7 +407,7 @@ Documentation: https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
 CLI: curl
-decisions-api-family: decisions
+decisions-api-family: systemone
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
 Documentation:
@@ -424,17 +422,22 @@ api-key: BIFROST_TOKEN OR OPENROUTER_API_KEY
 Documentation:
   - https://docs.getbifrost.ai/
 Models:
- - nvidia/nemotron-3-ultra-550b-a55b:free, capable, free
- - nvidia/nemotron-3.5-super-vl:free, efficient, free
- - nvidia/nemotron-3.5-lightning:free, fast, non-free
+ - when openrouter
+     - nvidia/nemotron-3-ultra-550b-a55b:free, capable, free
+     - nvidia/nemotron-3.5-super-vl:free, efficient, free
+     - nvidia/nemotron-3.5-lightning:free, fast, non-free
+ - when bifrost
+     - openrouter/nvidia/nemotron-3-ultra-550b-a55b:free, capable, free
+     - openrouter/nvidia/nemotron-3.5-super-vl:free, efficient, free
+     - openrouter/nvidia/nemotron-3.5-lightning:free, fast, non-free
 ### REST API
 URL: https://openrouter.ai/api/
 api-family: Responses
 Documentation: https://openrouter.ai/docs/
 ### Decisions API
 Provider: Openrouter
-CLI: openai or curl
-decisions-api-family: decisions
+CLI: curl
+decisions-api-family: systemone
 api-key: OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
 Source: https://github.com/openai/openai-cli
@@ -452,9 +455,14 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - nvidia/nemotron-3-ultra-550b-a55b, capable, free
- - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
- - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+ - when nvidia
+     - nvidia/nemotron-3-ultra-550b-a55b, capable, free
+     - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+     - nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
+ - when bifrost
+     - nvidia/nvidia/nemotron-3-ultra-550b-a55b, capable, free
+     - nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+     - nvidia/nvidia/nemotron-3.5-lightning-30b-a3b, fast, free
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
@@ -480,9 +488,14 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - thinkingmachines/inkling-2-small, capable, free
- - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
- - thinkingmachines/inkling-2-mini, fast, free
+ - when nvidia
+     - thinkingmachines/inkling-2-small, capable, free
+     - nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+     - thinkingmachines/inkling-2-mini, fast, free
+ - when bifrost
+     - nvidia/thinkingmachines/inkling-2-small, capable, free
+     - nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b, efficient, free
+     - nvidia/thinkingmachines/inkling-2-mini, fast, free  
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
@@ -507,9 +520,14 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - moonshotai/kimi-k3.1-pro, capable, free
- - z-ai/glm-5.3-flash, efficient, free
- - poolside/laguna-xs-2.1, fast,free
+ - when nvidia
+     - moonshotai/kimi-k3.1-pro, capable, free
+     - z-ai/glm-5.3-flash, efficient, free
+     - poolside/laguna-xs-2.1, fast, free
+ - when bifrost
+     - nvidia/moonshotai/kimi-k3.1-pro, capable, free
+     - nvidia/z-ai/glm-5.3-flash, efficient, free
+     - nvidia/poolside/laguna-xs-2.1, fast, free
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
@@ -534,9 +552,14 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://build.nvidia.com/
 Models:
- - stepfun-ai/step-5-preview, capable, free
- - minimaxai/minimax-m3.1-flash, efficient, free
- - poolside/laguna-xs-2.1, fast, free
+ - when nvidia
+     - stepfun-ai/step-5-preview, capable, free
+     - minimaxai/minimax-m3.1-flash, efficient, free
+     - poolside/laguna-xs-2.1, fast, free
+ - when bifrost
+     - nvidia/stepfun-ai/step-5-preview, capable, free
+     - nvidia/minimaxai/minimax-m3.1-flash, efficient, free
+     - nvidia/poolside/laguna-xs-2.1, fast, free
 ### REST API
 URL: https://integrate.api.nvidia.com/v1
 api-family: Completions
@@ -561,9 +584,14 @@ Documentation:
   - https://docs.getbifrost.ai/
   - https://opencode.ai/docs/
 Models:
- - qwen4-max-free, capable, free
- - mimo-v2.6-flash-free, efficient, free
- - hy4-flash-free,fast, free
+ - when opencode
+     - qwen4-max-free, capable, free
+     - mimo-v2.6-flash-free, efficient, free
+     - hy4-flash-free,fast, free
+ - when bifrost
+     - opencode/qwen4-max-free, capable, free
+     - opencode/mimo-v2.6-flash-free, efficient, free
+     - opencode/hy4-flash-free,fast, free 
 ### REST API
 URL: https://opencode.ai/inference
 api-family: Inference
@@ -592,8 +620,8 @@ Documentation: https://aisense.no/free-public-api-decide-api-endpoint
 
 ### OpenRouter
 Provider: Openrouter
-CLI: openai or curl
-decisions-api-family: decisions
+CLI: curl
+decisions-api-family: systemone
 api-key: OPENROUTER_API_KEY
 api-key (alternate): TYPESAFE_API_KEY=$OPENROUTER_API_KEY
 URL: https://openrouter.ai/api/alpha/decisions
@@ -632,13 +660,25 @@ Models:
 
 ### Bifrost
 Provider: Bifrost
-CLI (alternate): openai
-decisions-api-family: decisions
+CLI (alternate): jev-cli
+decisions-api-family: systemone
 api-key: BIFROST_TOKEN
-URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/decisions
+URL: https://${BIFROST_HOST}:${BIFROST_PORT}/v1/systemone
 Source: https://github.com/shaharia-lab/jev-cli
 Documentation: https://docs.getbifrost.ai/api-reference/decisions/evaluate-a-decision
-Models: LlaMaCpp/LiquidAI/d1-Omni-2B-GGUF:Q8_0, free
+Models: SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0, free, local
+
+### LlaMaCpp
+Provider: llamacpp
+CLI (alternate): jev-cli
+decisions-api-family: systemone
+api-key: "default"
+URL: http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone
+Source: https://github.com/shaharia-lab/jev-cli
+Documentation:
+  - https://github.com/ggml-org/llama.cpp/tree/master/tools/server#openai-compatible-api-endpoints
+  - https://docs.typesafe.ai/api/system-one
+Models: LiquidAI/d1-Omni-2B-GGUF:Q8_0, free, local
 
 ### Microsoft
 Provider: Microsoft
@@ -686,13 +726,13 @@ Models:
 ---
 ## Compatibility Matrix
 
-| Agent        |  List of Decision Providers                    | List of AI Providers                                                                                                            |
-|:-------------|-----------------------------------------------:|--------------------------------------------------------------------------------------------------------------------------------:|
-| claude-code  | TypeSafe                                       | anthropic                                                                                                                       |
-| codex        | OpenAI                                         | openai                                                                                                                          |
-| copilot      | Microsoft                                      | microsoft                                                                                                                       |
-| antigravity  | Google                                         | google                                                                                                                          |
-| oh-my-pi     | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
-| opencode     | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
-| codewhale    | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
-| goose        | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| Agent        |  List of Decision Providers                              | List of AI Providers                                                                                                            |
+|:-------------|---------------------------------------------------------:|--------------------------------------------------------------------------------------------------------------------------------:|
+| claude-code  | TypeSafe                                                 | anthropic                                                                                                                       |
+| codex        | OpenAI                                                   | openai                                                                                                                          |
+| copilot      | Microsoft                                                | microsoft                                                                                                                       |
+| antigravity  | Google                                                   | google                                                                                                                          |
+| oh-my-pi     | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA, LlaMaCpp | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| opencode     | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA, LlaMaCpp | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| codewhale    | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA, LlaMaCpp | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |
+| goose        | OpenRouter, OpenCode, AISense, Bifrost, NVIDIA, LlaMaCpp | groq-hosted, nararouter, openrouter, openrouter-nvidia, nvidia, enterprise-closed, enterprise-open, professional-open, opencode |

@@ -56,7 +56,7 @@ Write-Host '== powershell mcp decision layer =='
 $responses = Invoke-Mcp -Requests @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
     '{"jsonrpc":"2.0","method":"notifications/initialized"}',
-    ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"Haha_initialize","arguments":{"sessionId":"' + $session + '","task":"demo task","workerModel":"wm","workerProvider":"wp","reviewerModel":"rm","reviewerProvider":"rp","decisionMode":"shadow","decisionServiceProvider":"gemini","decisionServiceModel":"gemini-decision-1","decisionShipMinProbability":"0.95","decisionReviseMinProbability":"0.80","decisionTimeoutSeconds":"30"}}}'),
+    ('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"Haha_initialize","arguments":{"sessionId":"' + $session + '","task":"demo task","workerModel":"wm","workerProvider":"wp","reviewerModel":"rm","reviewerProvider":"rp","decisionServiceProvider":"gemini","decisionServiceModel":"gemini-decision-1","decisionShipMinProbability":"0.95","decisionReviseMinProbability":"0.80","decisionTimeoutSeconds":"30"}}}'),
     ('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Haha_add_hint","arguments":{"sessionId":"' + $session + '","text":"Prefer small diffs","type":"guidance"}}}'),
     ('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"Haha_get_status","arguments":{"sessionId":"' + $session + '"}}}'),
     ('{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"Haha_get_config","arguments":{"sessionId":"' + $session + '"}}}')
@@ -64,7 +64,7 @@ $responses = Invoke-Mcp -Requests @(
 
 $init = $responses | Where-Object { $_.id -eq 2 } | Select-Object -First 1
 Assert-Eq 'initialize succeeded' 'true' $init.result.success
-Assert-Eq 'initialize decision mode' 'shadow' $init.result.status.decisionMode
+Assert-Eq 'initialize decision ship threshold' '0.95' $init.result.status.decisionShipMinProbability
 Assert-Eq 'initialize decision service provider' 'gemini' $init.result.status.decisionServiceProvider
 Assert-Eq 'initialize decision service model' 'gemini-decision-1' $init.result.status.decisionServiceModel
 
@@ -76,11 +76,11 @@ Assert-Eq 'add_hint pending count' '1' @($hint.result.pendingHints).Count
 $status = $responses | Where-Object { $_.id -eq 4 } | Select-Object -First 1
 Assert-Eq 'status pending hints' '1' @($status.result.pendingHints).Count
 Assert-Eq 'status monitor checkpoint' $null $status.result.monitorCheckpoint
-Assert-Eq 'status decision mode' 'shadow' $status.result.decisionMode
+Assert-Eq 'status decision service provider' 'gemini' $status.result.decisionServiceProvider
 Assert-Eq 'status last decision service' $null $status.result.lastDecisionService
 
 $config = $responses | Where-Object { $_.id -eq 5 } | Select-Object -First 1
-Assert-Eq 'config decision mode' 'shadow' $config.result.config.decisionMode
+Assert-Eq 'config decision service model' 'gemini-decision-1' $config.result.config.decisionServiceModel
 Assert-Eq 'config decision service provider' 'gemini' $config.result.config.decisionServiceProvider
 Assert-Eq 'config ship min probability' '0.95' $config.result.config.decisionShipMinProbability
 
@@ -111,7 +111,7 @@ $familyAliasModels = $catalogResponses | Where-Object { $_.id -eq 5 } | Select-O
 $familyModels = $catalogResponses | Where-Object { $_.id -eq 6 } | Select-Object -First 1
 
 Assert-Eq 'list_harnesses succeeded' 'true' $harnesses.result.success
-Assert-Eq 'list_harnesses count' '47' $harnesses.result.count
+Assert-Eq 'list_harnesses count' '61' $harnesses.result.count
 Assert-True 'list_harnesses has google/antigravity' ($harnesses.result.harnesses -contains 'google/antigravity')
 Assert-True 'list_harnesses has openrouter/oh-my-pi/openrouter' ($harnesses.result.harnesses -contains 'openrouter/oh-my-pi/openrouter')
 Assert-True 'list_harnesses has nvidia/goose/nvidia' ($harnesses.result.harnesses -contains 'nvidia/goose/nvidia')
@@ -130,7 +130,7 @@ Assert-Eq 'get_models resolves bare provider/agent alias' 'nvidia/goose/nvidia' 
 Assert-Eq 'get_models returns family models' 3 @($familyAliasModels.result.models).Count
 Assert-Eq 'get_models family harness' 'bifrost/codewhale/enterprise-open' $familyModels.result.harness
 $familyPro = @($familyModels.result.models | Where-Object { $_.tier -eq 'pro' }) | Select-Object -First 1
-Assert-Eq 'get_models family pro model' 'z-ai/glm-5.3-flash' $familyPro.model
+Assert-Eq 'get_models family pro model' 'nvidia/z-ai/glm-5.3-flash' $familyPro.model
 Assert-Eq 'get_models rejects unknown harness' $true ($null -ne $unknownHarness.error)
 
 # Adapter failures must return JSON-RPC and leave the server alive.
@@ -150,7 +150,7 @@ Assert-Eq 'multi adapter unknown harness result' 'False' "$($multiAdapterFail.re
 Assert-Eq 'server survives adapter failures' 'True' "$($afterAdapterFail.result.success)"
 
 $gooseCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'goose' }) | Select-Object -First 1
-Assert-Eq 'compatibility goose default decision provider' 'openrouter' $gooseCompatibility.defaultDecisionProvider
+Assert-Eq 'compatibility goose default decision provider' 'aisense' $gooseCompatibility.defaultDecisionProvider
 $claudeCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'claude-code' }) | Select-Object -First 1
 Assert-Eq 'compatibility claude-code decision provider' 'typesafe' $claudeCompatibility.decisionProviders[0]
 $copilotCompatibility = @($harnesses.result.decisionCompatibility | Where-Object { $_.agent -eq 'copilot' }) | Select-Object -First 1

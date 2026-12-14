@@ -92,7 +92,7 @@ $script:LegacyEnvSuffixes = @(
     'STATE_BASE', 'RECIPE_DIR', 'WORK_GUIDELINES', 'REVIEW_GUIDELINES', 'MAX_RETRIES',
     'INITIAL_BACKOFF', 'THROTTLE_DELAY', 'WORKER_MODEL', 'WORKER_PROVIDER', 'WORKER_AGENT',
     'REVIEWER_MODEL', 'REVIEWER_PROVIDER', 'REVIEWER_AGENT', 'MONITOR_MODEL', 'MONITOR_PROVIDER',
-    'MONITOR_AGENT', 'MAX_ITERATIONS', 'DECISION_MODE', 'DECISION_PROVIDER', 'DECISION_MODEL',
+    'MONITOR_AGENT', 'MAX_ITERATIONS', 'DECISION_PROVIDER', 'DECISION_MODEL',
     'DECISION_SHIP_MIN_PROBABILITY', 'DECISION_REVISE_MIN_PROBABILITY', 'DECISION_TIMEOUT_SECONDS',
     'GOAL_DECISION_MODEL', 'GOAL_DECISION_PROVIDER', 'GOAL_DECISION_AGENT', 'GOAL_DECISION_STRATEGY',
     'PROFILE'
@@ -129,10 +129,10 @@ $script:ThrottleDelay = [int](Coalesce $env:HAHA_THROTTLE_DELAY 0)
 # DECISION MODEL CONFIGURATION (goal tree node evaluation)
 # =============================================================================
 # The typed Decisions API provider layer (decision-provider.psm1) owns
-# HAHA_DECISION_MODE / HAHA_DECISION_PROVIDER / HAHA_DECISION_MODEL. The goal
-# tree decision model is configured independently through the dedicated
-# HAHA_GOAL_DECISION_* variables and never reads the HAHA_DECISION_* names.
-$script:DecisionServiceMode = Coalesce $env:HAHA_DECISION_MODE 'off'
+# HAHA_DECISION_PROVIDER / HAHA_DECISION_MODEL and is always invoked directly
+# as a callable service. The goal tree decision model is configured
+# independently through the dedicated HAHA_GOAL_DECISION_* variables and
+# never reads the HAHA_DECISION_* names.
 $script:DecisionServiceProvider = Coalesce $env:HAHA_DECISION_PROVIDER ''
 $script:DecisionServiceModel = Coalesce $env:HAHA_DECISION_MODEL ''
 $script:DecisionShipMinProbability = Coalesce $env:HAHA_DECISION_SHIP_MIN_PROBABILITY '0.95'
@@ -209,12 +209,14 @@ $script:HarnessModelCatalog = @{
 # offered under every provider/agent/family key.
 $script:ModelFamilyCatalog = @{
     'groq-hosted'       = @{ providers=@('bifrost','groq'); ultra='openai/gpt-oss-120b'; pro='qwen/qwen3.8-27b'; lite='openai/gpt-oss-20b' }
+    'nararouter'        = @{ providers=@('bifrost','nararouter'); ultra='glm-5.3-flash-free'; pro='muse-ember-1.1-free'; lite='mistral-medium-free' }
     'openrouter'        = @{ providers=@('bifrost','openrouter'); ultra='meta/muse-ember-1.1:free'; pro='recursive/flint-v1.1:free'; lite='liquid/lfm-3-1.7b:free' }
     'openrouter-nvidia' = @{ providers=@('bifrost','openrouter'); ultra='nvidia/nemotron-3-ultra-550b-a55b:free'; pro='nvidia/nemotron-3.5-super-vl:free'; lite='nvidia/nemotron-3.5-lightning:free' }
     'nvidia'            = @{ providers=@('bifrost','nvidia'); ultra='nvidia/nemotron-3-ultra-550b-a55b'; pro='nvidia/nemotron-3.5-super-vl-120b-a12b'; lite='nvidia/nemotron-3.5-lightning-30b-a3b' }
-    'enterprise-closed' = @{ providers=@('bifrost','nvidia'); ultra='mistralai/mistral-large-4-1t-a52b'; pro='thinkingmachines/inkling-2-small'; lite='nvidia/nemotron-3.5-lightning-30b-a3b' }
+    'enterprise-closed' = @{ providers=@('bifrost','nvidia'); ultra='thinkingmachines/inkling-2-small'; pro='nvidia/nemotron-3.5-super-vl-120b-a12b'; lite='thinkingmachines/inkling-2-mini' }
     'enterprise-open'   = @{ providers=@('bifrost','nvidia'); ultra='moonshotai/kimi-k3.1-pro'; pro='z-ai/glm-5.3-flash'; lite='poolside/laguna-xs-2.1' }
     'professional-open' = @{ providers=@('bifrost','nvidia'); ultra='stepfun-ai/step-5-preview'; pro='minimaxai/minimax-m3.1-flash'; lite='poolside/laguna-xs-2.1' }
+    'opencode-zen'      = @{ providers=@('bifrost','opencode-zen'); ultra='qwen4-max-free'; pro='mimo-v2.6-flash-free'; lite='hy4-flash-free' }
 }
 
 # Agents that can serve every model family.
@@ -231,15 +233,114 @@ $script:HarnessAgents = @{
 }
 
 # Expand each model family into provider/agent/family harness keys.
+# Model IDs depend on the serving provider: on Bifrost a "hyperscaler" hosting
+# prefix is prepended (e.g. bifrost/nvidia/model -> nvidia/model on NVIDIA
+# direct, openrouter/model via OpenRouter, nararouter/model via NaraRouter).
+# Direct providers are reached with the unprefixed model id.
+# EXTERNAL CATALOG OVERRIDE (config.json)
+# When a config.json with catalog sections is present (HAHA_CONFIG env path,
+# else <plugin-root>/config.json), its entries overlay the built-in catalogs
+# per key: missing sections/keys keep the built-in defaults; present entries
+# replace individual families/providers (and, after expansion, harness model
+# entries); unknown keys are added. Definitions only below — call sites are
+# placed (a) before family expansion and (b) after ProviderCatalog.
+# =============================================================================
+function Get-HahaCatalogConfigFile {
+    $file = $env:HAHA_CONFIG
+    if (-not $file) { $file = Join-Path $script:PluginRoot 'config.json' }
+    if (Test-Path -LiteralPath $file) {
+        try { $null = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json; return $file } catch { return $null }
+    }
+    return $null
+}
+
+function Invoke-HahaApplyFamilyConfig {
+    $file = Get-HahaCatalogConfigFile
+    if (-not $file) { return }
+    $cfg = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    if (-not $cfg.modelFamilies) { return }
+    foreach ($prop in $cfg.modelFamilies.PSObject.Properties) {
+        $v = $prop.Value
+        $script:ModelFamilyCatalog[$prop.Name] = @{
+            providers = @($v.providers)
+            ultra     = [string]$v.tiers.ultra
+            pro       = [string]$v.tiers.pro
+            lite      = [string]$v.tiers.lite
+        }
+    }
+}
+
+function Invoke-HahaApplyProviderConfig {
+    $file = Get-HahaCatalogConfigFile
+    if (-not $file) { return }
+    $cfg = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    if (-not $cfg.providers) { return }
+    foreach ($prop in $cfg.providers.PSObject.Properties) {
+        $v = $prop.Value
+        $script:ProviderCatalog[$prop.Name] = @{
+            apiKeyEnv      = [string]$v.apiKeyEnv
+            baseUrl        = [string]$v.baseUrl
+            cli            = [string]$v.cli
+            apiFamily      = [string]$v.apiFamily
+            decisionsUrl   = [string]$v.decisionsUrl
+            decisionsModel = [string]$v.decisionsModel
+            docs           = [string]$v.docs
+        }
+    }
+}
+
+function Invoke-HahaApplyHarnessConfig {
+    $file = Get-HahaCatalogConfigFile
+    if (-not $file) { return }
+    $cfg = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    if (-not $cfg.harnessModels) { return }
+    foreach ($prop in $cfg.harnessModels.PSObject.Properties) {
+        $v = $prop.Value
+        $models = @($v.models | ForEach-Object {
+            @{ model = [string]$_.model; provider = [string]$_.provider; tier = [string]$_.tier }
+        })
+        $script:HarnessModelCatalog[$prop.Name] = $models
+        if ($v.agent) {
+            $script:HarnessAgents[$prop.Name] = [string]$v.agent
+        } elseif (-not $script:HarnessAgents.ContainsKey($prop.Name)) {
+            $parts = $prop.Name -split '/'
+            if ($parts.Count -ge 2) { $script:HarnessAgents[$prop.Name] = $parts[1] }
+        }
+    }
+}
+
+# External catalogs: providers + direct harness models overlay after defaults.
+
+
+# External catalogs: families overlay BEFORE expansion so derived keys follow.
+Invoke-HahaApplyFamilyConfig
+
 foreach ($family in $script:ModelFamilyCatalog.Keys) {
     $familySpec = $script:ModelFamilyCatalog[$family]
     foreach ($provider in $familySpec.providers) {
-        foreach ($agent in $script:MultiFamilyAgents) {
+        $hoser = $null
+        if ($provider -eq 'bifrost') {
+            switch ($family) {
+                'groq-hosted' { $hoser = 'groq' }
+                'nararouter' { $hoser = 'nararouter' }
+                'openrouter' { $hoser = 'openrouter' }
+                'openrouter-nvidia' { $hoser = 'openrouter' }
+                'nvidia' { $hoser = 'nvidia' }
+                'enterprise-closed' { $hoser = 'nvidia' }
+                'enterprise-open' { $hoser = 'nvidia' }
+                'professional-open' { $hoser = 'nvidia' }
+                'opencode-zen' { $hoser = 'opencode' }
+            }
+        }
+        $prefix = if ($hoser) { "$hoser/" } else { '' }
+        $agents = $script:MultiFamilyAgents
+        if ($family -eq 'opencode-zen') { $agents = @('goose','codewhale','oh-my-pi','opencode') }
+        foreach ($agent in $agents) {
             $key = "$provider/$agent/$family"
             $script:HarnessModelCatalog[$key] = @(
-                @{ model=$familySpec.ultra; provider=$provider; tier='ultra' },
-                @{ model=$familySpec.pro;   provider=$provider; tier='pro' },
-                @{ model=$familySpec.lite;  provider=$provider; tier='lite' }
+                @{ model="$prefix$($familySpec.ultra)"; provider=$provider; tier='ultra' },
+                @{ model="$prefix$($familySpec.pro)";   provider=$provider; tier='pro' },
+                @{ model="$prefix$($familySpec.lite)";  provider=$provider; tier='lite' }
             )
             $script:HarnessAgents[$key] = $agent
         }
@@ -275,7 +376,7 @@ $script:AgentHarnesses = @{
     'copilot'     = 'microsoft/copilot'
     'microsoft'   = 'microsoft/copilot'
     'opencode'    = 'opencode/opencode'
-    'oh-my-pi'          = 'openrouter/oh-my-pi/openrouter'
+    'oh-my-pi'    = 'openrouter/oh-my-pi/openrouter'
     'openrouter'  = 'openrouter/oh-my-pi/openrouter'
     'codewhale'   = 'nvidia/codewhale/professional-open'
     'nvidia'      = 'nvidia/codewhale/professional-open'
@@ -289,16 +390,24 @@ $script:ProviderCatalog = @{
     'anthropic'  = @{ apiKeyEnv='ANTHROPIC_API_KEY'; baseUrl='https://api.anthropic.com'; cli='ant'; apiFamily='Messages'; decisionsUrl=''; decisionsModel=''; docs='https://platform.claude.com/docs' }
     'openai'     = @{ apiKeyEnv='OPENAI_API_KEY'; baseUrl='https://api.openai.com/'; cli='openai'; apiFamily='Responses'; decisionsUrl='https://api.openai.com/v1/decisions'; decisionsModel='gpt-6-luna'; docs='https://developers.openai.com/' }
     'google'     = @{ apiKeyEnv='GEMINI_API_KEY'; baseUrl='https://generativelanguage.googleapis.com/v1beta'; cli='gemini-api'; apiFamily='Interactions'; decisionsUrl='https://generativelanguage.googleapis.com/v1beta/decisions'; decisionsModel='gemini-decision-1'; docs='https://aistudio.google.com/docs' }
-    'microsoft'  = @{ apiKeyEnv='COPILOT_GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='SystemOne'; decisionsUrl='http://api.individual.githubcopilot.com/v1/systemone'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
+    'microsoft'  = @{ apiKeyEnv='COPILOT_GITHUB_TOKEN'; baseUrl='http://api.individual.githubcopilot.com'; cli='copilot'; apiFamily='Response'; decisionsUrl='http://api.individual.githubcopilot.com/v1/decisions'; decisionsModel='microsoft-decision-1.1'; docs='https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints' }
     'opencode'   = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/inference'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/inference/systemone/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
+    'opencode-zen' = @{ apiKeyEnv='OPENCODE_API_KEY'; baseUrl='https://opencode.ai/zen/v1'; cli='opencode'; apiFamily='Inference'; decisionsUrl='https://opencode.ai/zen/v1/systemone'; decisionsModel='jev-1.13-free'; docs='https://opencode.ai/docs/api' }
     'openrouter' = @{ apiKeyEnv='OPENROUTER_API_KEY'; baseUrl='https://openrouter.ai/api/'; cli='omp'; apiFamily='Response'; decisionsUrl='https://openrouter.ai/api/alpha/decisions'; decisionsModel='perplexity/pplx-decider-v1.3:free'; docs='https://openrouter.ai/docs/' }
-    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl=''; decisionsModel=''; docs='https://build.nvidia.com/' }
-    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/decisions'; decisionsModel='vllm-sr/d3-mini'; docs='https://docs.getbifrost.ai/' }
+    'nvidia'     = @{ apiKeyEnv='NVIDIA_API_KEY'; baseUrl='https://integrate.api.nvidia.com/v1'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://integrate.api.nvidia.com/v1/systemone'; decisionsModel='perplexity-ai/pplx-decider-v1.3'; docs='https://build.nvidia.com/' }
+    'bifrost'    = @{ apiKeyEnv='BIFROST_TOKEN'; baseUrl='https://${BIFROST_HOST}:${BIFROST_PORT}'; cli='codewhale'; apiFamily='Completions'; decisionsUrl='https://${BIFROST_HOST}:${BIFROST_PORT}/v1/systemone'; decisionsModel='SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0'; docs='https://docs.getbifrost.ai/' }
+    'llamacpp'   = @{ apiKeyEnv='LLAMA_API_KEY'; baseUrl='http://${LLAMA_HOST}:${LLAMA_PORT}'; cli='curl'; apiFamily='SystemOne'; decisionsUrl='http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone'; decisionsModel='LiquidAI/d1-Omni-2B-GGUF:Q8_0'; docs='https://github.com/ggml-org/llama.cpp/tree/master/tools/server' }
     'groq'       = @{ apiKeyEnv='GROQ_API_KEY'; baseUrl='https://api.groq.com/openai/'; cli=''; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://console.groq.com/docs/' }
     'typesafe'   = @{ apiKeyEnv='TYPESAFE_API_KEY'; baseUrl='https://api.typesafe.ai/v1'; cli='jev-cli'; apiFamily='SystemOne'; decisionsUrl='https://api.typesafe.ai/v1/systemone'; decisionsModel='jev-latest'; docs='https://docs.typesafe.ai/api/system-one' }
-    'aisense'    = @{ apiKeyEnv=''; baseUrl='https://aisenseapi.com/services'; cli='jev-cli'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel='rules'; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
+    'aisense'    = @{ apiKeyEnv='AISENSE_API_KEY'; baseUrl='https://aisenseapi.com/services'; cli='curl'; apiFamily='Decide'; decisionsUrl='https://aisenseapi.com/services/v1/decide'; decisionsModel='rules'; docs='https://aisense.no/free-public-api-decide-api-endpoint' }
+    'nararouter' = @{ apiKeyEnv='NARAROUTER_API_KEY'; baseUrl='https://router.bynara.id/v1'; cli='curl'; apiFamily='Responses'; decisionsUrl=''; decisionsModel=''; docs='https://router.bynara.id/docs' }
 }
 
+# External catalogs: providers + direct harness models overlay after defaults.
+Invoke-HahaApplyProviderConfig
+Invoke-HahaApplyHarnessConfig
+
+# =============================================================================
 # Agent <-> decision/AI provider compatibility matrix. Explicit provider
 # overrides remain supported; defaults are recommendations only.
 $script:DecisionCompatibility = @{
@@ -306,10 +415,10 @@ $script:DecisionCompatibility = @{
     'codex' = @{ decisionProviders=@('openai'); aiProviders=@('openai'); defaultDecisionProvider='openai' }
     'copilot' = @{ decisionProviders=@('microsoft-copilot'); aiProviders=@('microsoft'); defaultDecisionProvider='microsoft-copilot' }
     'antigravity' = @{ decisionProviders=@('gemini'); aiProviders=@('google'); defaultDecisionProvider='gemini' }
-    'oh-my-pi' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
-    'opencode' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
-    'codewhale' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
-    'goose' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode'); defaultDecisionProvider='openrouter' }
+    'oh-my-pi' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost','nvidia','llamacpp'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode-zen'); defaultDecisionProvider='aisense' }
+    'opencode' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost','nvidia','llamacpp'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode-zen'); defaultDecisionProvider='aisense' }
+    'codewhale' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost','nvidia','llamacpp'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode-zen'); defaultDecisionProvider='aisense' }
+    'goose' = @{ decisionProviders=@('openrouter','opencode','aisense','bifrost','nvidia','llamacpp'); aiProviders=@('groq-hosted','openrouter','openrouter-nvidia','nvidia','enterprise-closed','enterprise-open','professional-open','opencode-zen'); defaultDecisionProvider='aisense' }
 }
 
 function Get-DecisionProvidersForAgent {
@@ -328,10 +437,12 @@ function Get-DecisionProviderIdForCatalogProvider {
     param([string]$Provider)
     switch ($Provider) {
         'anthropic' { return '' }
+        'opencode-zen' { return 'opencode' }
         'google' { return 'gemini' }
         'microsoft' { return 'microsoft-copilot' }
-        'nvidia' { return '' }
+        'nvidia' { return 'nvidia' }
         'groq' { return '' }
+        'nararouter' { return '' }
         default { return $Provider }
     }
 }
@@ -605,7 +716,6 @@ function Set-Config {
         [string]$DecisionProvider = '',
         [string]$DecisionAgent = 'goose',
         [string]$DecisionStrategy = 'goal-tree',
-        [string]$DecisionMode = 'off',
         [string]$DecisionServiceProvider = '',
         [string]$DecisionServiceModel = '',
         [string]$DecisionShipMinProbability = '0.95',
@@ -632,7 +742,6 @@ function Set-Config {
         decisionProvider         = [string]$DecisionProvider
         decisionAgent            = [string]$DecisionAgent
         decisionStrategy         = [string]$DecisionStrategy
-        decisionMode             = [string]$DecisionMode
         decisionServiceProvider  = [string]$DecisionServiceProvider
         decisionServiceModel     = [string]$DecisionServiceModel
         decisionShipMinProbability = [string]$DecisionShipMinProbability
@@ -850,7 +959,6 @@ function Get-Status {
     $decisionProvider = ''
     $decisionAgent = ''
     $decisionStrategy = ''
-    $decisionMode = ''
     $decisionServiceProvider = ''
     $decisionServiceModel = ''
     $decisionShipMinProbability = ''
@@ -890,7 +998,6 @@ function Get-Status {
         $decisionProvider = Coalesce $configObj['decisionProvider'] ''
         $decisionAgent = Coalesce $configObj['decisionAgent'] ''
         $decisionStrategy = Coalesce $configObj['decisionStrategy'] ''
-        $decisionMode = Coalesce $configObj['decisionMode'] ''
         $decisionServiceProvider = Coalesce $configObj['decisionServiceProvider'] ''
         $decisionServiceModel = Coalesce $configObj['decisionServiceModel'] ''
         $decisionShipMinProbability = Coalesce $configObj['decisionShipMinProbability'] ''
@@ -940,7 +1047,6 @@ function Get-Status {
         decisionProvider         = if ($decisionProvider) { $decisionProvider } else { $null }
         decisionAgent            = if ($decisionAgent) { $decisionAgent } else { $null }
         decisionStrategy         = if ($decisionStrategy) { $decisionStrategy } else { $null }
-        decisionMode             = if ($decisionMode) { $decisionMode } else { $null }
         decisionServiceProvider  = if ($decisionServiceProvider) { $decisionServiceProvider } else { $null }
         decisionServiceModel     = if ($decisionServiceModel) { $decisionServiceModel } else { $null }
         decisionShipMinProbability = if ($decisionShipMinProbability) { $decisionShipMinProbability } else { $null }
@@ -1449,11 +1555,7 @@ function Parse-ReviewerOutput {
 # The Decisions APIs return typed judgments and probabilities, never the
 # actionable written feedback Haha requires on REVISE. The generative reviewer
 # therefore remains responsible for feedback, confirmation and fallback.
-#
-# Modes:
-#   off    - default, exactly the current behaviour, no decision request
-#   shadow - call both, the existing reviewer decides, record agreement etc.
-#   hybrid - the typed judgment routes the review, conservatively
+# The provider is invoked directly as a callable service on every review.
 
 function Get-SessionConfigDict {
     param([string]$SessionId = 'default')
@@ -1558,14 +1660,11 @@ function Clear-MonitorCheckpoint {
 # --- DECISION SERVICE METADATA ----------------------------------------------
 
 function Save-DecisionServiceMetadata {
-    param([string]$SessionId = 'default', $ProviderResult = $null, [string]$Mode = 'off', [bool]$Agreement = $false, [string]$Outcome = '', [int]$LatencyMs = 0)
+    param([string]$SessionId = 'default', $ProviderResult = $null, [int]$LatencyMs = 0)
     if ($null -eq $ProviderResult) { return }
     Ensure-StateDir -SessionId $SessionId
     $obj = [ordered]@{
         schemaVersion = 1
-        mode          = $Mode
-        outcome       = $Outcome
-        agreement     = $Agreement
         latencyMs     = $LatencyMs
         result        = $ProviderResult
         recordedAt    = (Get-Date).ToString('o')
@@ -1621,7 +1720,10 @@ function Invoke-HahaMonitorStage {
     }
 
     $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $Guidelines -Stage 'monitor' -Iteration $Iteration -Hints $PendingHints
+    $monitorStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $normalized = Invoke-HahaDecisionProvider -Provider $settings.provider -Model $settings.model -Question (Get-HahaDecisionQuestion -Name 'monitor') -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
+    $monitorStopwatch.Stop()
+    try { Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -LatencyMs ([int]$monitorStopwatch.ElapsedMilliseconds) } catch { }
     $result.decision = $normalized
 
     $providerHints = @()
@@ -1648,7 +1750,7 @@ function Invoke-HahaMonitorStage {
     return $result
 }
 
-# --- GENERATIVE REVIEW (unchanged reviewer behaviour, reused by all modes) ---
+# --- GENERATIVE REVIEW (unchanged reviewer behaviour) ---
 
 function Invoke-GenerativeHahaReview {
     param(
@@ -1880,8 +1982,7 @@ function Run-Cli {
         Write-Host "  --monitor-model MODEL        Monitor model (default: `$env:HAHA_MONITOR_MODEL)"
         Write-Host "  --monitor-provider PROVIDER  Monitor provider (default: `$env:HAHA_MONITOR_PROVIDER)"
         Write-Host "  --monitor-agent AGENT        Monitor agent (default: `$env:HAHA_MONITOR_AGENT)"
-        Write-Host "  --decision-mode MODE         Decision provider layer: off, shadow or hybrid (default: `$env:HAHA_DECISION_MODE)"
-        Write-Host "  --decision-provider NAME     Decision provider: openai, azure-openai, gemini or microsoft-foundry"
+        Write-Host "  --decision-provider NAME     Decision provider: openai, azure-openai, gemini, microsoft-copilot, nvidia or microsoft-foundry"
         Write-Host "  --decision-model MODEL       Decision model or deployment name"
         Write-Host "  --decision-ship-min-probability N     SHIP probability threshold (default: 0.95)"
         Write-Host "  --decision-revise-min-probability N   REVISE probability threshold (default: 0.80)"
@@ -1914,7 +2015,6 @@ function Run-Cli {
     $monitorModel = $script:MonitorModel
     $monitorProvider = $script:MonitorProvider
     $monitorAgent = $script:MonitorAgent
-    $decisionMode = $script:DecisionServiceMode
     $decisionServiceProvider = $script:DecisionServiceProvider
     $decisionServiceModel = $script:DecisionServiceModel
     $decisionShipMinProbability = $script:DecisionShipMinProbability
@@ -1943,7 +2043,6 @@ function Run-Cli {
             '--reviewer-model'    { $reviewerModel = $cliArgs[$i+1]; $i++ }
             '--reviewer-provider' { $reviewerProvider = $cliArgs[$i+1]; $i++ }
             '--reviewer-agent'    { $reviewerAgent = $cliArgs[$i+1]; $cliAgentSet = $true; $i++ }
-            '--decision-mode'     { $decisionMode = $cliArgs[$i+1]; $i++ }
             '--decision-provider' { $decisionServiceProvider = $cliArgs[$i+1]; $i++ }
             '--decision-model'    { $decisionServiceModel = $cliArgs[$i+1]; $i++ }
             '--decision-ship-min-probability' { $decisionShipMinProbability = $cliArgs[$i+1]; $i++ }
@@ -2077,7 +2176,7 @@ function Run-Cli {
     Write-Host ""
 
     Set-Task -SessionId $sessionId -Task $task
-    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $true -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionMode $decisionMode -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
+    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $true -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
 
     $feedback = ''
     $maxIter = if ($maxIterations -eq -1) { [int]::MaxValue } else { $maxIterations }
@@ -2432,7 +2531,6 @@ function Handle-Initialize {
     $decisionProvider = Coalesce (Coalesce $paramsObj['decisionProvider'] $paramsObj['decision_provider']) $script:DecisionProvider
     $decisionAgent = Coalesce (Coalesce $paramsObj['decisionAgent'] $paramsObj['decision_agent']) $script:DecisionAgent
     $decisionStrategy = Coalesce (Coalesce $paramsObj['decisionStrategy'] $paramsObj['decision_strategy']) $script:DecisionStrategy
-    $decisionMode = Coalesce (Coalesce $paramsObj['decisionMode'] $paramsObj['decision_mode']) $script:DecisionServiceMode
     $decisionServiceProvider = Coalesce (Coalesce $paramsObj['decisionServiceProvider'] (Coalesce $paramsObj['decisionApiProvider'] $paramsObj['decision_api_provider'])) $script:DecisionServiceProvider
     $decisionServiceModel = Coalesce (Coalesce $paramsObj['decisionServiceModel'] (Coalesce $paramsObj['decisionApiModel'] $paramsObj['decision_api_model'])) $script:DecisionServiceModel
     $decisionShipMinProbability = Coalesce (Coalesce $paramsObj['decisionShipMinProbability'] $paramsObj['decision_ship_min_probability']) $script:DecisionShipMinProbability
@@ -2449,7 +2547,7 @@ function Handle-Initialize {
     }
 
     Set-Task -SessionId $sessionId -Task $task
-    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -DecisionMode $decisionMode -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
+    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
     $validation = JsonToDict (Test-CrossModel -SessionId $sessionId)
     $status = Get-Status -SessionId $sessionId -MaxIterations $maxIterations
     $result = [ordered]@{
@@ -2790,7 +2888,6 @@ function Handle-GetConfig {
             decisionProvider         = Coalesce $configObj['decisionProvider'] ''
             decisionAgent            = Coalesce $configObj['decisionAgent'] ''
             decisionStrategy         = Coalesce $configObj['decisionStrategy'] ''
-            decisionMode             = Coalesce $configObj['decisionMode'] ''
             decisionServiceProvider  = Coalesce $configObj['decisionServiceProvider'] ''
             decisionServiceModel     = Coalesce $configObj['decisionServiceModel'] ''
             decisionShipMinProbability = Coalesce $configObj['decisionShipMinProbability'] ''
@@ -2867,7 +2964,6 @@ function Handle-Run {
     $decisionProvider = Coalesce (Coalesce $paramsObj['decisionProvider'] $paramsObj['decision_provider']) $script:DecisionProvider
     $decisionAgent = Coalesce (Coalesce $paramsObj['decisionAgent'] $paramsObj['decision_agent']) $script:DecisionAgent
     $decisionStrategy = Coalesce (Coalesce $paramsObj['decisionStrategy'] $paramsObj['decision_strategy']) $script:DecisionStrategy
-    $decisionMode = Coalesce (Coalesce $paramsObj['decisionMode'] $paramsObj['decision_mode']) $script:DecisionServiceMode
     $decisionServiceProvider = Coalesce (Coalesce $paramsObj['decisionServiceProvider'] (Coalesce $paramsObj['decisionApiProvider'] $paramsObj['decision_api_provider'])) $script:DecisionServiceProvider
     $decisionServiceModel = Coalesce (Coalesce $paramsObj['decisionServiceModel'] (Coalesce $paramsObj['decisionApiModel'] $paramsObj['decision_api_model'])) $script:DecisionServiceModel
     $decisionShipMinProbability = Coalesce (Coalesce $paramsObj['decisionShipMinProbability'] $paramsObj['decision_ship_min_probability']) $script:DecisionShipMinProbability
@@ -2898,7 +2994,7 @@ function Handle-Run {
     }
 
     Set-Task -SessionId $sessionId -Task $task
-    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -DecisionMode $decisionMode -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
+    Set-Config -SessionId $sessionId -WorkerModel $workerModel -WorkerProvider $workerProvider -ReviewerModel $reviewerModel -ReviewerProvider $reviewerProvider -MaxIterations $maxIterations -CrossModelEnforced $crossModelEnforced -WorkerAgent $workerAgent -ReviewerAgent $reviewerAgent -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines -MonitorModel $monitorModel -MonitorProvider $monitorProvider -MonitorAgent $monitorAgent -InitialBackoff $initialBackoff -ThrottleDelay $throttleDelay -MaxRetries $maxRetries -DecisionModel $decisionModel -DecisionProvider $decisionProvider -DecisionAgent $decisionAgent -DecisionStrategy $decisionStrategy -DecisionServiceProvider $decisionServiceProvider -DecisionServiceModel $decisionServiceModel -DecisionShipMinProbability $decisionShipMinProbability -DecisionReviseMinProbability $decisionReviseMinProbability -DecisionTimeoutSeconds $decisionTimeoutSeconds
 
     if ($enableAdaptive) {
         if (-not $script:AdaptiveOrders.ContainsKey($adaptiveStrategy)) {

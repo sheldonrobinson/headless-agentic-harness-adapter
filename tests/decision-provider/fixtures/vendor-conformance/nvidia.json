@@ -1,0 +1,18 @@
+{
+  "provider": "nvidia",
+  "model": "perplexity-ai/pplx-decider-v1.3",
+  "apiKeyEnv": "NVIDIA_API_KEY",
+  "endpoint": "https://integrate.api.nvidia.com/v1/systemone",
+  "authHeader": "Authorization: Bearer ",
+  "bodyAssertions": [
+    { "path": ".model", "expected": "perplexity-ai/pplx-decider-v1.3" },
+    { "path": ".questions | type", "expected": "object" },
+    { "path": ".questions.haha_review.type", "expected": "choice" },
+    { "path": ".questions.haha_review.criteria | type", "expected": "object" },
+    { "path": ".questions.haha_review.criteria | has(\"ship\")", "expected": "true" },
+    { "path": ".questions.haha_review.criteria.ship", "expected": "All acceptance criteria are supported by the supplied evidence; no revision is needed" },
+    { "path": ".questions.haha_review.criteria | length", "expected": "3" },
+    { "path": ".state | type", "expected": "string" },
+    { "path": ".input", "expected": null }
+  ]
+}

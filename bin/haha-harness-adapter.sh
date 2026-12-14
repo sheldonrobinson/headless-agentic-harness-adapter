@@ -140,7 +140,6 @@ invoke_haha_harness_adapter_run() {
     local _ra_dp="${HAHA_GOAL_DECISION_PROVIDER:-}"
     local _ra_da="${HAHA_GOAL_DECISION_AGENT:-goose}"
     local _ra_ds="${HAHA_GOAL_DECISION_STRATEGY:-goal-tree}"
-    local _ra_ds_mode="${HAHA_DECISION_MODE:-off}"
     local _ra_ds_provider="${HAHA_DECISION_PROVIDER:-}"
     local _ra_ds_model="${HAHA_DECISION_MODEL:-}"
     local _ra_ds_ship="${HAHA_DECISION_SHIP_MIN_PROBABILITY:-0.95}"
@@ -152,7 +151,7 @@ invoke_haha_harness_adapter_run() {
     set_config "${_ra_session}" "${_ra_wm}" "${_ra_wp}" "${_ra_rm}" "${_ra_rp}" "${_ra_max_iter}" "true" \
         "${_ra_agent}" "${_ra_agent}" "${_ra_wg}" "${_ra_rg}" "${_ra_mm}" "${_ra_mp}" "${_ra_agent}" \
         "${_ra_backoff}" "${_ra_throttle}" "${_ra_retries}" "${_ra_dm}" "${_ra_dp}" "${_ra_da}" "${_ra_ds}" \
-        "${_ra_ds_mode}" "${_ra_ds_provider}" "${_ra_ds_model}" "${_ra_ds_ship}" "${_ra_ds_revise}" \
+        "${_ra_ds_provider}" "${_ra_ds_model}" "${_ra_ds_ship}" "${_ra_ds_revise}" \
         "${_ra_ds_timeout}" >/dev/null 2>&1 || true
 
     if [ -z "$(get_config "${_ra_session}")" ]; then

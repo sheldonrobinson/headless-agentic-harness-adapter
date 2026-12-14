@@ -4,9 +4,9 @@
     {
       "provider": "aisense",
       "decisionProvider": "aisense",
-      "apiKeyEnv": "",
+      "apiKeyEnv": "AISENSE_API_KEY",
       "baseUrl": "https://aisenseapi.com/services",
-      "cli": "jev-cli",
+      "cli": "curl",
       "apiFamily": "Decide",
       "decisionsUrl": "https://aisenseapi.com/services/v1/decide",
       "decisionsModel": "rules",
@@ -30,8 +30,8 @@
       "baseUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}",
       "cli": "codewhale",
       "apiFamily": "Completions",
-      "decisionsUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}/decisions",
-      "decisionsModel": "vllm-sr/d3-mini",
+      "decisionsUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}/v1/systemone",
+      "decisionsModel": "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0",
       "docs": "https://docs.getbifrost.ai/"
     },
     {
@@ -57,25 +57,47 @@
       "docs": "https://console.groq.com/docs/"
     },
     {
+      "provider": "llamacpp",
+      "decisionProvider": "llamacpp",
+      "apiKeyEnv": "LLAMA_API_KEY",
+      "baseUrl": "http://${LLAMA_HOST}:${LLAMA_PORT}",
+      "cli": "curl",
+      "apiFamily": "SystemOne",
+      "decisionsUrl": "http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone",
+      "decisionsModel": "LiquidAI/d1-Omni-2B-GGUF:Q8_0",
+      "docs": "https://github.com/ggml-org/llama.cpp/tree/master/tools/server"
+    },
+    {
       "provider": "microsoft",
       "decisionProvider": "microsoft-copilot",
       "apiKeyEnv": "COPILOT_GITHUB_TOKEN",
       "baseUrl": "http://api.individual.githubcopilot.com",
       "cli": "copilot",
-      "apiFamily": "SystemOne",
-      "decisionsUrl": "http://api.individual.githubcopilot.com/v1/systemone",
+      "apiFamily": "Response",
+      "decisionsUrl": "http://api.individual.githubcopilot.com/v1/decisions",
       "decisionsModel": "microsoft-decision-1.1",
       "docs": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
     },
     {
-      "provider": "nvidia",
+      "provider": "nararouter",
       "decisionProvider": null,
+      "apiKeyEnv": "NARAROUTER_API_KEY",
+      "baseUrl": "https://router.bynara.id/v1",
+      "cli": "curl",
+      "apiFamily": "Responses",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://router.bynara.id/docs"
+    },
+    {
+      "provider": "nvidia",
+      "decisionProvider": "nvidia",
       "apiKeyEnv": "NVIDIA_API_KEY",
       "baseUrl": "https://integrate.api.nvidia.com/v1",
       "cli": "codewhale",
       "apiFamily": "Completions",
-      "decisionsUrl": "",
-      "decisionsModel": "",
+      "decisionsUrl": "https://integrate.api.nvidia.com/v1/systemone",
+      "decisionsModel": "perplexity-ai/pplx-decider-v1.3",
       "docs": "https://build.nvidia.com/"
     },
     {
@@ -97,6 +119,17 @@
       "cli": "opencode",
       "apiFamily": "Inference",
       "decisionsUrl": "https://opencode.ai/inference/systemone/v1/systemone",
+      "decisionsModel": "jev-1.13-free",
+      "docs": "https://opencode.ai/docs/api"
+    },
+    {
+      "provider": "opencode-zen",
+      "decisionProvider": "opencode",
+      "apiKeyEnv": "OPENCODE_API_KEY",
+      "baseUrl": "https://opencode.ai/zen/v1",
+      "cli": "opencode",
+      "apiFamily": "Inference",
+      "decisionsUrl": "https://opencode.ai/zen/v1/systemone",
       "decisionsModel": "jev-1.13-free",
       "docs": "https://opencode.ai/docs/api"
     },
@@ -126,51 +159,131 @@
   "decisionCompatibility": [
     {
       "agent": "antigravity",
-      "decisionProviders": ["gemini"],
-      "aiProviders": ["google"],
+      "decisionProviders": [
+        "gemini"
+      ],
+      "aiProviders": [
+        "google"
+      ],
       "defaultDecisionProvider": "gemini"
     },
     {
       "agent": "claude-code",
-      "decisionProviders": ["typesafe"],
-      "aiProviders": ["anthropic"],
+      "decisionProviders": [
+        "typesafe"
+      ],
+      "aiProviders": [
+        "anthropic"
+      ],
       "defaultDecisionProvider": "typesafe"
     },
     {
       "agent": "codewhale",
-      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
-      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
-      "defaultDecisionProvider": "openrouter"
+      "decisionProviders": [
+        "openrouter",
+        "opencode",
+        "aisense",
+        "bifrost",
+        "nvidia",
+        "llamacpp"
+      ],
+      "aiProviders": [
+        "groq-hosted",
+        "openrouter",
+        "openrouter-nvidia",
+        "nvidia",
+        "enterprise-closed",
+        "enterprise-open",
+        "professional-open",
+        "opencode-zen"
+      ],
+      "defaultDecisionProvider": "aisense"
     },
     {
       "agent": "codex",
-      "decisionProviders": ["openai"],
-      "aiProviders": ["openai"],
+      "decisionProviders": [
+        "openai"
+      ],
+      "aiProviders": [
+        "openai"
+      ],
       "defaultDecisionProvider": "openai"
     },
     {
       "agent": "copilot",
-      "decisionProviders": ["microsoft-copilot"],
-      "aiProviders": ["microsoft"],
+      "decisionProviders": [
+        "microsoft-copilot"
+      ],
+      "aiProviders": [
+        "microsoft"
+      ],
       "defaultDecisionProvider": "microsoft-copilot"
     },
     {
       "agent": "goose",
-      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
-      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
-      "defaultDecisionProvider": "openrouter"
+      "decisionProviders": [
+        "openrouter",
+        "opencode",
+        "aisense",
+        "bifrost",
+        "nvidia",
+        "llamacpp"
+      ],
+      "aiProviders": [
+        "groq-hosted",
+        "openrouter",
+        "openrouter-nvidia",
+        "nvidia",
+        "enterprise-closed",
+        "enterprise-open",
+        "professional-open",
+        "opencode-zen"
+      ],
+      "defaultDecisionProvider": "aisense"
     },
     {
       "agent": "opencode",
-      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
-      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
-      "defaultDecisionProvider": "openrouter"
+      "decisionProviders": [
+        "openrouter",
+        "opencode",
+        "aisense",
+        "bifrost",
+        "nvidia",
+        "llamacpp"
+      ],
+      "aiProviders": [
+        "groq-hosted",
+        "openrouter",
+        "openrouter-nvidia",
+        "nvidia",
+        "enterprise-closed",
+        "enterprise-open",
+        "professional-open",
+        "opencode-zen"
+      ],
+      "defaultDecisionProvider": "aisense"
     },
     {
       "agent": "oh-my-pi",
-      "decisionProviders": ["openrouter", "opencode", "aisense", "bifrost"],
-      "aiProviders": ["groq-hosted", "openrouter", "openrouter-nvidia", "nvidia", "enterprise-closed", "enterprise-open", "professional-open", "opencode"],
-      "defaultDecisionProvider": "openrouter"
+      "decisionProviders": [
+        "openrouter",
+        "opencode",
+        "aisense",
+        "bifrost",
+        "nvidia",
+        "llamacpp"
+      ],
+      "aiProviders": [
+        "groq-hosted",
+        "openrouter",
+        "openrouter-nvidia",
+        "nvidia",
+        "enterprise-closed",
+        "enterprise-open",
+        "professional-open",
+        "opencode-zen"
+      ],
+      "defaultDecisionProvider": "aisense"
     }
   ]
 }

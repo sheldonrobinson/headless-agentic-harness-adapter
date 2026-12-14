@@ -36,7 +36,7 @@ assert_contains() {
     esac
 }
 
-SETTINGS=$(dp_get_settings '{"decisionMode":"shadow"}')
+SETTINGS=$(dp_get_settings '{}')
 
 norm() {
     # norm <provider> <model> <question> <options> <fixture>
@@ -122,6 +122,51 @@ if dp_test_base_url "http://127.0.0.1:8080/v1"; then
 else
     FAIL=$((FAIL + 1)); echo "  FAIL loopback http base url rejected"
 fi
+# Regression: a host merely starting with "127." is NOT loopback.
+if dp_test_base_url "http://127.evil.com"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL 127-prefixed hostname accepted"
+else
+    PASS=$((PASS + 1)); echo "  ok   127-prefixed hostname rejected"
+fi
+if dp_test_base_url "http://127.0.0.1.evil.com"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL 127.0.0.1-prefixed hostname accepted"
+else
+    PASS=$((PASS + 1)); echo "  ok   127.0.0.1-prefixed hostname rejected"
+fi
+# Private-network HTTP is opt-in only.
+if dp_test_base_url "http://192.168.88.28:8080/v1/decisions"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL private http accepted without opt-in"
+else
+    PASS=$((PASS + 1)); echo "  ok   private http rejected without opt-in"
+fi
+_saved_priv="${HAHA_DECISION_ALLOW_PRIVATE_HTTP:-}"
+export HAHA_DECISION_ALLOW_PRIVATE_HTTP="true"
+if dp_test_base_url "http://192.168.88.28:8080/v1/decisions"; then
+    PASS=$((PASS + 1)); echo "  ok   private http accepted with opt-in"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL private http rejected with opt-in"
+fi
+if dp_test_base_url "http://172.31.255.254/v1/decisions"; then
+    PASS=$((PASS + 1)); echo "  ok   172.31 boundary accepted with opt-in"
+else
+    FAIL=$((FAIL + 1)); echo "  FAIL 172.31 boundary rejected with opt-in"
+fi
+if dp_test_base_url "http://172.32.0.1/v1/decisions"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL public http accepted with opt-in"
+else
+    PASS=$((PASS + 1)); echo "  ok   public http rejected even with opt-in"
+fi
+if dp_test_base_url "http://010.0.0.1/v1/decisions"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL zero-padded private host accepted"
+else
+    PASS=$((PASS + 1)); echo "  ok   zero-padded private host rejected"
+fi
+if [ -n "${_saved_priv}" ]; then export HAHA_DECISION_ALLOW_PRIVATE_HTTP="${_saved_priv}"; else unset HAHA_DECISION_ALLOW_PRIVATE_HTTP; fi
+if dp_test_base_url "http://192.168.88.28:8080/v1/decisions"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL private http accepted after opt-in removed"
+else
+    PASS=$((PASS + 1)); echo "  ok   private http rejected after opt-in removed"
+fi
 
 # 9. Request body shapes per provider
 BODY=$(dp_request_body "openai" "gpt-6-luna" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
@@ -129,8 +174,9 @@ assert_eq "openai body has input" "t" "$(printf '%s' "${BODY}" | jq -r '.input |
 assert_eq "openai body question type" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
 assert_eq "openai body choices count" "3" "$(printf '%s' "${BODY}" | jq -r '.questions[0].choices | length')"
 BODY=$(dp_request_body "gemini" "gemini-decision-1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
-assert_eq "gemini body question map" "choice" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].type')"
-assert_eq "gemini body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].criteria | keys | length')"
+assert_eq "gemini body uses questions array" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
+assert_eq "gemini body choices count" "3" "$(printf '%s' "${BODY}" | jq -r '.questions[0].choices | length')"
+assert_eq "gemini body has input" "t" "$(printf '%s' "${BODY}" | jq -r '.input | fromjson | .task')"
 BODY=$(dp_request_body "microsoft-foundry" "Microsoft-Decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
 assert_eq "foundry body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
 
@@ -203,34 +249,80 @@ assert_eq "retry delay default" "1" "$(dp_retry_delay "")"
 assert_eq "retry delay honours retry-after" "3" "$(dp_retry_delay "3")"
 assert_eq "retry delay ignores garbage retry-after" "1" "$(dp_retry_delay "soon")"
 
-# OpenRouter / OpenCode / Bifrost / TypeSafe / AISense adapters.
+# OpenRouter / OpenCode / NVIDIA / Bifrost / TypeSafe / AISense adapters.
+unset NVIDIA_DECISIONS_BASE_URL NVIDIA_API_KEY
 assert_eq "openrouter base url" "https://openrouter.ai/api/alpha" "$(dp_resolve_base_url openrouter)"
 assert_eq "openrouter decisions uri" "https://openrouter.ai/api/alpha/decisions" "$(dp_request_uri openrouter "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url openrouter)")"
 assert_eq "opencode systemone uri" "https://opencode.ai/inference/systemone/v1/systemone" "$(dp_request_uri opencode "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url opencode)")"
+assert_eq "nvidia base url" "https://integrate.api.nvidia.com/v1" "$(dp_resolve_base_url nvidia)"
+assert_eq "nvidia systemone uri" "https://integrate.api.nvidia.com/v1/systemone" "$(dp_request_uri nvidia "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url nvidia)")"
 assert_eq "typesafe systemone uri" "https://api.typesafe.ai/v1/systemone" "$(dp_request_uri typesafe "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url typesafe)")"
 assert_eq "aisense decide uri" "https://aisenseapi.com/services/v1/decide" "$(dp_request_uri aisense "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url aisense)")"
+BIFROST_BASE_URL=https://bifrost.local:8080
+export BIFROST_BASE_URL
+assert_eq "bifrost systemone uri" "https://bifrost.local:8080/v1/systemone" "$(dp_request_uri bifrost "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url bifrost)")"
+unset BIFROST_BASE_URL
+BODY=$(dp_request_body "bifrost" "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "bifrost body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+assert_eq "bifrost body has instructions" "true" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '(.questions[$q].instructions // "") | length > 0')"
+BODY=$(dp_request_body "llamacpp" "LiquidAI/d1-Omni-2B-GGUF:Q8_0" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "llamacpp body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+assert_eq "llamacpp body has instructions" "true" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '(.questions[$q].instructions // "") | length > 0')"
+OC_BODY=$(dp_request_body "opencode" "jev-1.13-free" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "opencode body omits instructions" "null" "$(printf '%s' "${OC_BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].instructions')"
+assert_eq "llamacpp systemone uri" "http://localhost:8080/v1/systemone" "$(dp_request_uri llamacpp "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url llamacpp)")"
+SETTINGS=$(HAHA_DECISION_PROVIDER=llamacpp dp_get_settings null)
+assert_eq "llamacpp default model" "LiquidAI/d1-Omni-2B-GGUF:Q8_0" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
+assert_eq "llamacpp compatible with goose default" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.compatible')"
+unset BIFROST_BASE_URL
 BODY=$(dp_request_body "openrouter" "perplexity/pplx-decider-v1.3:free" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
-assert_eq "openrouter body uses questions array" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
+assert_eq "openrouter body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+assert_eq "openrouter body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].criteria | keys | length')"
+assert_eq "openrouter body omits decisions input" "null" "$(printf '%s' "${BODY}" | jq -r '.input')"
 BODY=$(dp_request_body "opencode" "jev-1.13-free" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
 assert_eq "opencode body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
 assert_eq "opencode body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].criteria | keys | length')"
+BODY=$(dp_request_body "nvidia" "perplexity-ai/pplx-decider-v1.3" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
+assert_eq "nvidia body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+assert_eq "nvidia body criteria keys" "3" "$(printf '%s' "${BODY}" | jq -r --arg q "${DP_REVIEW_QUESTION}" '.questions[$q].criteria | keys | length')"
+assert_eq "nvidia body omits decisions input" "null" "$(printf '%s' "${BODY}" | jq -r '.input')"
 SETTINGS=$(HAHA_DECISION_PROVIDER=openrouter dp_get_settings null)
 assert_eq "openrouter default model" "perplexity/pplx-decider-v1.3:free" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 assert_eq "openrouter supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=nvidia dp_get_settings null)
+assert_eq "nvidia default model" "perplexity-ai/pplx-decider-v1.3" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
+assert_eq "nvidia display name" "NVIDIA" "$(printf '%s' "${SETTINGS}" | jq -r '.displayName')"
+assert_eq "nvidia supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
+# Regression: nvidia is compatible with the goose-family agents.
+assert_eq "nvidia compatible with goose default" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.compatible')"
+# Invalid thresholds fall back to defaults (incl. exponent/range/negative forms).
+SETTINGS=$(HAHA_DECISION_PROVIDER=openrouter HAHA_DECISION_SHIP_MIN_PROBABILITY="1e3" HAHA_DECISION_REVISE_MIN_PROBABILITY="-0.5" HAHA_DECISION_TIMEOUT_SECONDS="abc" dp_get_settings null)
+assert_eq "exponent ship threshold falls back" "0.95" "$(printf '%s' "${SETTINGS}" | jq -r '.shipMinProbability')"
+assert_eq "negative revise threshold falls back" "0.80" "$(printf '%s' "${SETTINGS}" | jq -r '.reviseMinProbability')"
+assert_eq "non-numeric timeout falls back" "30" "$(printf '%s' "${SETTINGS}" | jq -r '.timeoutSeconds')"
+SETTINGS=$(HAHA_DECISION_PROVIDER=openrouter HAHA_DECISION_SHIP_MIN_PROBABILITY="1.5" dp_get_settings null)
+assert_eq "out-of-range ship threshold falls back" "0.95" "$(printf '%s' "${SETTINGS}" | jq -r '.shipMinProbability')"
+assert_eq "nvidia no credential sends no auth header" "" "$(dp_request_headers nvidia | grep -i '^authorization:' | head -n 1 || true)"
+NVIDIA_API_KEY=nvidia-test-key
+export NVIDIA_API_KEY
+assert_eq "nvidia bearer auth" "Bearer nvidia-test-key" "$(dp_request_headers nvidia | grep -i '^authorization:' | head -n 1 | sed 's/^[Aa]uthorization:[[:space:]]*//')"
+unset NVIDIA_API_KEY
 SETTINGS=$(HAHA_DECISION_PROVIDER=aisense dp_get_settings null)
 assert_eq "aisense supported" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
 
 # HAHA env configures the provider; aliases normalize.
-SETTINGS=$(HAHA_DECISION_PROVIDER=google dp_get_settings '{"decisionMode":"shadow"}')
+SETTINGS=$(HAHA_DECISION_PROVIDER=google dp_get_settings '{}')
 assert_eq "haha env wins and google normalizes" "gemini" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
-SETTINGS=$(HAHA_DECISION_PROVIDER=microsoft dp_get_settings '{"decisionMode":"shadow"}')
+SETTINGS=$(HAHA_DECISION_PROVIDER=microsoft dp_get_settings '{}')
 assert_eq "microsoft alias maps to copilot" "microsoft-copilot" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
 assert_eq "alias is preserved for diagnostics" "microsoft" "$(printf '%s' "${SETTINGS}" | jq -r '.alias')"
 assert_eq "normalizedProvider mirrors provider" "microsoft-copilot" "$(printf '%s' "${SETTINGS}" | jq -r '.normalizedProvider')"
 assert_eq "copilot default model" "microsoft-decision-1.1" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
-assert_eq "copilot endpoint" "http://api.individual.githubcopilot.com/v1/systemone" "$(dp_request_uri microsoft-copilot "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url microsoft-copilot)")"
+assert_eq "copilot endpoint" "http://api.individual.githubcopilot.com/v1/decisions" "$(dp_request_uri microsoft-copilot "${DP_REVIEW_QUESTION}" "$(dp_resolve_base_url microsoft-copilot)")"
 BODY=$(dp_request_body "microsoft-copilot" "microsoft-decision-1.1" "${DP_REVIEW_QUESTION}" "${DP_REVIEW_OPTIONS}" '{"task":"t"}')
-assert_eq "copilot body uses state" "t" "$(printf '%s' "${BODY}" | jq -r '.state | fromjson | .task')"
+assert_eq "copilot body uses questions array" "choice" "$(printf '%s' "${BODY}" | jq -r '.questions[0].type')"
+assert_eq "copilot body has three choices" "3" "$(printf '%s' "${BODY}" | jq -r '.questions[0].choices | length')"
+assert_eq "copilot body embeds input" "t" "$(printf '%s' "${BODY}" | jq -r '.input | fromjson | .task')"
 
 # Copilot credential precedence:
 #   MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN -> GITHUB_TOKEN -> GH_TOKEN
@@ -255,17 +347,17 @@ assert_eq "copilot MICROSOFT_COPILOT_API_KEY outranks GITHUB_TOKEN" "Bearer api-
     "$(GITHUB_TOKEN=github-token-value dp_request_headers microsoft-copilot | grep -i '^authorization:' | head -n 1 | sed 's/^[Aa]uthorization:[[:space:]]*//')"
 unset MICROSOFT_COPILOT_API_KEY GITHUB_TOKEN
 
-SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')
+SETTINGS=$(dp_get_settings '{"workerAgent":"codex"}')
 assert_eq "matrix auto provider for codex" "openai" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
-SETTINGS=$(HAHA_DECISION_AUTO_PROVIDER=false dp_get_settings '{"decisionMode":"shadow","workerAgent":"codex"}')
+SETTINGS=$(HAHA_DECISION_AUTO_PROVIDER=false dp_get_settings '{"workerAgent":"codex"}')
 assert_eq "auto provider can be disabled" "" "$(printf '%s' "${SETTINGS}" | jq -r '.provider')"
-SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","decisionServiceProvider":"aisense"}')
+SETTINGS=$(dp_get_settings '{"decisionServiceProvider":"aisense"}')
 assert_eq "aisense defaults to rules model" "rules" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 assert_eq "aisense supported by default" "true" "$(printf '%s' "${SETTINGS}" | jq -r '.supported')"
 assert_eq "aisense fallback reason empty" "" "$(printf '%s' "${SETTINGS}" | jq -r '.fallbackReason')"
 
-SETTINGS=$(dp_get_settings '{"decisionMode":"shadow","decisionServiceProvider":"bifrost"}')
-assert_eq "bifrost default model" "vllm-sr/d3-mini" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
+SETTINGS=$(dp_get_settings '{"decisionServiceProvider":"bifrost"}')
+assert_eq "bifrost default model" "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]

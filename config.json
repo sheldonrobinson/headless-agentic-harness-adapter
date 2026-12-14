@@ -1,0 +1,364 @@
+{
+  "$comment": "Canonical configuration for the Ralph Wiggum Loop (haha) engine. The 'session' object mirrors the engine state config.json schema written by Haha_set_config, so it can be applied verbatim. The 'providers', 'modelFamilies' and 'harnessModels' sections are loaded by both engines as per-key overlays on the built-in catalogs (HAHA_CONFIG env path, else this file; absent file = built-in defaults). 'harnesses' documents each agent harness CLI and where its native configuration lives so it can be configured from this single JSON. Secrets are referenced by env-var NAME only, never values.",
+  "schemaVersion": 2,
+  "session": {
+    "workerModel": "",
+    "workerProvider": "",
+    "workerAgent": "goose",
+    "reviewerModel": "",
+    "reviewerProvider": "",
+    "reviewerAgent": "goose",
+    "monitorModel": "",
+    "monitorProvider": "",
+    "monitorAgent": "goose",
+    "decisionModel": "",
+    "decisionProvider": "",
+    "decisionAgent": "goose",
+    "decisionStrategy": "goal-tree",
+    "decisionServiceProvider": "aisense",
+    "decisionServiceModel": "",
+    "decisionShipMinProbability": "0.95",
+    "decisionReviseMinProbability": "0.80",
+    "decisionTimeoutSeconds": "30",
+    "maxIterations": 10,
+    "initialBackoff": 5,
+    "throttleDelay": 0,
+    "maxRetries": 3,
+    "crossModelReviewEnforced": true,
+    "workGuidelines": "",
+    "reviewGuidelines": ""
+  },
+  "harnesses": {
+    "goose": {
+      "cli": "goose",
+      "agent": "goose",
+      "description": "Goose (Block) agent harness",
+      "nativeConfig": {
+        "format": "yaml",
+        "path": "~/.config/goose/config.yaml (Windows: %APPDATA%\\Block\\goose\\config\\config.yaml)",
+        "keys": {
+          "GOOSE_MODEL": "model id for the session",
+          "GOOSE_PROVIDER": "provider key for the model backend"
+        },
+        "notes": "Extensions/platform tools are toggled under `extensions:` in config.yaml; provider credentials live in secrets.yaml beside it (never in this file)."
+      }
+    },
+    "codewhale": {
+      "cli": "codewhale",
+      "agent": "codewhale",
+      "description": "Codewhale agent harness",
+      "nativeConfig": {
+        "format": "toml",
+        "path": "~/.codewhale/config.toml",
+        "keys": {
+          "provider": "deepseek | nvidia-nim | openrouter | custom | ...",
+          "default_text_model": "default model id for the provider",
+          "reasoning_effort": "auto | off | low | medium | high | max"
+        },
+        "notes": "Bifrost has no built-in Codewhale route id; use a [providers.custom] table with base_url for LAN gateways. Credentials via `codewhale auth set` or provider env vars (e.g. NVIDIA_API_KEY, OPENROUTER_API_KEY)."
+      }
+    },
+    "oh-my-pi": {
+      "cli": "omp",
+      "agent": "oh-my-pi",
+      "description": "oh-my-pi (omp) agent harness",
+      "nativeConfig": {
+        "format": "json+yaml",
+        "path": "~/.omp/agent/config.yml (modelRoles) + ~/.omp/agent/settings.json",
+        "keys": {
+          "modelRoles.default": "default model, optionally provider/model (e.g. openrouter/free)",
+          "defaultThinkingLevel": "auto"
+        },
+        "cliFlags": "--model=<id> (fuzzy or provider/model), --provider=<id>, --api-key=<env-resolved>, -p (print mode)",
+        "notes": "Credentials resolve from provider env vars (e.g. OPENROUTER_API_KEY, OPENCODE_API_KEY, NVIDIA_API_KEY) or the omp auth store (`omp auth`)."
+      }
+    },
+    "opencode": {
+      "cli": "opencode",
+      "agent": "opencode",
+      "description": "OpenCode agent harness",
+      "nativeConfig": {
+        "format": "json",
+        "path": "~/.config/opencode/opencode.json",
+        "keys": {
+          "provider.<id>.options.baseURL": "REST base, e.g. https://opencode.ai/zen/v1 or https://opencode.ai/inference/v1",
+          "model": "provider/model, e.g. opencode/big-pickle"
+        },
+        "notes": "Auth via OPENCODE_API_KEY (or opencode login for OAuth-backed providers)."
+      }
+    },
+    "copilot": {
+      "cli": "copilot",
+      "agent": "copilot",
+      "description": "GitHub Copilot CLI harness",
+      "nativeConfig": {
+        "format": "json",
+        "path": "~/.copilot/settings.json (user settings via `copilot config <key> [value]`; ~/.copilot/config.json is managed state, do not edit)",
+        "keys": {
+          "--model": "model id or 'auto' (CLI flag; persisted with `copilot config`)",
+          "--agent": "custom agent id",
+          "--mode": "interactive | plan | autopilot"
+        },
+        "notes": "Auth via `copilot login`. Decision inference: `-p --decision boolean|choice`."
+      }
+    },
+    "codex": {
+      "cli": "codex",
+      "agent": "codex",
+      "description": "Muse harness",
+      "nativeConfig": {
+        "format": "toml",
+        "path": "~/.codex/config.toml",
+        "keys": {
+          "model": "model id, e.g. gpt-6-luna",
+          "model_reasoning_effort": "low | medium | high | xhigh | max",
+          "windows.sandbox": "elevated | unelevated"
+        },
+        "notes": "Auth via `codex login` (ChatGPT OAuth) or OPENAI_API_KEY."
+      }
+    },
+    "antigravity": {
+      "cli": "agy",
+      "agent": "antigravity",
+      "description": "Antigravity CLI harness",
+      "nativeConfig": {
+        "format": "cli-flags",
+        "path": "none (flag-driven; no persisted settings file)",
+        "keys": {
+          "--model": "model for the current CLI session",
+          "--agent": "agent for the current CLI session",
+          "--mode": "accept-edits | auto | plan",
+          "--effort": "none | low | medium | high | xhigh | max"
+        },
+        "notes": "Configuration is per-invocation via flags."
+      }
+    },
+    "claude-code": {
+      "cli": "claude",
+      "agent": "claude-code",
+      "description": "Claude Code harness",
+      "nativeConfig": {
+        "format": "json",
+        "path": "~/.claude/settings.json",
+        "keys": {
+          "modelSettings.<model>.effortLevel": "per-model reasoning effort, e.g. low"
+        },
+        "notes": "Auth via ANTHROPIC_API_KEY or claude login."
+      }
+    }
+  },
+  "modelFamilies": {
+    "groq-hosted": {
+      "providers": ["bifrost", "groq"],
+      "tiers": { "ultra": "openai/gpt-oss-120b", "pro": "qwen/qwen3.8-27b", "lite": "openai/gpt-oss-20b" }
+    },
+    "nararouter": {
+      "providers": ["bifrost", "nararouter"],
+      "tiers": { "ultra": "glm-5.3-flash-free", "pro": "muse-ember-1.1-free", "lite": "mistral-medium-free" }
+    },
+    "openrouter": {
+      "providers": ["bifrost", "openrouter"],
+      "tiers": { "ultra": "meta/muse-ember-1.1:free", "pro": "recursive/flint-v1.1:free", "lite": "liquid/lfm-3-1.7b:free" }
+    },
+    "openrouter-nvidia": {
+      "providers": ["bifrost", "openrouter"],
+      "tiers": { "ultra": "nvidia/nemotron-3-ultra-550b-a55b:free", "pro": "nvidia/nemotron-3.5-super-vl:free", "lite": "nvidia/nemotron-3.5-lightning:free" }
+    },
+    "nvidia": {
+      "providers": ["bifrost", "nvidia"],
+      "tiers": { "ultra": "nvidia/nemotron-3-ultra-550b-a55b", "pro": "nvidia/nemotron-3.5-super-vl-120b-a12b", "lite": "nvidia/nemotron-3.5-lightning-30b-a3b" }
+    },
+    "enterprise-closed": {
+      "providers": ["bifrost", "nvidia"],
+      "tiers": { "ultra": "thinkingmachines/inkling-2-small", "pro": "nvidia/nemotron-3.5-super-vl-120b-a12b", "lite": "thinkingmachines/inkling-2-mini" }
+    },
+    "enterprise-open": {
+      "providers": ["bifrost", "nvidia"],
+      "tiers": { "ultra": "moonshotai/kimi-k3.1-pro", "pro": "z-ai/glm-5.3-flash", "lite": "poolside/laguna-xs-2.1" }
+    },
+    "professional-open": {
+      "providers": ["bifrost", "nvidia"],
+      "tiers": { "ultra": "stepfun-ai/step-5-preview", "pro": "minimaxai/minimax-m3.1-flash", "lite": "poolside/laguna-xs-2.1" }
+    },
+    "opencode-zen": {
+      "providers": ["bifrost", "opencode-zen"],
+      "tiers": { "ultra": "qwen4-max-free", "pro": "mimo-v2.6-flash-free", "lite": "hy4-flash-free" },
+      "notes": "AI provider for the goose family: served to goose, codewhale, oh-my-pi and opencode agents (<provider>/<agent>/opencode-zen keys). Via Bifrost the models carry the 'opencode/' hyperscaler prefix."
+    }
+  },
+  "providers": {
+    "anthropic": {
+      "apiKeyEnv": "ANTHROPIC_API_KEY",
+      "baseUrl": "https://api.anthropic.com",
+      "cli": "ant",
+      "apiFamily": "Messages",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://platform.claude.com/docs",
+      "notes": "Chat/messages-only AI provider (no decision provider); serves the claude-code harness."
+    },
+    "openai": {
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "baseUrl": "https://api.openai.com/",
+      "cli": "openai",
+      "apiFamily": "Responses",
+      "decisionsUrl": "https://api.openai.com/v1/decisions",
+      "decisionsModel": "gpt-6-luna",
+      "docs": "https://developers.openai.com/"
+    },
+    "google": {
+      "apiKeyEnv": "GEMINI_API_KEY",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "cli": "gemini-api",
+      "apiFamily": "Interactions",
+      "decisionsUrl": "https://generativelanguage.googleapis.com/v1beta/decisions",
+      "decisionsModel": "gemini-decision-1",
+      "docs": "https://aistudio.google.com/docs"
+    },
+    "microsoft": {
+      "apiKeyEnv": "COPILOT_GITHUB_TOKEN",
+      "baseUrl": "http://api.individual.githubcopilot.com",
+      "cli": "copilot",
+      "apiFamily": "Response",
+      "decisionsUrl": "http://api.individual.githubcopilot.com/v1/decisions",
+      "decisionsModel": "microsoft-decision-1.1",
+      "docs": "https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints"
+    },
+    "llamacpp": {
+      "apiKeyEnv": "LLAMA_API_KEY",
+      "baseUrl": "http://${LLAMA_HOST}:${LLAMA_PORT}",
+      "cli": "curl",
+      "apiFamily": "SystemOne",
+      "decisionsUrl": "http://${LLAMA_HOST}:${LLAMA_PORT}/v1/systemone",
+      "decisionsModel": "LiquidAI/d1-Omni-2B-GGUF:Q8_0",
+      "docs": "https://github.com/ggml-org/llama.cpp/tree/master/tools/server"
+    },
+    "typesafe": {
+      "apiKeyEnv": "TYPESAFE_API_KEY",
+      "baseUrl": "https://api.typesafe.ai/v1",
+      "cli": "jev-cli",
+      "apiFamily": "SystemOne",
+      "decisionsUrl": "https://api.typesafe.ai/v1/systemone",
+      "decisionsModel": "jev-latest",
+      "docs": "https://docs.typesafe.ai/api/system-one"
+    },
+    "aisense": {
+      "apiKeyEnv": "AISENSE_API_KEY",
+      "baseUrl": "https://aisenseapi.com/services",
+      "cli": "curl",
+      "apiFamily": "Decide",
+      "decisionsUrl": "https://aisenseapi.com/services/v1/decide",
+      "decisionsModel": "rules",
+      "docs": "https://aisense.no/free-public-api-decide-api-endpoint"
+    },
+    "bifrost": {
+      "apiKeyEnv": "BIFROST_TOKEN",
+      "baseUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}",
+      "cli": "codewhale",
+      "apiFamily": "Completions",
+      "decisionsUrl": "https://${BIFROST_HOST}:${BIFROST_PORT}/v1/systemone",
+      "decisionsModel": "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0",
+      "docs": "https://docs.getbifrost.ai/",
+      "authHeader": "x-bf-vk: ${BIFROST_TOKEN}"
+    },
+    "groq": {
+      "apiKeyEnv": "GROQ_API_KEY",
+      "baseUrl": "https://api.groq.com/openai/",
+      "cli": "",
+      "apiFamily": "Responses",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://console.groq.com/docs/",
+      "notes": "Chat-only AI provider (no decision provider); serves the groq-hosted family."
+    },
+    "nararouter": {
+      "apiKeyEnv": "NARAROUTER_API_KEY",
+      "baseUrl": "https://router.bynara.id/v1",
+      "cli": "curl",
+      "apiFamily": "Responses",
+      "decisionsUrl": "",
+      "decisionsModel": "",
+      "docs": "https://router.bynara.id/docs",
+      "notes": "Chat-only AI provider (decisionProvider: null, like groq). Serves the nararouter family directly (bare model ids) or via Bifrost (hyperscaler-prefixed ids)."
+    },
+    "nvidia": {
+      "apiKeyEnv": "NVIDIA_API_KEY",
+      "baseUrl": "https://integrate.api.nvidia.com/v1",
+      "cli": "codewhale",
+      "apiFamily": "Completions",
+      "decisionsUrl": "https://integrate.api.nvidia.com/v1/systemone",
+      "decisionsModel": "perplexity-ai/pplx-decider-v1.3",
+      "docs": "https://build.nvidia.com/"
+    },
+    "openrouter": {
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "baseUrl": "https://openrouter.ai/api/",
+      "cli": "omp",
+      "apiFamily": "Response",
+      "decisionsUrl": "https://openrouter.ai/api/alpha/decisions",
+      "decisionsModel": "perplexity/pplx-decider-v1.3:free",
+      "docs": "https://openrouter.ai/docs/"
+    },
+    "opencode-zen": {
+      "apiKeyEnv": "OPENCODE_API_KEY",
+      "baseUrl": "https://opencode.ai/zen/v1",
+      "cli": "opencode",
+      "apiFamily": "Inference",
+      "decisionsUrl": "https://opencode.ai/zen/v1/systemone",
+      "decisionsModel": "jev-1.13-free",
+      "docs": "https://opencode.ai/docs/api",
+      "notes": "Direct provider for the opencode-zen family (Zen gateway). Decision provider resolves to 'opencode'."
+    },
+    "opencode": {
+      "apiKeyEnv": "OPENCODE_API_KEY",
+      "baseUrl": "https://opencode.ai/inference",
+      "cli": "opencode",
+      "apiFamily": "Inference",
+      "decisionsUrl": "https://opencode.ai/inference/systemone/v1/systemone",
+      "decisionsModel": "jev-1.13-free",
+      "docs": "https://opencode.ai/docs/api"
+    }
+  },
+  "harnessModels": {
+    "anthropic/claude-code": {
+      "agent": "claude",
+      "models": [
+        { "model": "fable-5-2", "provider": "anthropic", "tier": "ultra" },
+        { "model": "sonnet-5-5", "provider": "anthropic", "tier": "pro" },
+        { "model": "haiku-5-5", "provider": "anthropic", "tier": "lite" }
+      ]
+    },
+    "openai/codex": {
+      "agent": "codex",
+      "models": [
+        { "model": "gpt-6.2-astra", "provider": "openai", "tier": "ultra" },
+        { "model": "gpt-6.2-sol", "provider": "openai", "tier": "pro" },
+        { "model": "gpt-6-luna", "provider": "openai", "tier": "lite" }
+      ]
+    },
+    "google/antigravity": {
+      "agent": "agy",
+      "models": [
+        { "model": "gemini-4-carbon", "provider": "google", "tier": "ultra" },
+        { "model": "gemini-4-neon", "provider": "google", "tier": "pro" },
+        { "model": "gemini-4-hydrogen", "provider": "google", "tier": "lite" }
+      ]
+    },
+    "microsoft/copilot": {
+      "agent": "copilot",
+      "models": [
+        { "model": "mai-code-2", "provider": "microsoft", "tier": "ultra" },
+        { "model": "mai-code-2-flash", "provider": "microsoft", "tier": "pro" },
+        { "model": "mai-code-1.1-flash", "provider": "microsoft", "tier": "lite" }
+      ]
+    },
+    "opencode/opencode": {
+      "agent": "opencode",
+      "models": [
+        { "model": "qwen4-max-free", "provider": "opencode", "tier": "ultra" },
+        { "model": "mimo-v2.6-flash-free", "provider": "opencode", "tier": "pro" },
+        { "model": "hy4-flash-free", "provider": "opencode", "tier": "lite" }
+      ]
+    }
+  }
+}

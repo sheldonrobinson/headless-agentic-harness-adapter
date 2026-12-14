@@ -178,13 +178,13 @@ The loop includes two optional, independent decision layers:
   `COMPLETE` (task completed), `REVISIT` (update the task and continue with information from the session/history), or
   `INDETERMINATE` (insufficient information - add child nodes to gather more). Configure with `HAHA_GOAL_DECISION_MODEL`,
   `HAHA_GOAL_DECISION_PROVIDER`, `HAHA_GOAL_DECISION_AGENT`, and `HAHA_GOAL_DECISION_STRATEGY`.
-- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`, `microsoft-copilot`, `openrouter`, `opencode`, `bifrost`, `typesafe`, `aisense`) that can be
+- **Typed Decisions API layer** - an optional provider (`openai`, `azure-openai`, `gemini`, `microsoft-foundry`, `microsoft-copilot`, `openrouter`, `opencode`, `nvidia`, `bifrost`, `typesafe`, `aisense`, `llamacpp`) that can be
   called by the Monitor Stage, Worker, or Reviewer as a standalone service. It returns typed judgments and probabilities
   (not actionable written feedback). Configure with `HAHA_DECISION_PROVIDER`, `HAHA_DECISION_MODEL`,
   `HAHA_DECISION_SHIP_MIN_PROBABILITY`, `HAHA_DECISION_REVISE_MIN_PROBABILITY`, and `HAHA_DECISION_TIMEOUT_SECONDS`.
   The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
-  for every fallback. The `off` / `shadow` / `hybrid` modes have been removed - the decision provider is invoked directly
-  as a callable tool.
+  for every fallback. The decision provider is always invoked directly as a callable service - there are no
+  `off` / `shadow` / `hybrid` modes.
 
 See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 5 for the full contract.
 
@@ -192,8 +192,8 @@ See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic
 
 `Haha_list_harnesses` exposes `decisionCompatibility`, derived from the reference compatibility matrix:
 `claude-code` → TypeSafe, `codex` → OpenAI, `copilot` → Microsoft Copilot, `antigravity` → Gemini,
-and `oh-my-pi` / `opencode` / `codewhale` / `goose` → OpenRouter (default), OpenCode, AISense, or Bifrost.
-When decision mode is not off and no provider is configured, settings select the matrix default for the worker agent. Set `HAHA_DECISION_AUTO_PROVIDER=false` to disable that selection. Explicit provider/model overrides remain supported; incompatible explicit providers are reported in diagnostics/fallbackReason.
+and `oh-my-pi` / `opencode` / `codewhale` / `goose` → AISense (default), OpenRouter, OpenCode, Bifrost, NVIDIA, or LlaMaCpp.
+When no provider is configured and automatic provider selection is enabled, settings select the matrix default for the worker agent. Set `HAHA_DECISION_AUTO_PROVIDER=false` to disable that selection. Explicit provider/model overrides remain supported; incompatible explicit providers are reported in diagnostics/fallbackReason.
 
 `Haha_get_config` returns `decisionDiagnostics`, which includes the resolved `provider` (and the identical
 `normalizedProvider`), the raw configured `alias` (e.g. `microsoft` before it is normalized to
@@ -324,7 +324,7 @@ family keys = 47 harnesses in total).
 | `openrouter` | `bifrost`, `openrouter` | `meta/muse-ember-1.1:free` | `recursive/flint-v1.1:free` | `liquid/lfm-3-1.7b:free` |
 | `openrouter-nvidia` | `bifrost`, `openrouter` | `nvidia/nemotron-3-ultra-550b-a55b:free` | `nvidia/nemotron-3.5-super-vl:free` | `nvidia/nemotron-3.5-lightning:free` |
 | `nvidia` | `bifrost`, `nvidia` | `nvidia/nemotron-3-ultra-550b-a55b` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
-| `enterprise-closed` | `bifrost`, `nvidia` | `mistralai/mistral-large-4-1t-a52b` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-lightning-30b-a3b` |
+| `enterprise-closed` | `bifrost`, `nvidia` | `thinkingmachines/inkling-2-small` | `nvidia/nemotron-3.5-super-vl-120b-a12b` | `thinkingmachines/inkling-2-mini` |
 | `enterprise-open` | `bifrost`, `nvidia` | `moonshotai/kimi-k3.1-pro` | `z-ai/glm-5.3-flash` | `poolside/laguna-xs-2.1` |
 | `professional-open` | `bifrost`, `nvidia` | `stepfun-ai/step-5-preview` | `minimaxai/minimax-m3.1-flash` | `poolside/laguna-xs-2.1` |
 

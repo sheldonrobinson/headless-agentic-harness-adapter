@@ -1,7 +1,7 @@
 # Parity tests for the Haha decision-provider orchestration layer (PowerShell).
 # The bash twin lives in tests/decision-provider/test-haha-layer.sh and must
 # produce identical results for hints, monitor checkpoints, status exposure and
-# the hybrid review policy.
+# the direct decision-provider service.
 #
 # Usage: pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-haha-layer.ps1
 
@@ -64,7 +64,7 @@ Assert-True 'legacy Resolve-ProfilePath removed' (-not (Get-Command Resolve-Prof
 Assert-True 'legacy Get-ProfileValue removed' (-not (Get-Command Get-ProfileValue -ErrorAction SilentlyContinue))
 Assert-Eq 'goal tree model ignores HAHA_DECISION_MODEL fallback' '' $script:DecisionModel
 Assert-Eq 'goal tree provider ignores HAHA_DECISION_PROVIDER fallback' '' $script:DecisionProvider
-Assert-Eq 'decision service mode default' 'off' $script:DecisionServiceMode
+Assert-Eq 'decision service provider default' '' $script:DecisionServiceProvider
 Assert-Eq 'decision ship threshold default' '0.95' $script:DecisionShipMinProbability
 Assert-Eq 'decision revise threshold default' '0.80' $script:DecisionReviseMinProbability
 Assert-Eq 'decision timeout default' '30' $script:DecisionTimeoutSeconds
@@ -75,28 +75,37 @@ Assert-True 'hint id present' ([bool]($hint.id))
 Assert-Eq 'hint count' '1' (@(Get-HahaHints -SessionId $session).Count)
 Assert-Eq 'hint text' '- [guidance] Prefer small diffs' (Get-HahaHintText -SessionId $session)
 
-# 2. Monitor stage in off mode never changes loop behaviour but still injects hints
+# 2. Monitor stage without a configured provider never changes loop behaviour
+#    but still injects hints
 Set-Config -SessionId $session -WorkerModel 'wm' -WorkerProvider 'wp' -ReviewerModel 'rm' -ReviewerProvider 'rp' `
     -MaxIterations 10 -CrossModelEnforced $true -WorkerAgent 'goose' -ReviewerAgent 'goose' `
-    -DecisionModel 'goose' -DecisionProvider 'goal-tree' -DecisionAgent 'goose' -DecisionStrategy 'goal-tree' `
-    -DecisionMode 'off'
+    -DecisionModel 'goose' -DecisionProvider 'goal-tree' -DecisionAgent 'goose' -DecisionStrategy 'goal-tree'
 $mon = Invoke-HahaMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
-Assert-Eq 'off mode action' 'continue' $mon.action
-Assert-Eq 'off mode not interrupted' 'False' $mon.interrupted
-Assert-Eq 'off mode injects hints' '- [guidance] Prefer small diffs' $mon.hintText
+Assert-Eq 'monitor without provider action' 'continue' $mon.action
+Assert-Eq 'monitor without provider not interrupted' 'False' $mon.interrupted
+Assert-Eq 'monitor without provider injects hints' '- [guidance] Prefer small diffs' $mon.hintText
 
-# 3. Hybrid mode without a configured provider degrades to continue
-Set-Config -SessionId $session -DecisionMode 'hybrid'
+# 3. Without a configured decision provider the monitor degrades to continue.
+#    Automatic provider selection is disabled so the provider is genuinely
+#    empty (otherwise the matrix default for the worker agent is selected).
+$savedAuto = [Environment]::GetEnvironmentVariable('HAHA_DECISION_AUTO_PROVIDER')
+$savedProv = [Environment]::GetEnvironmentVariable('HAHA_DECISION_PROVIDER')
+[Environment]::SetEnvironmentVariable('HAHA_DECISION_AUTO_PROVIDER', 'false')
+[Environment]::SetEnvironmentVariable('HAHA_DECISION_PROVIDER', $null)
+Set-Config -SessionId $session
 $mon = Invoke-HahaMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
-Assert-Eq 'hybrid without provider action' 'continue' $mon.action
-Assert-Eq 'hybrid without provider reason' "decision provider status 'error'" $mon.reason
+Assert-Eq 'unconfigured provider action' 'continue' $mon.action
+Assert-Eq 'unconfigured provider reason' 'decision provider not configured' $mon.reason
+[Environment]::SetEnvironmentVariable('HAHA_DECISION_AUTO_PROVIDER', $savedAuto)
+[Environment]::SetEnvironmentVariable('HAHA_DECISION_PROVIDER', $savedProv)
 
-# 4. Review orchestration in off mode uses only the generative reviewer
+# 4. Review orchestration uses only the generative reviewer; the typed decision
+#    provider is a standalone callable service, not part of the review
 $rev = Invoke-HahaReview -Task 'task' -Work 'work' -Summary 'summary' -Feedback '' -Iteration 1 -SessionId $session `
     -ReviewerModel 'rm' -ReviewerProvider 'rp' -ReviewerAgent 'no-such-agent'
-Assert-Eq 'off mode review failed (no reviewer)' 'True' $rev.failed
-Assert-Eq 'off mode review has no provider result' '<null>' $rev.providerResult
-Assert-Eq 'off mode review not blocked' 'False' $rev.blocked
+Assert-Eq 'review failed (no reviewer)' 'True' $rev.failed
+Assert-Eq 'review has no provider result' '<null>' $rev.providerResult
+Assert-Eq 'review not blocked' 'False' $rev.blocked
 
 # 5. Monitor checkpoints drive the INTERRUPTED status
 Save-MonitorCheckpoint -SessionId $session -Stage 'review' -Iteration 2 -Reason 'decision provider requested an interrupt' `
@@ -109,27 +118,39 @@ Assert-Eq 'status phase interrupted' 'INTERRUPTED' $status['phase']
 Assert-Eq 'status interrupted' 'interrupted' $status['status']
 Assert-Eq 'status pending hints' '1' @($status['pendingHints']).Count
 Assert-Eq 'status monitor checkpoint stage' 'review' $status['monitorCheckpoint']['stage']
-Assert-Eq 'status decision mode' 'hybrid' $status['decisionMode']
+Assert-Eq 'status decision service provider unconfigured' '<null>' $status['decisionServiceProvider']
 
 Clear-MonitorCheckpoint -SessionId $session
 $status = Get-Status -SessionId $session -MaxIterations 10
 Assert-Eq 'status phase after clear' 'WORK' $status['phase']
 
-# 6. Decision service metadata is persisted for shadow calibration
-Save-DecisionServiceMetadata -SessionId $session -ProviderResult ([ordered]@{ status = 'answered'; selected = 'ship' }) `
-    -Mode 'shadow' -Agreement $true -Outcome 'shadow' -LatencyMs 42
-$meta = Get-DecisionServiceMetadata -SessionId $session
-Assert-Eq 'metadata mode' 'shadow' $meta['mode']
-Assert-Eq 'metadata agreement' 'True' $meta['agreement']
-Assert-Eq 'metadata latency' '42' $meta['latencyMs']
+# 6. Decision service metadata is persisted with the provider result
 $historyFile = Get-StateFile -SessionId $session -FileName 'decision-service-history.jsonl'
-Assert-Eq 'metadata history lines' '1' (@(Get-Content $historyFile)).Count
+$histBefore = if (Test-Path $historyFile) { @(Get-Content $historyFile).Count } else { 0 }
+Save-DecisionServiceMetadata -SessionId $session -ProviderResult ([ordered]@{ status = 'answered'; selected = 'ship' }) -LatencyMs 42
+$meta = Get-DecisionServiceMetadata -SessionId $session
+Assert-Eq 'metadata latency' '42' $meta['latencyMs']
+Assert-Eq 'metadata result selected' 'ship' $meta['result']['selected']
+Assert-Eq 'metadata history lines' ($histBefore + 1) (@(Get-Content $historyFile)).Count
+
+# 6b. The monitor stage writes telemetry for every provider invocation
+$env:HAHA_DECISION_PROVIDER = 'gemini'
+Set-Config -SessionId $session -WorkerAgent 'goose' -DecisionServiceModel 'gemini-decision-1'
+function Invoke-HahaDecisionProvider {
+    param($Provider, $Model, $Question, $Options, $Evidence, $Settings)
+    return [ordered]@{ status = 'abstained'; selected = $null; hints = @(); reason = 'stub' }
+}
+$histBeforeTele = @(Get-Content $historyFile).Count
+$null = Invoke-HahaMonitorStage -SessionId $session -Stage 'work' -Iteration 1 -Task 'task'
+$teleMeta = Get-DecisionServiceMetadata -SessionId $session
+Assert-Eq 'monitor telemetry result status' 'abstained' $teleMeta['result']['status']
+Assert-Eq 'monitor telemetry history lines' ($histBeforeTele + 1) (@(Get-Content $historyFile)).Count
 
 # ---------------------------------------------------------------------------
-# Hybrid policy (the typed judgment routes the review, the generative reviewer
-# still owns feedback, confirmation and fallback).
+# Direct-service policy (the generative reviewer owns the review decision,
+# feedback, confirmation and fallback; the typed provider is standalone).
 # ---------------------------------------------------------------------------
-Set-Config -SessionId $session -DecisionMode 'hybrid' -DecisionServiceProvider 'gemini' -DecisionServiceModel 'gemini-decision-1'
+Set-Config -SessionId $session -DecisionServiceProvider 'gemini' -DecisionServiceModel 'gemini-decision-1'
 
 $global:HahaStubProviderResult = [ordered]@{
     schemaVersion      = 1
@@ -207,17 +228,19 @@ Assert-True 'catalog dropped legacy anthropic/claude key' (-not $script:HarnessM
 Assert-True 'catalog dropped bare provider/agent key' (-not $script:HarnessModelCatalog.ContainsKey('nvidia/goose'))
 
 # Model families shared by goose / codewhale / oh-my-pi.
-Assert-Eq 'model family count' 7 $script:ModelFamilyCatalog.Count
-Assert-Eq 'catalog entry count' 47 $script:HarnessModelCatalog.Count
+Assert-Eq 'model family count' 9 $script:ModelFamilyCatalog.Count
+Assert-Eq 'catalog entry count' 61 $script:HarnessModelCatalog.Count
 
 $familyProviders = @{
     'groq-hosted'       = @('bifrost','groq')
+    'nararouter'        = @('bifrost','nararouter')
     'openrouter'        = @('bifrost','openrouter')
     'openrouter-nvidia' = @('bifrost','openrouter')
     'nvidia'            = @('bifrost','nvidia')
     'enterprise-closed' = @('bifrost','nvidia')
     'enterprise-open'   = @('bifrost','nvidia')
     'professional-open' = @('bifrost','nvidia')
+    'opencode-zen'      = @('bifrost','opencode-zen')
 }
 $familyKeyCount = 0
 foreach ($fam in $familyProviders.Keys) {
@@ -229,7 +252,16 @@ foreach ($fam in $familyProviders.Keys) {
         }
     }
 }
-Assert-Eq 'family harness key count' 42 $familyKeyCount
+Assert-Eq 'family harness key count' 54 $familyKeyCount
+Assert-True 'catalog has opencode-zen/opencode/opencode-zen' $script:HarnessModelCatalog.ContainsKey('opencode-zen/opencode/opencode-zen')
+Assert-True 'catalog has opencode-zen/goose/opencode-zen' $script:HarnessModelCatalog.ContainsKey('opencode-zen/goose/opencode-zen')
+Assert-True 'catalog has opencode-zen/codewhale/opencode-zen' $script:HarnessModelCatalog.ContainsKey('opencode-zen/codewhale/opencode-zen')
+Assert-True 'catalog has opencode-zen/oh-my-pi/opencode-zen' $script:HarnessModelCatalog.ContainsKey('opencode-zen/oh-my-pi/opencode-zen')
+Assert-True 'catalog has bifrost/goose/opencode' $script:HarnessModelCatalog.ContainsKey('bifrost/goose/opencode-zen')
+Assert-Eq 'bifrost hyperscaler opencode ultra' 'opencode/qwen4-max-free' (Get-HarnessModelByTier -Harness 'bifrost/goose/opencode-zen' -Tier 'ultra').model
+Assert-Eq 'bifrost hyperscaler groq ultra' 'groq/openai/gpt-oss-120b' (Get-HarnessModelByTier -Harness 'bifrost/goose/groq-hosted' -Tier 'ultra').model
+Assert-Eq 'bifrost hyperscaler nvidia ultra' 'nvidia/nvidia/nemotron-3-ultra-550b-a55b' (Get-HarnessModelByTier -Harness 'bifrost/goose/nvidia' -Tier 'ultra').model
+Assert-Eq 'bifrost hyperscaler nararouter ultra' 'nararouter/glm-5.3-flash-free' (Get-HarnessModelByTier -Harness 'bifrost/goose/nararouter' -Tier 'ultra').model
 
 Assert-Eq 'nvidia family ultra model' 'nvidia/nemotron-3-ultra-550b-a55b' (Get-HarnessModelByTier -Harness 'nvidia/goose/nvidia' -Tier 'ultra').model
 Assert-Eq 'nvidia family pro model' 'nvidia/nemotron-3.5-super-vl-120b-a12b' (Get-HarnessModelByTier -Harness 'nvidia/goose/nvidia' -Tier 'pro').model
@@ -237,9 +269,11 @@ Assert-Eq 'nvidia family lite model' 'nvidia/nemotron-3.5-lightning-30b-a3b' (Ge
 Assert-Eq 'openrouter oh-my-pi pro model corrected' 'recursive/flint-v1.1:free' (Get-HarnessModelByTier -Harness 'openrouter/oh-my-pi/openrouter' -Tier 'pro').model
 Assert-Eq 'openrouter oh-my-pi lite model corrected' 'liquid/lfm-3-1.7b:free' (Get-HarnessModelByTier -Harness 'openrouter/oh-my-pi/openrouter' -Tier 'lite').model
 Assert-Eq 'groq hosted ultra model' 'openai/gpt-oss-120b' (Get-HarnessModelByTier -Harness 'groq/goose/groq-hosted' -Tier 'ultra').model
-Assert-Eq 'enterprise closed ultra model' 'mistralai/mistral-large-4-1t-a52b' (Get-HarnessModelByTier -Harness 'nvidia/codewhale/enterprise-closed' -Tier 'ultra').model
-Assert-Eq 'enterprise open pro model' 'z-ai/glm-5.3-flash' (Get-HarnessModelByTier -Harness 'bifrost/goose/enterprise-open' -Tier 'pro').model
-Assert-Eq 'professional open ultra model' 'stepfun-ai/step-5-preview' (Get-HarnessModelByTier -Harness 'bifrost/oh-my-pi/professional-open' -Tier 'ultra').model
+Assert-Eq 'enterprise closed ultra model' 'thinkingmachines/inkling-2-small' (Get-HarnessModelByTier -Harness 'nvidia/codewhale/enterprise-closed' -Tier 'ultra').model
+Assert-Eq 'enterprise closed pro model' 'nvidia/nemotron-3.5-super-vl-120b-a12b' (Get-HarnessModelByTier -Harness 'nvidia/codewhale/enterprise-closed' -Tier 'pro').model
+Assert-Eq 'enterprise closed lite model' 'thinkingmachines/inkling-2-mini' (Get-HarnessModelByTier -Harness 'nvidia/codewhale/enterprise-closed' -Tier 'lite').model
+Assert-Eq 'enterprise open pro model' 'nvidia/z-ai/glm-5.3-flash' (Get-HarnessModelByTier -Harness 'bifrost/goose/enterprise-open' -Tier 'pro').model
+Assert-Eq 'professional open ultra model' 'nvidia/stepfun-ai/step-5-preview' (Get-HarnessModelByTier -Harness 'bifrost/oh-my-pi/professional-open' -Tier 'ultra').model
 Assert-Eq 'family entry provider is bifrost' 'bifrost' (Get-HarnessModelByTier -Harness 'bifrost/codewhale/professional-open' -Tier 'ultra').provider
 Assert-Eq 'family entry provider is groq' 'groq' (Get-HarnessModelByTier -Harness 'groq/goose/groq-hosted' -Tier 'lite').provider
 
@@ -309,7 +343,7 @@ Set-Config -SessionId $profileSession -WorkerModel $harnessSpec.WorkerModel -Wor
 $profileConfig = JsonToDict (Get-Config -SessionId $profileSession)
 Assert-Eq 'harness profile worker model recorded' 'nvidia/nemotron-3.5-super-vl-120b-a12b' $profileConfig['workerModel']
 Assert-Eq 'harness profile reviewer provider recorded' 'nvidia' $profileConfig['reviewerProvider']
-Assert-Eq 'profile decision mode' 'off' $profileConfig['decisionMode']
+Assert-Eq 'profile decision service provider default' '' $profileConfig['decisionServiceProvider']
 Assert-Eq 'profile decision ship threshold' '0.95' $profileConfig['decisionShipMinProbability']
 Assert-Eq 'profile decision revise threshold' '0.80' $profileConfig['decisionReviseMinProbability']
 Assert-Eq 'profile decision timeout' '30' $profileConfig['decisionTimeoutSeconds']
