@@ -8,7 +8,7 @@ flowchart TD
     C --> D[Load / Initialize config.json]
 
     %% Profile resolution
-    D --> E[--profile harness \ \\| family \ \\| tier]
+    D --> E[--profile harness / \| family / \| tier]
     E --> F[Resolve Harness Name]
     F --> G[Alias Chain depth â≥ 8]
     G --> H[Catalog Key: provider/agent/family]
@@ -21,7 +21,7 @@ flowchart TD
     K -- absent (autonomous) --> M[Auto-resolve blockers]
 
     %% Decision layer config — standalone callable service
-    J --> N[Decision Provider: openai \\| azure-openai \\| gemini \\| microsoft-foundry \\| microsoft-copilot \\| openrouter \\| opencode \\| bifrost \\| typesafe \\| aisense]
+    J --> N[Decision Provider: openai \| azure-openai \| gemini \| microsoft-foundry \| microsoft-copilot \| openrouter \| opencode \| bifrost \| typesafe \| aisense]
     N --> O[Thresholds: SHIP â≥0.95 / REVISE â≥0.80]
     O --> P[Iteration 1]
 
