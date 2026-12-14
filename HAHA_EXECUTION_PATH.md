@@ -163,7 +163,7 @@ flowchart TD
 ## Anthropic-inspired design notes
 
 - **Interrupts & hints**: The Monitor Stage persists `monitor-checkpoint.json` and accepts hints via `Haha_add_hint`, matching the HITL interrupt/checkpoint/resume pattern.
-- **Decision layer separation**: Typed Decisions APIs return judgments + probabilities only — they do not produce actionable written feedback, so the generative reviewer remains responsible for feedback, confirmation, and fallback. The decision layer is a standalone callable service, not gated by `off`/`shadow`/`hybrid` modes.
+- **Decision layer separation**: Typed Decisions APIs return judgments + probabilities only — they do not produce actionable written feedback, so the generative reviewer remains responsible for feedback, confirmation, and fallback. The decision layer is a standalone callable service.
 - **Reviewer → Worker feedback**: REVISE decisions carry reviewer feedback into the next Worker iteration via `task.json` and per-iteration history directories.
 - **Interactive vs autonomous**: Interactive mode (`-i`) exits on interrupt (code 2 / MCP `interrupted: true`) for human-in-the-loop resumption. Autonomous mode (default) attempts programmatic resolution via tier switching, hint injection, and retry.
 
