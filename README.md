@@ -183,8 +183,7 @@ The loop includes two optional, independent decision layers:
   (not actionable written feedback). Configure with `HAHA_DECISION_PROVIDER`, `HAHA_DECISION_MODEL`,
   `HAHA_DECISION_SHIP_MIN_PROBABILITY`, `HAHA_DECISION_REVISE_MIN_PROBABILITY`, and `HAHA_DECISION_TIMEOUT_SECONDS`.
   The generative reviewer always remains responsible for actionable `REVISE` feedback, for confirming a typed `SHIP`, and
-  for every fallback. The decision provider is always invoked directly as a callable service - there are no
-  `off` / `shadow` / `hybrid` modes.
+  for every fallback. The decision provider is always invoked directly as a callable service.
 
 See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 5 for the full contract.
 
