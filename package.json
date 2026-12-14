@@ -1,0 +1,37 @@
+{
+    "name": "haha-decision-provider",
+    "version": "1.3.2",
+    "description": "Standalone typed Decisions API service",
+    "main": "bin/decision-provider.sh",
+    "bin": {
+        "decision-provider": "bin/decision-provider.sh",
+        "decision-provider.ps1": "bin/decision-provider.psm1",
+        "haha": "bin/haha.sh",
+        "haha.ps1": "bin/haha.ps1"
+    },
+    "files": [
+        "bin/",
+        "docs/",
+        "tests/"
+    ],
+    "engines": {
+        "node": ">=18.0.0"
+    },
+    "license": "MIT",
+    "homepage": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter#readme",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sheldonrobinson/headless-agentic-harness-adapter.git"
+    },
+    "keywords": [
+        "decision-provider",
+        "decisions-api",
+        "goose",
+        "decision-provider-layer",
+        "typed-decisions",
+        "standalone-callable-service"
+    ],
+    "publishConfig": {
+        "registry": "https://registry.npmjs.org/"
+    }
+}
