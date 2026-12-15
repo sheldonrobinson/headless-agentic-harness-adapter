@@ -1153,25 +1153,25 @@ function Call-WorkerLlm {
                 }
                 'google' {
                     $flags = "-p --model $WorkerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'gemini' {
                     $flags = "-p --model $WorkerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'antigravity' {
                     $flags = "-p --model $WorkerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'agy' {
                     $flags = "-p --model $WorkerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
@@ -1300,25 +1300,25 @@ function Call-ReviewerLlm {
                 }
                 'google' {
                     $flags = "-p --model $ReviewerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'gemini' {
                     $flags = "-p --model $ReviewerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'antigravity' {
                     $flags = "-p --model $ReviewerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'agy' {
                     $flags = "-p --model $ReviewerModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
@@ -1601,25 +1601,25 @@ function Call-DecisionModel {
                 }
                 'google' {
                     $flags = "-p --model $DecisionModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'gemini' {
                     $flags = "-p --model $DecisionModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'antigravity' {
                     $flags = "-p --model $DecisionModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'agy' {
                     $flags = "-p --model $DecisionModel --format=text"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }

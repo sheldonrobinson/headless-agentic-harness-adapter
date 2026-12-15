@@ -1224,7 +1224,7 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
         google|gemini|antigravity|agy)
             _cd_agy_flags="-p --model ${_cd_model} --format=text"
             if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
-                _cd_agy_flags="${_cd_agy_flags} --continue"
+                _cd_agy_flags="${_cd_agy_flags} --conversation ${_cd_session}"
             elif [ -n "${_cd_session}" ]; then
                 _cd_agy_flags="${_cd_agy_flags} --project ${_cd_session}"
             fi
@@ -1733,7 +1733,7 @@ SUMMARY:
         google|gemini|antigravity|agy)
             _clw_agy_flags="-p --model ${_clw_wm} --format=text"
             if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
-                _clw_agy_flags="${_clw_agy_flags} --continue"
+                _clw_agy_flags="${_clw_agy_flags} --conversation ${_clw_session}"
             elif [ -n "${_clw_session}" ]; then
                 _clw_agy_flags="${_clw_agy_flags} --project ${_clw_session}"
             fi
@@ -1902,7 +1902,7 @@ FEEDBACK: [your feedback, or empty if SHIP]"
         google|gemini|antigravity|agy)
             _clr_agy_flags="-p --model ${_clr_rm} --format=text"
             if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
-                _clr_agy_flags="${_clr_agy_flags} --continue"
+                _clr_agy_flags="${_clr_agy_flags} --conversation ${_clr_session}"
             elif [ -n "${_clr_session}" ]; then
                 _clr_agy_flags="${_clr_agy_flags} --project ${_clr_session}"
             fi
@@ -2014,7 +2014,7 @@ call_llm_monitor() {
         google|gemini|antigravity|agy)
             _clm_agy_flags="-p --model ${_clm_mm} --format=text"
             if [ -n "${_clm_session}" ]; then
-                _clm_agy_flags="${_clm_agy_flags} --project ${_clm_session}"
+                _clm_agy_flags="${_clm_agy_flags} --conversation ${_clm_session}"
             fi
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | agy ${_clm_agy_flags} 2>/dev/null"
             ;;
