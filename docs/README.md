@@ -134,6 +134,15 @@ Agent compatibility (`Haha_list_harnesses` -> `decisionCompatibility`): `claude-
 `copilot` -> Microsoft Copilot, `antigravity` -> Gemini, and `oh-my-pi` / `opencode` / `codewhale` / `goose` -> AISense
 (default), OpenRouter, OpenCode, Bifrost, NVIDIA, or LlaMaCpp.
 
+All of the above provider configuration is externalized to the `decisionProviderConfig` section of `config.json`
+(questions and options, option descriptions, question instructions, thresholds, provider/agent aliases, the
+default-provider map, goose-family lists, and one contract per provider: `displayName`, `defaultModel`, request
+contract `decisions` | `systemone` | `systemone-instructions`, endpoint `path`, `baseUrl` env/default/host:port mode,
+and `auth` header/env chain - secrets are referenced by env-var name only, never values). Both engines overlay the
+section per key on identical built-in defaults, so an absent file/section keeps today's behavior and a partial section
+only overrides the keys it mentions. Discovery order: `HAHA_CONFIG` env path, else `<plugin-root>/config.json`, else
+script-relative `../config.json`.
+
 The decision provider is a standalone callable service that can be invoked by the Monitor Stage, Worker, or Reviewer.
 It returns typed judgments and probabilities (not actionable written feedback). Configure with
 `HAHA_DECISION_PROVIDER`, `HAHA_DECISION_MODEL`, `HAHA_DECISION_SHIP_MIN_PROBABILITY`,

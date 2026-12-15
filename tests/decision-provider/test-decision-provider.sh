@@ -359,6 +359,35 @@ assert_eq "aisense fallback reason empty" "" "$(printf '%s' "${SETTINGS}" | jq -
 SETTINGS=$(dp_get_settings '{"decisionServiceProvider":"bifrost"}')
 assert_eq "bifrost default model" "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" "$(printf '%s' "${SETTINGS}" | jq -r '.model')"
 
+# --- config.json extraction: partial HAHA_CONFIG overlay (fresh source) ---
+# A partial section must overlay per key without disturbing the remaining
+# built-in defaults (and must never fail loading).
+_OVR_TMP="$(mktemp)"
+cat > "${_OVR_TMP}" <<'JSON'
+{ "decisionProviderConfig": {
+    "thresholds": { "shipMinConfidence": 0.99, "maxFieldChars": 1234 },
+    "providers": { "openai": { "displayName": "OVERRIDDEN OpenAI", "defaultModel": "ovr-model-1" } }
+} }
+JSON
+_OVR_OUT=$(HAHA_CONFIG="${_OVR_TMP}" bash -c '
+  . "$1"
+  S=$(dp_get_settings "{\"decisionServiceProvider\":\"openai\"}")
+  echo "display=$(printf "%s" "${S}" | jq -r .displayName)"
+  echo "model=$(printf "%s" "${S}" | jq -r .model)"
+  echo "bifrost=$(dp_provider_field bifrost defaultModel "")"
+  echo "supported=$(printf "%s" "${DP_SUPPORTED_PROVIDERS}" | jq length)"
+  S2=$(HAHA_DECISION_SHIP_MIN_CONFIDENCE=2 dp_get_settings "{}")
+  echo "conf=$(printf "%s" "${S2}" | jq -r .shipMinConfidence)"
+  echo "maxchars=${DP_MAX_FIELD_CHARS}"
+' _ "${REPO_ROOT}/bin/decision-provider.sh" 2>/dev/null)
+assert_eq "overlay displayName applied" "OVERRIDDEN OpenAI" "$(printf '%s\n' "${_OVR_OUT}" | sed -n 's/^display=//p')"
+assert_eq "overlay defaultModel applied" "ovr-model-1" "$(printf '%s\n' "${_OVR_OUT}" | sed -n 's/^model=//p')"
+assert_eq "overlay keeps other providers" "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" "$(printf '%s\n' "${_OVR_OUT}" | sed -n 's/^bifrost=//p')"
+assert_eq "overlay supported count unchanged" "12" "$(printf '%s\n' "${_OVR_OUT}" | sed -n 's/^supported=//p')"
+assert_eq "overlay threshold applied" "0.99" "$(printf '%s\n' "${_OVR_OUT}" | sed -n 's/^conf=//p')"
+assert_eq "overlay maxFieldChars applied" "1234" "$(printf '%s\n' "${_OVR_OUT}" | sed -n 's/^maxchars=//p')"
+rm -f "${_OVR_TMP}"
+
 echo "== passed: ${PASS}, failed: ${FAIL} =="
 [ "${FAIL}" -eq 0 ]
 

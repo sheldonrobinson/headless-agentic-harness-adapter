@@ -21,6 +21,15 @@
       * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
 
     The module never persists credentials or raw evidence in session state.
+
+    Configuration lives in config.json under "decisionProviderConfig" (questions,
+    option descriptions, question instructions, thresholds, provider/agent
+    aliases, the default-provider map, goose-family lists, and per-provider
+    contracts: displayName, defaultModel, contract decisions|systemone|
+    systemone-instructions, path, baseUrl env/default/host:port mode, auth
+    header/env chain). Identical built-in defaults below keep behaviour unchanged
+    when the file/section is absent; a present section overlays per key. The bash
+    mirror (bin/decision-provider.sh) implements the same model.
 #>
 
 Set-StrictMode -Version Latest
@@ -28,12 +37,47 @@ Set-StrictMode -Version Latest
 # =============================================================================
 # CONSTANTS
 # =============================================================================
+# Built-in decision-provider contracts. This is the ONLY place per-provider
+# strings live in code; config.json "decisionProviderConfig.providers" overlays
+# it per key/name (see Invoke-DecisionProviderLoadConfig).
+$script:DecisionAuth = @{
+    'openai'            = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('OPENAI_API_KEY') }
+    'azure-openai'      = @{ mode = 'apiKeyOrToken'; keyHeader = 'api-key'; keyPrefix = ''; keyEnv = @('AZURE_OPENAI_API_KEY'); tokenHeader = 'Authorization'; tokenPrefix = 'Bearer '; tokenEnv = @('AZURE_OPENAI_TOKEN') }
+    'gemini'            = @{ header = 'x-goog-api-key'; prefix = ''; env = @('GEMINI_API_KEY') }
+    'microsoft-foundry' = @{ mode = 'apiKeyOrToken'; keyHeader = 'Authorization'; keyPrefix = 'Bearer '; keyEnv = @('MICROSOFT_FOUNDRY_API_KEY'); tokenHeader = 'Authorization'; tokenPrefix = 'Bearer '; tokenEnv = @('MICROSOFT_FOUNDRY_TOKEN') }
+    'microsoft-copilot' = @{ mode = 'apiKeyOrToken'; keyHeader = 'Authorization'; keyPrefix = 'Bearer '; keyEnv = @('MICROSOFT_COPILOT_API_KEY', 'COPILOT_GITHUB_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN'); tokenHeader = 'Authorization'; tokenPrefix = 'Bearer '; tokenEnv = @('MICROSOFT_COPILOT_TOKEN') }
+    'openrouter'        = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('OPENROUTER_API_KEY') }
+    'opencode'          = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('OPENCODE_API_KEY') }
+    'nvidia'            = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('NVIDIA_API_KEY') }
+    'bifrost'           = @{ header = 'x-bf-vk'; prefix = ''; env = @('BIFROST_TOKEN') }
+    'typesafe'          = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('TYPESAFE_API_KEY') }
+    'aisense'           = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('AISENSE_API_KEY') }
+    'llamacpp'          = @{ header = 'Authorization'; prefix = 'Bearer '; env = @('LLAMA_API_KEY') }
+}
+$script:DecisionContracts = @{
+    'openai'            = @{ displayName = 'OpenAI'; defaultModel = ''; contract = 'decisions'; path = '/decisions'; baseUrl = @{ env = 'OPENAI_BASE_URL'; default = 'https://api.openai.com/v1' }; auth = $script:DecisionAuth['openai'] }
+    'azure-openai'      = @{ displayName = 'Azure OpenAI'; defaultModel = ''; contract = 'decisions'; path = '/openai/v1/decisions'; baseUrl = @{ env = 'AZURE_OPENAI_ENDPOINT'; default = '' }; auth = $script:DecisionAuth['azure-openai'] }
+    'gemini'            = @{ displayName = 'Google'; defaultModel = ''; contract = 'decisions'; path = '/decisions'; baseUrl = @{ env = 'GEMINI_DECISIONS_BASE_URL'; default = 'https://generativelanguage.googleapis.com/v1beta' }; auth = $script:DecisionAuth['gemini'] }
+    'microsoft-foundry' = @{ displayName = 'Microsoft Foundry'; defaultModel = ''; contract = 'systemone'; path = '/providers/microsoft/v1/systemone'; baseUrl = @{ env = 'MICROSOFT_FOUNDRY_BASE_URL'; default = '' }; auth = $script:DecisionAuth['microsoft-foundry'] }
+    'microsoft-copilot' = @{ displayName = 'Microsoft'; defaultModel = 'microsoft-decision-1.1'; contract = 'decisions'; path = '/v1/decisions'; baseUrl = @{ env = @('MICROSOFT_COPILOT_BASE_URL', 'GITHUB_COPILOT_BASE_URL'); default = 'http://api.individual.githubcopilot.com' }; auth = $script:DecisionAuth['microsoft-copilot'] }
+    'openrouter'        = @{ displayName = 'OpenRouter'; defaultModel = 'perplexity/pplx-decider-v1.3:free'; contract = 'systemone'; path = '/decisions'; baseUrl = @{ env = 'OPENROUTER_DECISIONS_BASE_URL'; default = 'https://openrouter.ai/api/alpha' }; auth = $script:DecisionAuth['openrouter'] }
+    'opencode'          = @{ displayName = 'OpenCode'; defaultModel = 'jev-1.13-free'; contract = 'systemone'; path = '/systemone'; baseUrl = @{ env = 'OPENCODE_DECISIONS_BASE_URL'; default = 'https://opencode.ai/inference/systemone/v1' }; auth = $script:DecisionAuth['opencode'] }
+    'nvidia'            = @{ displayName = 'NVIDIA'; defaultModel = 'perplexity-ai/pplx-decider-v1.3'; contract = 'systemone'; path = '/systemone'; baseUrl = @{ env = 'NVIDIA_DECISIONS_BASE_URL'; default = 'https://integrate.api.nvidia.com/v1' }; auth = $script:DecisionAuth['nvidia'] }
+    'bifrost'           = @{ displayName = 'Bifrost'; defaultModel = 'SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0'; contract = 'systemone-instructions'; path = '/v1/systemone'; baseUrl = @{ env = 'BIFROST_BASE_URL'; mode = 'hostPort'; hostEnv = 'BIFROST_HOST'; hostDefault = 'localhost'; portEnv = 'BIFROST_PORT'; portDefault = '8080'; loopbackScheme = 'http'; remoteScheme = 'https' }; auth = $script:DecisionAuth['bifrost'] }
+    'typesafe'          = @{ displayName = 'TypeSafe'; defaultModel = 'jev-latest'; contract = 'systemone'; path = '/systemone'; baseUrl = @{ env = 'TYPESAFE_BASE_URL'; default = 'https://api.typesafe.ai/v1' }; auth = $script:DecisionAuth['typesafe'] }
+    'aisense'           = @{ displayName = 'AISense'; defaultModel = 'rules'; contract = 'decisions'; path = '/v1/decide'; baseUrl = @{ env = 'AISENSE_BASE_URL'; default = 'https://aisenseapi.com/services' }; auth = $script:DecisionAuth['aisense'] }
+    'llamacpp'          = @{ displayName = 'LlaMaCpp'; defaultModel = 'LiquidAI/d1-Omni-2B-GGUF:Q8_0'; contract = 'systemone-instructions'; path = '/v1/systemone'; baseUrl = @{ env = 'LLAMA_BASE_URL'; mode = 'hostPort'; hostEnv = 'LLAMA_HOST'; hostDefault = 'localhost'; portEnv = 'LLAMA_PORT'; portDefault = '8080'; loopbackScheme = 'http'; remoteScheme = 'http' }; auth = $script:DecisionAuth['llamacpp'] }
+}
+function Update-DecisionSupportedProviders {
+    $script:SupportedProviders = @($script:DecisionContracts.Keys)
+}
+Update-DecisionSupportedProviders
+
 $script:SchemaVersion = 1
 $script:ReviewQuestion = 'haha_review'
 $script:ReviewOptions = @('ship', 'revise', 'insufficient_evidence')
 $script:MonitorQuestion = 'haha_monitor'
 $script:MonitorOptions = @('proceed', 'interrupt')
-$script:SupportedProviders = @('openai', 'azure-openai', 'gemini', 'microsoft-foundry', 'microsoft-copilot', 'openrouter', 'opencode', 'nvidia', 'bifrost', 'typesafe', 'aisense', 'llamacpp')
 
 # Bootstrap thresholds (starting values, not calibrated defaults)
 $script:ShipMinConfidence = 0.90
@@ -44,6 +88,10 @@ $script:ReviseMinMargin = 0.20
 # Evidence envelope bounds
 $script:MaxFieldChars = 8000
 
+# Human-readable descriptions sent alongside each choice value. Overlaid from
+# config.json "decisionProviderConfig.optionDescriptions" by
+# Invoke-DecisionProviderLoadConfig; kept in sync with DP_OPTION_DESCRIPTIONS
+# in bin/decision-provider.sh.
 $script:OptionDescriptions = @{
     'ship'                 = 'All acceptance criteria are supported by the supplied evidence; no revision is needed'
     'revise'               = 'Specific requirements remain incomplete or incorrect'
@@ -54,12 +102,283 @@ $script:OptionDescriptions = @{
 
 # Human-readable question instructions required by SystemOne decision
 # servers that validate them (llamacpp + bifrost; per-question
-# "instructions" field). Kept in sync with DP_QUESTION_INSTRUCTIONS
-# in bin/decision-provider.sh.
+# "instructions" field). Overlaid from config.json
+# "decisionProviderConfig.questionInstructions" by Invoke-DecisionProviderLoadConfig;
+# kept in sync with DP_QUESTION_INSTRUCTIONS in bin/decision-provider.sh.
 $script:QuestionInstructions = @{
     'haha_review'  = 'Based on the supplied evidence, are all acceptance criteria met (ship), do specific requirements remain incomplete or incorrect (revise), or is the evidence insufficient for a reliable decision (insufficient_evidence)? Choose exactly one option.'
     'haha_monitor' = 'Based on the supplied evidence, should processing proceed without interruption (proceed), or must it be interrupted so a human or another system can supply guidance (interrupt)? Choose exactly one option.'
 }
+
+# Provider aliases (input name -> canonical provider). Overlaid from config.json
+# "decisionProviderConfig.providerAliases" by Invoke-DecisionProviderLoadConfig.
+$script:ProviderAliases = @{
+    'microsoft'        = 'microsoft-copilot'
+    'msft'             = 'microsoft-copilot'
+    'copilot'          = 'microsoft-copilot'
+    'github-copilot'   = 'microsoft-copilot'
+    'foundry'          = 'microsoft-foundry'
+    'azure-foundry'    = 'microsoft-foundry'
+    'google'           = 'gemini'
+    'azure'            = 'azure-openai'
+    'azureopenai'      = 'azure-openai'
+}
+
+# Agent aliases (input name -> canonical agent). Overlaid from config.json
+# "decisionProviderConfig.agentAliases".
+$script:AgentAliases = @{
+    'anthropic'  = 'claude-code'
+    'claude'     = 'claude-code'
+    'openai'     = 'codex'
+    'google'     = 'antigravity'
+    'gemini'     = 'antigravity'
+    'microsoft'  = 'copilot'
+}
+
+# Default decision provider per canonical agent. Overlaid from config.json
+# "decisionProviderConfig.defaultProviders".
+$script:DefaultProviders = @{
+    'claude-code'  = 'typesafe'
+    'codex'        = 'openai'
+    'copilot'      = 'microsoft-copilot'
+    'antigravity'  = 'gemini'
+    'oh-my-pi'     = 'aisense'
+    'opencode'     = 'aisense'
+    'codewhale'    = 'aisense'
+    'goose'        = 'aisense'
+}
+
+# Multi-family agents: any supported provider is compatible (checked against
+# GooseFamilyProviders instead of a single default). Overlaid from config.json
+# "decisionProviderConfig.multiFamilyAgents".
+$script:MultiFamilyAgents = @('oh-my-pi', 'opencode', 'codewhale', 'goose')
+
+# Providers compatible with the multi-family (goose-family) agents. Overlaid
+# from config.json "decisionProviderConfig.gooseFamilyProviders".
+$script:GooseFamilyProviders = @('openrouter', 'opencode', 'aisense', 'bifrost', 'nvidia', 'llamacpp')
+
+# =============================================================================
+# CONFIGURATION (config.json "decisionProviderConfig" overlay)
+# =============================================================================
+# Discovery mirrors Get-HahaCatalogConfigFile in haha.ps1: $env:HAHA_CONFIG,
+# else <plugin-root>/config.json ($script:PluginRoot when set - haha.ps1 sets
+# it AFTER importing this module - else script-relative ../config.json via
+# $PSScriptRoot, which is empty when dot-sourced/imported standalone from a
+# foreign cwd, hence the cwd-relative fallback). A present section overlays the
+# built-in defaults above; per key, so a partial section keeps the remaining
+# defaults. Secrets are referenced by env-var NAME only, never values.
+function Get-DecisionThresholdFromConfig {
+    # Read one numeric threshold from thresholds.<Name>; returns $null when the
+    # key is absent or not a plain decimal literal in [0,1]. ConvertFrom-Json
+    # numbers arrive as long/double, so stringify first (invariant) to reuse
+    # the strict literal grammar. Defined before the loader runs at import.
+    param($Thresholds, [string]$Name)
+    if ($null -eq $Thresholds) { return $null }
+    $prop = $null
+    if ($Thresholds -is [System.Collections.IDictionary]) {
+        foreach ($k in $Thresholds.Keys) { if ("$k" -eq $Name) { $prop = $Thresholds[$k]; break } }
+    } elseif ($Thresholds -is [System.Management.Automation.PSCustomObject]) {
+        $p = $Thresholds.PSObject.Properties[$Name]
+        if ($null -ne $p) { $prop = $p.Value }
+    }
+    if ($null -eq $prop) { return $null }
+    $text = ("$prop").Trim()
+    if ($text -notmatch '^[0-9]+(\.[0-9]+)?$') { return $null }
+    $parsed = 0.0
+    if (-not [double]::TryParse($text, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$parsed)) { return $null }
+    if ($parsed -lt 0 -or $parsed -gt 1) { return $null }
+    return $parsed
+}
+
+function Get-DecisionProviderConfigFile {
+    $file = $env:HAHA_CONFIG
+    # haha.ps1 imports this module BEFORE setting $script:PluginRoot; under
+    # strict mode reading an unset script variable throws, so probe safely.
+    $pluginRoot = $null
+    try { $pluginRoot = $script:PluginRoot } catch { $pluginRoot = $null }
+    if (-not $file -and $pluginRoot) { $file = Join-Path $pluginRoot 'config.json' }
+    if ((-not $file -or -not (Test-Path -LiteralPath $file)) -and $PSScriptRoot) {
+        $candidate = Join-Path $PSScriptRoot '..\config.json'
+        if (Test-Path -LiteralPath $candidate) { $file = $candidate }
+    }
+    if ((-not $file -or -not (Test-Path -LiteralPath $file)) -and -not $PSScriptRoot) {
+        $candidate = Join-Path (Get-Location).Path 'config.json'
+        if (Test-Path -LiteralPath $candidate) { $file = $candidate }
+    }
+    if ($file -and (Test-Path -LiteralPath $file)) {
+        try {
+            $cfg = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+            if ($cfg.decisionProviderConfig) { return $file }
+        } catch { return $null }
+    }
+    return $null
+}
+
+function ConvertTo-DecisionHashTable {
+    param($Value)
+    if ($null -eq $Value) { return @{} }
+    if ($Value -is [System.Collections.IDictionary]) {
+        $h = @{}
+        foreach ($k in $Value.Keys) { $h["$k"] = $Value[$k] }
+        return $h
+    }
+    $h = @{}
+    if ($Value -is [System.Management.Automation.PSCustomObject]) {
+        foreach ($prop in $Value.PSObject.Properties) { $h[$prop.Name] = $prop.Value }
+        return $h
+    }
+    return $h
+}
+
+function Merge-DecisionHashTable {
+    # Deep merge: nested hashtables merge recursively; any other value
+    # (incl. arrays) replaces. Mirrors the bash loader's jq "*" overlay.
+    param([hashtable]$Target, $Source)
+    if ($null -eq $Source) { return $Target }
+    $src = ConvertTo-DecisionHashTable $Source
+    foreach ($key in $src.Keys) {
+        $existing = $Target[$key]
+        $incoming = $src[$key]
+        if (($existing -is [hashtable]) -and
+            (($incoming -is [System.Collections.IDictionary]) -or ($incoming -is [System.Management.Automation.PSCustomObject]))) {
+            $Target[$key] = Merge-DecisionHashTable -Target $existing -Source $incoming
+        } elseif ($incoming -is [System.Collections.IEnumerable] -and $incoming -isnot [string] -and $incoming -isnot [System.Collections.IDictionary]) {
+            $Target[$key] = @($incoming)
+        } else {
+            $Target[$key] = $incoming
+        }
+    }
+    return $Target
+}
+
+function Get-DecisionProviderContract {
+    param([string]$Provider)
+    if ($script:DecisionContracts.ContainsKey($Provider)) { return $script:DecisionContracts[$Provider] }
+    return $null
+}
+
+function Get-DecisionContractField {
+    param([string]$Provider, [string]$Name, [string]$Default = '')
+    $contract = Get-DecisionProviderContract $Provider
+    if ($contract -and $contract.ContainsKey($Name) -and $contract[$Name]) { return [string]$contract[$Name] }
+    return $Default
+}
+
+function Get-DecisionConfigSectionValue {
+    # Strict-mode-safe property read over PSCustomObject/hashtable config
+    # fragments: returns $null when the key is absent (direct property access
+    # on a missing PSCustomObject property THROWS under Set-StrictMode, which
+    # would break partial-section overlays).
+    param($Object, [string]$Name)
+    if ($null -eq $Object) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        foreach ($k in $Object.Keys) { if ("$k" -eq $Name) { return , $Object[$k] } }
+        return $null
+    }
+    if ($Object -is [System.Management.Automation.PSCustomObject]) {
+        $p = $Object.PSObject.Properties[$Name]
+        if ($null -ne $p) { return , $p.Value }
+        return $null
+    }
+    return $null
+}
+
+function Invoke-DecisionProviderLoadConfig {
+    $file = Get-DecisionProviderConfigFile
+    if (-not $file) { return }
+    try { $cfg = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { return }
+    $section = Get-DecisionConfigSectionValue $cfg 'decisionProviderConfig'
+    if (-not $section) { return }
+
+    $schemaVersion = Get-DecisionConfigSectionValue $section 'schemaVersion'
+    if ($null -ne $schemaVersion -and ("$schemaVersion" -match '^[0-9]+$')) {
+        $script:SchemaVersion = [int]$schemaVersion
+    }
+    $questions = Get-DecisionConfigSectionValue $section 'questions'
+    if ($null -ne $questions) {
+        $review = Get-DecisionConfigSectionValue $questions 'review'
+        if ($null -ne $review) {
+            $rvName = Get-DecisionConfigSectionValue $review 'name'
+            if ($null -ne $rvName -and "$rvName" -ne '') { $script:ReviewQuestion = [string]$rvName }
+            $rvOptions = Get-DecisionConfigSectionValue $review 'options'
+            if ($null -ne $rvOptions) { $script:ReviewOptions = @($rvOptions | ForEach-Object { [string]$_ }) }
+        }
+        $monitor = Get-DecisionConfigSectionValue $questions 'monitor'
+        if ($null -ne $monitor) {
+            $mnName = Get-DecisionConfigSectionValue $monitor 'name'
+            if ($null -ne $mnName -and "$mnName" -ne '') { $script:MonitorQuestion = [string]$mnName }
+            $mnOptions = Get-DecisionConfigSectionValue $monitor 'options'
+            if ($null -ne $mnOptions) { $script:MonitorOptions = @($mnOptions | ForEach-Object { [string]$_ }) }
+        }
+    }
+    $optionDescriptions = Get-DecisionConfigSectionValue $section 'optionDescriptions'
+    if ($null -ne $optionDescriptions) {
+        foreach ($prop in $optionDescriptions.PSObject.Properties) {
+            $script:OptionDescriptions[$prop.Name] = [string]$prop.Value
+        }
+    }
+    $questionInstructions = Get-DecisionConfigSectionValue $section 'questionInstructions'
+    if ($null -ne $questionInstructions) {
+        foreach ($prop in $questionInstructions.PSObject.Properties) {
+            $script:QuestionInstructions[$prop.Name] = [string]$prop.Value
+        }
+    }
+    $thresholds = Get-DecisionConfigSectionValue $section 'thresholds'
+    if ($null -ne $thresholds) {
+        $v = Get-DecisionThresholdFromConfig $thresholds 'shipMinConfidence'
+        if ($null -ne $v) { $script:ShipMinConfidence = $v }
+        $v = Get-DecisionThresholdFromConfig $thresholds 'reviseMinConfidence'
+        if ($null -ne $v) { $script:ReviseMinConfidence = $v }
+        $v = Get-DecisionThresholdFromConfig $thresholds 'shipMinMargin'
+        if ($null -ne $v) { $script:ShipMinMargin = $v }
+        $v = Get-DecisionThresholdFromConfig $thresholds 'reviseMinMargin'
+        if ($null -ne $v) { $script:ReviseMinMargin = $v }
+        $mfcProp = Get-DecisionConfigSectionValue $thresholds 'maxFieldChars'
+        if ($null -ne $mfcProp -and ("$mfcProp" -match '^[0-9]+$')) { $script:MaxFieldChars = [int]$mfcProp }
+    }
+    $providerAliases = Get-DecisionConfigSectionValue $section 'providerAliases'
+    if ($null -ne $providerAliases) {
+        $script:ProviderAliases = ConvertTo-DecisionHashTable $providerAliases
+    }
+    $agentAliases = Get-DecisionConfigSectionValue $section 'agentAliases'
+    if ($null -ne $agentAliases) {
+        $script:AgentAliases = ConvertTo-DecisionHashTable $agentAliases
+    }
+    $defaultProviders = Get-DecisionConfigSectionValue $section 'defaultProviders'
+    if ($null -ne $defaultProviders) {
+        $script:DefaultProviders = ConvertTo-DecisionHashTable $defaultProviders
+    }
+    $multiFamilyAgents = Get-DecisionConfigSectionValue $section 'multiFamilyAgents'
+    if ($null -ne $multiFamilyAgents) {
+        $script:MultiFamilyAgents = @($multiFamilyAgents | ForEach-Object { [string]$_ })
+    }
+    $gooseFamilyProviders = Get-DecisionConfigSectionValue $section 'gooseFamilyProviders'
+    if ($null -ne $gooseFamilyProviders) {
+        $script:GooseFamilyProviders = @($gooseFamilyProviders | ForEach-Object { [string]$_ })
+    }
+    $providers = Get-DecisionConfigSectionValue $section 'providers'
+    if ($null -ne $providers) {
+        $existing = @{}
+        foreach ($name in $script:DecisionContracts.Keys) { $existing[$name] = $script:DecisionContracts[$name] }
+        $merged = Merge-DecisionHashTable -Target $existing -Source $providers
+        $script:DecisionContracts = $merged
+        # Refresh shared auth specs so contract.auth and DecisionAuth agree.
+        foreach ($name in $script:DecisionContracts.Keys) {
+            $c = $script:DecisionContracts[$name]
+            if ($c -is [hashtable] -and $c.ContainsKey('auth') -and $c['auth']) {
+                $script:DecisionAuth[$name] = $c['auth']
+                if ($c['auth'] -is [System.Management.Automation.PSCustomObject]) {
+                    $script:DecisionAuth[$name] = ConvertTo-DecisionHashTable $c['auth']
+                    $c['auth'] = $script:DecisionAuth[$name]
+                }
+            }
+        }
+        Update-DecisionSupportedProviders
+    }
+}
+
+# Load the external decision-provider configuration (no-op when absent).
+Invoke-DecisionProviderLoadConfig
 
 # =============================================================================
 # SMALL HELPERS
@@ -162,38 +481,37 @@ function Get-HahaDecisionQuestion {
     return $script:ReviewQuestion
 }
 
+function Get-HahaDecisionOptions {
+    <#
+    .SYNOPSIS
+    Canonical decision options for a question, shared by the engine and provider layer.
+    #>
+    param([ValidateSet('review', 'monitor')][string]$Name = 'review')
+    if ($Name -eq 'monitor') { return $script:MonitorOptions }
+    return $script:ReviewOptions
+}
+
 function ConvertTo-NormalizedDecisionProvider {
     param([string]$Provider)
-    switch ("$Provider".ToLowerInvariant()) {
-        { $_ -in @('microsoft','msft','copilot','github-copilot') } { return 'microsoft-copilot' }
-        { $_ -in @('foundry','azure-foundry') } { return 'microsoft-foundry' }
-        'google' { return 'gemini' }
-        { $_ -in @('azure','azureopenai') } { return 'azure-openai' }
-        default { return "$Provider".ToLowerInvariant() }
-    }
+    $lower = "$Provider".ToLowerInvariant()
+    # Contract-driven (decisionProviderConfig.providerAliases), mirroring
+    # dp_normalize_provider in bin/decision-provider.sh.
+    if ($script:ProviderAliases.ContainsKey($lower)) { return [string]$script:ProviderAliases[$lower] }
+    return $lower
 }
 
 function Get-DecisionAgentForSettings {
     param([string]$Agent)
-    switch ($Agent) {
-        { $_ -in @('anthropic','claude') } { return 'claude-code' }
-        'openai' { return 'codex' }
-        { $_ -in @('google','gemini') } { return 'antigravity' }
-        'microsoft' { return 'copilot' }
-        default { return $Agent }
-    }
+    # Contract-driven (decisionProviderConfig.agentAliases).
+    if ($script:AgentAliases.ContainsKey($Agent)) { return [string]$script:AgentAliases[$Agent] }
+    return $Agent
 }
 
 function Get-DecisionDefaultProviderForAgent {
     param([string]$Agent)
-    switch ($Agent) {
-        'claude-code' { return 'typesafe' }
-        'codex' { return 'openai' }
-        'copilot' { return 'microsoft-copilot' }
-        'antigravity' { return 'gemini' }
-        { $_ -in @('oh-my-pi','opencode','codewhale','goose') } { return 'aisense' }
-        default { return '' }
-    }
+    # Contract-driven (decisionProviderConfig.defaultProviders).
+    if ($script:DefaultProviders.ContainsKey($Agent)) { return [string]$script:DefaultProviders[$Agent] }
+    return ''
 }
 
 function Test-DecisionProviderCompatible {
@@ -201,29 +519,22 @@ function Test-DecisionProviderCompatible {
     $normalizedAgent = Get-DecisionAgentForSettings $Agent
     $default = Get-DecisionDefaultProviderForAgent $normalizedAgent
     if (-not $default) { return $true }
-    if ($normalizedAgent -in @('oh-my-pi','opencode','codewhale','goose')) {
-        return $Provider -in @('openrouter','opencode','aisense','bifrost','nvidia','llamacpp')
+    # Contract-driven (decisionProviderConfig.multiFamilyAgents /
+    # gooseFamilyProviders), mirroring dp_provider_compatible. The caller
+    # passes an already-normalized provider; normalizing again is idempotent
+    # for canonical names and keeps direct calls consistent with bash.
+    $normalizedProvider = ConvertTo-NormalizedDecisionProvider $Provider
+    if ($normalizedAgent -in $script:MultiFamilyAgents) {
+        return $normalizedProvider -in $script:GooseFamilyProviders
     }
     return $Provider -eq $default
 }
 
 function Get-DecisionProviderDisplayName {
     param([string]$Provider)
-    switch (ConvertTo-NormalizedDecisionProvider $Provider) {
-        'openai' { return 'OpenAI' }
-        'azure-openai' { return 'Azure OpenAI' }
-        'gemini' { return 'Google' }
-        'microsoft-foundry' { return 'Microsoft Foundry' }
-        'microsoft-copilot' { return 'Microsoft' }
-        'openrouter' { return 'OpenRouter' }
-        'opencode' { return 'OpenCode' }
-        'nvidia' { return 'NVIDIA' }
-        'bifrost' { return 'Bifrost' }
-        'typesafe' { return 'TypeSafe' }
-        'aisense' { return 'AISense' }
-        'llamacpp' { return 'LlaMaCpp' }
-        default { return $Provider }
-    }
+    $name = Get-DecisionContractField (ConvertTo-NormalizedDecisionProvider $Provider) 'displayName' ''
+    if ($name) { return $name }
+    return $Provider
 }
 
 # =============================================================================
@@ -256,16 +567,8 @@ function Get-DecisionProviderSettings {
     $model = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionServiceModel') ''
     if (-not $model) { $model = Get-HahaDecisionEnv 'MODEL' '' }
     if (-not $model) {
-        switch ($provider) {
-            'microsoft-copilot' { $model = 'microsoft-decision-1.1' }
-            'openrouter' { $model = 'perplexity/pplx-decider-v1.3:free' }
-            'opencode' { $model = 'jev-1.13-free' }
-            'nvidia' { $model = 'perplexity-ai/pplx-decider-v1.3' }
-            'bifrost' { $model = 'SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0' }
-            'typesafe' { $model = 'jev-latest' }
-            'aisense' { $model = 'rules' }
-            'llamacpp' { $model = 'LiquidAI/d1-Omni-2B-GGUF:Q8_0' }
-        }
+        # Contract-driven (decisionProviderConfig.providers.<id>.defaultModel).
+        $model = Get-DecisionContractField $provider 'defaultModel' ''
     }
 
     $shipMin = Get-CdpValue (Get-CdpProp -Object $Config -Name 'decisionShipMinProbability') ''
@@ -362,57 +665,55 @@ function Get-DecisionProviderSettings {
 function Resolve-DecisionBaseUrl {
     param([string]$Provider)
 
-    switch ($Provider) {
-        'openai' {
-            $base = Get-CdpEnv 'OPENAI_BASE_URL' ''
-            if (-not $base) { $base = 'https://api.openai.com/v1' }
-            return $base.TrimEnd('/')
+    # Contract-driven (decisionProviderConfig.providers.<id>.baseUrl),
+    # mirroring dp_resolve_base_url: plain env (+default) / env chain /
+    # hostPort mode (explicit URL env, else host:port with loopback/remote
+    # schemes). Env names are read from the contract, never hardcoded.
+    $contract = Get-DecisionProviderContract $Provider
+    if (-not $contract) { return '' }
+    $spec = $contract.baseUrl
+    if ($null -eq $spec) { return '' }
+    if ($spec -isnot [System.Collections.IDictionary]) { $spec = ConvertTo-DecisionHashTable $spec }
+    $mode = ''
+    if ($spec.ContainsKey('mode') -and $spec['mode']) { $mode = [string]$spec['mode'] }
+
+    if ($mode -eq 'hostPort') {
+        $url = ''
+        $envNames = @()
+        if ($spec.ContainsKey('env') -and $null -ne $spec['env']) { $envNames = @($spec['env']) }
+        foreach ($n in $envNames) {
+            $v = Get-CdpEnv ([string]$n) ''
+            if ($v) { $url = $v; break }
         }
-        'azure-openai' {
-            $base = Get-CdpEnv 'AZURE_OPENAI_ENDPOINT' ''
-            if (-not $base) { return '' }
-            return $base.TrimEnd('/')
+        if (-not $url) {
+            $hostDefault = 'localhost'
+            if ($spec.ContainsKey('hostDefault') -and $spec['hostDefault']) { $hostDefault = [string]$spec['hostDefault'] }
+            $portDefault = '8080'
+            if ($spec.ContainsKey('portDefault') -and $spec['portDefault']) { $portDefault = [string]$spec['portDefault'] }
+            $loopbackScheme = 'http'
+            if ($spec.ContainsKey('loopbackScheme') -and $spec['loopbackScheme']) { $loopbackScheme = [string]$spec['loopbackScheme'] }
+            $remoteScheme = 'https'
+            if ($spec.ContainsKey('remoteScheme') -and $spec['remoteScheme']) { $remoteScheme = [string]$spec['remoteScheme'] }
+            $hostName = $hostDefault
+            if ($spec.ContainsKey('hostEnv') -and $spec['hostEnv']) { $hostName = Get-CdpEnv ([string]$spec['hostEnv']) $hostDefault }
+            $port = $portDefault
+            if ($spec.ContainsKey('portEnv') -and $spec['portEnv']) { $port = Get-CdpEnv ([string]$spec['portEnv']) $portDefault }
+            if ($hostName -match '^https?://') { $url = "${hostName}:${port}" }
+            elseif ($hostName -eq 'localhost' -or $hostName -match '^127\.' -or $hostName -eq '[::1]') { $url = "${loopbackScheme}://${hostName}:${port}" }
+            else { $url = "${remoteScheme}://${hostName}:${port}" }
         }
-        'gemini' {
-            $base = Get-CdpEnv 'GEMINI_DECISIONS_BASE_URL' ''
-            if (-not $base) { $base = 'https://generativelanguage.googleapis.com/v1beta' }
-            return $base.TrimEnd('/')
-        }
-        'microsoft-foundry' {
-            $base = Get-CdpEnv 'MICROSOFT_FOUNDRY_BASE_URL' ''
-            if (-not $base) { return '' }
-            return $base.TrimEnd('/')
-        }
-        'microsoft-copilot' {
-            $base = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_BASE_URL')
-            if (-not $base) { $base = [Environment]::GetEnvironmentVariable('GITHUB_COPILOT_BASE_URL') }
-            if (-not $base) { $base = 'http://api.individual.githubcopilot.com' }
-            return $base.TrimEnd('/')
-        }
-        'openrouter' { return (Get-CdpEnv 'OPENROUTER_DECISIONS_BASE_URL' 'https://openrouter.ai/api/alpha').TrimEnd('/') }
-        'opencode' { return (Get-CdpEnv 'OPENCODE_DECISIONS_BASE_URL' 'https://opencode.ai/inference/systemone/v1').TrimEnd('/') }
-        'nvidia' { return (Get-CdpEnv 'NVIDIA_DECISIONS_BASE_URL' 'https://integrate.api.nvidia.com/v1').TrimEnd('/') }
-        'bifrost' {
-            $base = Get-CdpEnv 'BIFROST_BASE_URL' ''
-            if ($base) { return $base.TrimEnd('/') }
-            $hostName = Get-CdpEnv 'BIFROST_HOST' 'localhost'
-            $port = Get-CdpEnv 'BIFROST_PORT' '8080'
-            if ($hostName -match '^https?://') { return "${hostName}:${port}".TrimEnd('/') }
-            if ($hostName -eq 'localhost' -or $hostName -match '^127\.' -or $hostName -eq '[::1]') { return "http://${hostName}:${port}" }
-            return "https://${hostName}:${port}"
-        }
-        'typesafe' { return (Get-CdpEnv 'TYPESAFE_BASE_URL' 'https://api.typesafe.ai/v1').TrimEnd('/') }
-        'aisense' { return (Get-CdpEnv 'AISENSE_BASE_URL' 'https://aisenseapi.com/services').TrimEnd('/') }
-        'llamacpp' {
-            $base = Get-CdpEnv 'LLAMA_BASE_URL' ''
-            if ($base) { return $base.TrimEnd('/') }
-            $hostName = Get-CdpEnv 'LLAMA_HOST' 'localhost'
-            $port = Get-CdpEnv 'LLAMA_PORT' '8080'
-            if ($hostName -match '^https?://') { return "${hostName}:${port}".TrimEnd('/') }
-            return "http://${hostName}:${port}".TrimEnd('/')
-        }
-        default { return '' }
+        return $url.TrimEnd('/')
     }
+
+    $default = ''
+    if ($spec.ContainsKey('default') -and $null -ne $spec['default']) { $default = [string]$spec['default'] }
+    if ($spec.ContainsKey('env') -and $null -ne $spec['env']) {
+        foreach ($n in @($spec['env'])) {
+            $v = Get-CdpEnv ([string]$n) ''
+            if ($v) { return $v.TrimEnd('/') }
+        }
+    }
+    return $default.TrimEnd('/')
 }
 
 <#
@@ -463,24 +764,11 @@ function Test-DecisionBaseUrl {
 function Get-DecisionRequestUri {
     param([string]$Provider, [string]$Question, [string]$BaseUrl)
 
-    switch ($Provider) {
-        'openai' {
-            if ($Question -eq $script:MonitorQuestion) { return "$BaseUrl/decisions" }
-            return "$BaseUrl/decisions"
-        }
-        'azure-openai' { return "$BaseUrl/openai/v1/decisions" }
-        'gemini' { return "$BaseUrl/decisions" }
-        'microsoft-foundry' { return "$BaseUrl/providers/microsoft/v1/systemone" }
-        'microsoft-copilot' { return "$BaseUrl/v1/decisions" }
-        'openrouter' { return "$BaseUrl/decisions" }
-        'bifrost' { return "$BaseUrl/v1/systemone" }
-        'llamacpp' { return "$BaseUrl/v1/systemone" }
-        'opencode' { return "$BaseUrl/systemone" }
-        'nvidia' { return "$BaseUrl/systemone" }
-        'typesafe' { return "$BaseUrl/systemone" }
-        'aisense' { return "$BaseUrl/v1/decide" }
-        default { return '' }
-    }
+    # Contract-driven (decisionProviderConfig.providers.<id>.path),
+    # mirroring dp_request_uri.
+    $path = Get-DecisionContractField $Provider 'path' ''
+    if ($path) { return "$BaseUrl$path" }
+    return ''
 }
 
 # =============================================================================
@@ -583,8 +871,10 @@ function New-DecisionRequestBody {
     )
 
     $evidenceText = ConvertTo-DecisionEvidenceText -Evidence $Evidence
-    switch -Regex ($Provider) {
-        '^(openai|azure-openai|gemini|microsoft-copilot|aisense)$' {
+    # Contract-driven (decisionProviderConfig.providers.<id>.contract),
+    # mirroring dp_request_body.
+    switch (Get-DecisionContractField $Provider 'contract' '') {
+        'decisions' {
             $choices = @()
             foreach ($option in $Options) {
                 $desc = $script:OptionDescriptions[$option]
@@ -597,7 +887,7 @@ function New-DecisionRequestBody {
                 questions = @([ordered]@{ name = $Question; type = 'choice'; choices = $choices })
             }
         }
-        '^(microsoft-foundry|opencode|nvidia|typesafe|openrouter)$' {
+        'systemone' {
             $criteria = [ordered]@{}
             foreach ($option in $Options) { $criteria[$option] = $script:OptionDescriptions[$option] }
             return [ordered]@{
@@ -606,7 +896,7 @@ function New-DecisionRequestBody {
                 questions = [ordered]@{ $Question = [ordered]@{ type = 'choice'; criteria = $criteria } }
             }
         }
-        '^(llamacpp|bifrost)$' {
+        'systemone-instructions' {
             # Live contract: these decision servers additionally require a
             # per-question "instructions" string (the question text).
             $instructions = $script:QuestionInstructions[$Question]
@@ -635,66 +925,54 @@ function Get-DecisionRequestHeaders {
     param([string]$Provider)
 
     $headers = @{ 'Content-Type' = 'application/json' }
-    switch ($Provider) {
-        'openai' {
-            $key = Get-CdpEnv 'OPENAI_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
+    # Contract-driven (decisionProviderConfig.providers.<id>.auth), mirroring
+    # dp_request_headers: single {header, prefix, env:[...]} first non-empty
+    # wins, or apiKeyOrToken {keyHeader/keyEnv else tokenHeader/tokenEnv}.
+    $contract = Get-DecisionProviderContract $Provider
+    if (-not $contract) { return $headers }
+    $auth = $contract.auth
+    if ($null -eq $auth) { return $headers }
+    if ($auth -isnot [System.Collections.IDictionary]) { $auth = ConvertTo-DecisionHashTable $auth }
+    $mode = ''
+    if ($auth.ContainsKey('mode') -and $auth['mode']) { $mode = [string]$auth['mode'] }
+    if ($mode -eq 'apiKeyOrToken') {
+        $keyHeader = ''
+        if ($auth.ContainsKey('keyHeader')) { $keyHeader = [string]$auth['keyHeader'] }
+        $keyPrefix = ''
+        if ($auth.ContainsKey('keyPrefix')) { $keyPrefix = [string]$auth['keyPrefix'] }
+        $tokenHeader = ''
+        if ($auth.ContainsKey('tokenHeader')) { $tokenHeader = [string]$auth['tokenHeader'] }
+        $tokenPrefix = ''
+        if ($auth.ContainsKey('tokenPrefix')) { $tokenPrefix = [string]$auth['tokenPrefix'] }
+        $key = ''
+        if ($auth.ContainsKey('keyEnv') -and $null -ne $auth['keyEnv']) {
+            foreach ($n in @($auth['keyEnv'])) {
+                $key = Get-CdpEnv ([string]$n) ''
+                if ($key) { break }
+            }
         }
-        'azure-openai' {
-            $apiKey = Get-CdpEnv 'AZURE_OPENAI_API_KEY' ''
-            $token = Get-CdpEnv 'AZURE_OPENAI_TOKEN' ''
-            if ($apiKey) { $headers['api-key'] = $apiKey }
-            elseif ($token) { $headers['Authorization'] = "Bearer $token" }
+        $token = ''
+        if ($auth.ContainsKey('tokenEnv') -and $null -ne $auth['tokenEnv']) {
+            foreach ($n in @($auth['tokenEnv'])) {
+                $token = Get-CdpEnv ([string]$n) ''
+                if ($token) { break }
+            }
         }
-        'gemini' {
-            $key = Get-CdpEnv 'GEMINI_API_KEY' ''
-            if ($key) { $headers['x-goog-api-key'] = $key }
+        if ($key -and $keyHeader) { $headers[$keyHeader] = "$keyPrefix$key" }
+        elseif ($token -and $tokenHeader) { $headers[$tokenHeader] = "$tokenPrefix$token" }
+    } else {
+        $header = ''
+        if ($auth.ContainsKey('header')) { $header = [string]$auth['header'] }
+        $prefix = ''
+        if ($auth.ContainsKey('prefix')) { $prefix = [string]$auth['prefix'] }
+        $key = ''
+        if ($auth.ContainsKey('env') -and $null -ne $auth['env']) {
+            foreach ($n in @($auth['env'])) {
+                $key = Get-CdpEnv ([string]$n) ''
+                if ($key) { break }
+            }
         }
-        'openrouter' {
-            $key = Get-CdpEnv 'OPENROUTER_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-        }
-        'opencode' {
-            $key = Get-CdpEnv 'OPENCODE_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-        }
-        'nvidia' {
-            $key = Get-CdpEnv 'NVIDIA_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-        }
-        'bifrost' {
-            $key = Get-CdpEnv 'BIFROST_TOKEN' ''
-            if ($key) { $headers['x-bf-vk'] = $key }
-        }
-        'typesafe' {
-            $key = Get-CdpEnv 'TYPESAFE_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-        }
-        'aisense' {
-            $key = Get-CdpEnv 'AISENSE_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-        }
-        'llamacpp' {
-            $key = Get-CdpEnv 'LLAMA_API_KEY' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-        }
-        'microsoft-copilot' {
-            # Precedence: MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN ->
-            # GITHUB_TOKEN -> GH_TOKEN.
-            $key = Get-CdpEnv 'MICROSOFT_COPILOT_API_KEY' ''
-            if (-not $key) { $key = Get-CdpEnv 'COPILOT_GITHUB_TOKEN' '' }
-            if (-not $key) { $key = Get-CdpEnv 'GITHUB_TOKEN' '' }
-            if (-not $key) { $key = Get-CdpEnv 'GH_TOKEN' '' }
-            $token = [Environment]::GetEnvironmentVariable('MICROSOFT_COPILOT_TOKEN')
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-            elseif ($token) { $headers['Authorization'] = "Bearer $token" }
-        }
-        'microsoft-foundry' {
-            $key = Get-CdpEnv 'MICROSOFT_FOUNDRY_API_KEY' ''
-            $token = Get-CdpEnv 'MICROSOFT_FOUNDRY_TOKEN' ''
-            if ($key) { $headers['Authorization'] = "Bearer $key" }
-            elseif ($token) { $headers['Authorization'] = "Bearer $token" }
-        }
+        if ($key -and $header) { $headers[$header] = "$prefix$key" }
     }
     return $headers
 }
@@ -1300,7 +1578,9 @@ function Invoke-HahaDecisionProvider {
     param(
         [string]$Provider,
         [string]$Model,
-        [string]$Question = 'haha_review',
+        # Default to the configured review question (mirrors dp_invoke);
+        # $script:ReviewQuestion reflects any config.json overlay.
+        [string]$Question = $script:ReviewQuestion,
         [string[]]$Options = @(),
         $Evidence = $null,
         $Settings = $null,
@@ -1412,6 +1692,7 @@ Export-ModuleMember -Function @(
     'Get-DecisionProviderSettings',
     'Get-HahaDecisionEnv',
     'Get-HahaDecisionQuestion',
+    'Get-HahaDecisionOptions',
     'ConvertTo-NormalizedDecisionProvider',
     'Get-DecisionProviderDisplayName',
     'Get-DecisionAgentForSettings',

@@ -524,6 +524,11 @@ explicitly, the matrix default for the worker agent is selected (set `HAHA_DECIS
 NVIDIA is listed as a compatible provider for the goose family but is intentionally not an automatic
 compatibility-matrix default.
 
+All decision-provider configuration (this matrix, thresholds, aliases, questions and per-provider contracts) is
+externalized to the `decisionProviderConfig` section of `config.json` and overlaid per key on identical built-in
+defaults in both engines (`HAHA_CONFIG` env path, else `<plugin-root>/config.json`, else script-relative
+`../config.json`; absent file/section = built-in defaults).
+
 ### 5.2 The common question
 
 One common semantic question is used for the review flow:

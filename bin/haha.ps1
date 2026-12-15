@@ -1721,7 +1721,7 @@ function Invoke-HahaMonitorStage {
 
     $evidence = New-DecisionEvidence -Task $Task -Work $Work -Summary $Summary -Feedback $Feedback -Guidelines $Guidelines -Stage 'monitor' -Iteration $Iteration -Hints $PendingHints
     $monitorStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    $normalized = Invoke-HahaDecisionProvider -Provider $settings.provider -Model $settings.model -Question (Get-HahaDecisionQuestion -Name 'monitor') -Options @('proceed', 'interrupt') -Evidence $evidence -Settings $settings
+    $normalized = Invoke-HahaDecisionProvider -Provider $settings.provider -Model $settings.model -Question (Get-HahaDecisionQuestion -Name 'monitor') -Options @(Get-HahaDecisionOptions -Name 'monitor') -Evidence $evidence -Settings $settings
     $monitorStopwatch.Stop()
     try { Save-DecisionServiceMetadata -SessionId $SessionId -ProviderResult $normalized -LatencyMs ([int]$monitorStopwatch.ElapsedMilliseconds) } catch { }
     $result.decision = $normalized

@@ -1,5 +1,5 @@
 {
-  "$comment": "Canonical configuration for the Ralph Wiggum Loop (haha) engine. The 'session' object mirrors the engine state config.json schema written by Haha_set_config, so it can be applied verbatim. The 'providers', 'modelFamilies' and 'harnessModels' sections are loaded by both engines as per-key overlays on the built-in catalogs (HAHA_CONFIG env path, else this file; absent file = built-in defaults). 'harnesses' documents each agent harness CLI and where its native configuration lives so it can be configured from this single JSON. Secrets are referenced by env-var NAME only, never values.",
+  "$comment": "Canonical configuration for the Ralph Wiggum Loop (haha) engine. The 'session' object mirrors the engine state config.json schema written by Haha_set_config, so it can be applied verbatim. The 'providers', 'modelFamilies' and 'harnessModels' sections are loaded by both engines as per-key overlays on the built-in catalogs (HAHA_CONFIG env path, else this file; absent file = built-in defaults). 'harnesses' documents each agent harness CLI and where its native configuration lives so it can be configured from this single JSON. Secrets are referenced by env-var NAME only, never values. The 'decisionProviderConfig' section configures the typed decision provider (bin/decision-provider.sh / bin/decision-provider.psm1): questions, option descriptions, question instructions, thresholds, aliases, the default-provider map, goose-family compatible agents/providers, and per-provider contracts (displayName, defaultModel, contract decisions|systemone|systemone-instructions, path, baseUrl env/default/host:port mode, auth header/env chain). Both engines overlay it per key on identical built-in defaults (HAHA_CONFIG env path, else PLUGIN_ROOT config.json, else script-relative ../config.json; absent file/section = built-in defaults).",
   "schemaVersion": 2,
   "session": {
     "workerModel": "",
@@ -359,6 +359,124 @@
         { "model": "mimo-v2.6-flash-free", "provider": "opencode", "tier": "pro" },
         { "model": "hy4-flash-free", "provider": "opencode", "tier": "lite" }
       ]
+    }
+  },
+  "decisionProviderConfig": {
+    "schemaVersion": 1,
+    "questions": {
+      "review": { "name": "haha_review", "options": ["ship", "revise", "insufficient_evidence"] },
+      "monitor": { "name": "haha_monitor", "options": ["proceed", "interrupt"] }
+    },
+    "optionDescriptions": {
+      "ship": "All acceptance criteria are supported by the supplied evidence; no revision is needed",
+      "revise": "Specific requirements remain incomplete or incorrect",
+      "insufficient_evidence": "The evidence is incomplete, truncated, contradictory, or unsuitable for a reliable decision",
+      "proceed": "The stage may proceed; no interruption is required",
+      "interrupt": "Processing should be interrupted so a human or another system can supply guidance"
+    },
+    "questionInstructions": {
+      "haha_review": "Based on the supplied evidence, are all acceptance criteria met (ship), do specific requirements remain incomplete or incorrect (revise), or is the evidence insufficient for a reliable decision (insufficient_evidence)? Choose exactly one option.",
+      "haha_monitor": "Based on the supplied evidence, should processing proceed without interruption (proceed), or must it be interrupted so a human or another system can supply guidance (interrupt)? Choose exactly one option."
+    },
+    "thresholds": {
+      "shipMinConfidence": 0.9,
+      "reviseMinConfidence": 0.7,
+      "shipMinMargin": 0.3,
+      "reviseMinMargin": 0.2,
+      "maxFieldChars": 8000
+    },
+    "providerAliases": {
+      "microsoft": "microsoft-copilot",
+      "msft": "microsoft-copilot",
+      "copilot": "microsoft-copilot",
+      "github-copilot": "microsoft-copilot",
+      "foundry": "microsoft-foundry",
+      "azure-foundry": "microsoft-foundry",
+      "google": "gemini",
+      "azure": "azure-openai",
+      "azureopenai": "azure-openai"
+    },
+    "agentAliases": {
+      "anthropic": "claude-code",
+      "claude": "claude-code",
+      "openai": "codex",
+      "google": "antigravity",
+      "gemini": "antigravity",
+      "microsoft": "copilot"
+    },
+    "defaultProviders": {
+      "claude-code": "typesafe",
+      "codex": "openai",
+      "copilot": "microsoft-copilot",
+      "antigravity": "gemini",
+      "oh-my-pi": "aisense",
+      "opencode": "aisense",
+      "codewhale": "aisense",
+      "goose": "aisense"
+    },
+    "multiFamilyAgents": ["oh-my-pi", "opencode", "codewhale", "goose"],
+    "gooseFamilyProviders": ["openrouter", "opencode", "aisense", "bifrost", "nvidia", "llamacpp"],
+    "providers": {
+      "openai": {
+        "displayName": "OpenAI", "defaultModel": "", "contract": "decisions", "path": "/decisions",
+        "baseUrl": { "env": "OPENAI_BASE_URL", "default": "https://api.openai.com/v1" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["OPENAI_API_KEY"] }
+      },
+      "azure-openai": {
+        "displayName": "Azure OpenAI", "defaultModel": "", "contract": "decisions", "path": "/openai/v1/decisions",
+        "baseUrl": { "env": "AZURE_OPENAI_ENDPOINT", "default": "" },
+        "auth": { "mode": "apiKeyOrToken", "keyHeader": "api-key", "keyEnv": ["AZURE_OPENAI_API_KEY"], "tokenHeader": "Authorization", "tokenPrefix": "Bearer ", "tokenEnv": ["AZURE_OPENAI_TOKEN"] }
+      },
+      "gemini": {
+        "displayName": "Google", "defaultModel": "", "contract": "decisions", "path": "/decisions",
+        "baseUrl": { "env": "GEMINI_DECISIONS_BASE_URL", "default": "https://generativelanguage.googleapis.com/v1beta" },
+        "auth": { "header": "x-goog-api-key", "prefix": "", "env": ["GEMINI_API_KEY"] }
+      },
+      "microsoft-foundry": {
+        "displayName": "Microsoft Foundry", "defaultModel": "", "contract": "systemone", "path": "/providers/microsoft/v1/systemone",
+        "baseUrl": { "env": "MICROSOFT_FOUNDRY_BASE_URL", "default": "" },
+        "auth": { "mode": "apiKeyOrToken", "keyHeader": "Authorization", "keyPrefix": "Bearer ", "keyEnv": ["MICROSOFT_FOUNDRY_API_KEY"], "tokenHeader": "Authorization", "tokenPrefix": "Bearer ", "tokenEnv": ["MICROSOFT_FOUNDRY_TOKEN"] }
+      },
+      "microsoft-copilot": {
+        "displayName": "Microsoft", "defaultModel": "microsoft-decision-1.1", "contract": "decisions", "path": "/v1/decisions",
+        "baseUrl": { "env": ["MICROSOFT_COPILOT_BASE_URL", "GITHUB_COPILOT_BASE_URL"], "default": "http://api.individual.githubcopilot.com" },
+        "auth": { "mode": "apiKeyOrToken", "keyHeader": "Authorization", "keyPrefix": "Bearer ", "keyEnv": ["MICROSOFT_COPILOT_API_KEY", "COPILOT_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN"], "tokenHeader": "Authorization", "tokenPrefix": "Bearer ", "tokenEnv": ["MICROSOFT_COPILOT_TOKEN"] }
+      },
+      "openrouter": {
+        "displayName": "OpenRouter", "defaultModel": "perplexity/pplx-decider-v1.3:free", "contract": "systemone", "path": "/decisions",
+        "baseUrl": { "env": "OPENROUTER_DECISIONS_BASE_URL", "default": "https://openrouter.ai/api/alpha" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["OPENROUTER_API_KEY"] }
+      },
+      "opencode": {
+        "displayName": "OpenCode", "defaultModel": "jev-1.13-free", "contract": "systemone", "path": "/systemone",
+        "baseUrl": { "env": "OPENCODE_DECISIONS_BASE_URL", "default": "https://opencode.ai/inference/systemone/v1" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["OPENCODE_API_KEY"] }
+      },
+      "nvidia": {
+        "displayName": "NVIDIA", "defaultModel": "perplexity-ai/pplx-decider-v1.3", "contract": "systemone", "path": "/systemone",
+        "baseUrl": { "env": "NVIDIA_DECISIONS_BASE_URL", "default": "https://integrate.api.nvidia.com/v1" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["NVIDIA_API_KEY"] }
+      },
+      "bifrost": {
+        "displayName": "Bifrost", "defaultModel": "SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0", "contract": "systemone-instructions", "path": "/v1/systemone",
+        "baseUrl": { "env": "BIFROST_BASE_URL", "mode": "hostPort", "hostEnv": "BIFROST_HOST", "hostDefault": "localhost", "portEnv": "BIFROST_PORT", "portDefault": "8080", "loopbackScheme": "http", "remoteScheme": "https" },
+        "auth": { "header": "x-bf-vk", "prefix": "", "env": ["BIFROST_TOKEN"] }
+      },
+      "typesafe": {
+        "displayName": "TypeSafe", "defaultModel": "jev-latest", "contract": "systemone", "path": "/systemone",
+        "baseUrl": { "env": "TYPESAFE_BASE_URL", "default": "https://api.typesafe.ai/v1" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["TYPESAFE_API_KEY"] }
+      },
+      "aisense": {
+        "displayName": "AISense", "defaultModel": "rules", "contract": "decisions", "path": "/v1/decide",
+        "baseUrl": { "env": "AISENSE_BASE_URL", "default": "https://aisenseapi.com/services" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["AISENSE_API_KEY"] }
+      },
+      "llamacpp": {
+        "displayName": "LlaMaCpp", "defaultModel": "LiquidAI/d1-Omni-2B-GGUF:Q8_0", "contract": "systemone-instructions", "path": "/v1/systemone",
+        "baseUrl": { "env": "LLAMA_BASE_URL", "mode": "hostPort", "hostEnv": "LLAMA_HOST", "hostDefault": "localhost", "portEnv": "LLAMA_PORT", "portDefault": "8080", "loopbackScheme": "http", "remoteScheme": "http" },
+        "auth": { "header": "Authorization", "prefix": "Bearer ", "env": ["LLAMA_API_KEY"] }
+      }
     }
   }
 }

@@ -345,6 +345,31 @@ Assert-Eq 'aisense fallback reason empty' '' $settings.fallbackReason
 $settings = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'bifrost' })
 Assert-Eq 'bifrost default model' 'SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0' $settings.model
 
+# --- config.json extraction: partial HAHA_CONFIG overlay (fresh process) ---
+# A partial section must overlay per key without disturbing the remaining
+# built-in defaults (and must never fail loading - strict-mode safe reads).
+$ovrJson = '{ "decisionProviderConfig": { "thresholds": { "shipMinConfidence": 0.99, "maxFieldChars": 1234 }, "providers": { "openai": { "displayName": "OVERRIDDEN OpenAI", "defaultModel": "ovr-model-1" } } } }'
+$ovrFile = Join-Path ([System.IO.Path]::GetTempPath()) ("dp-overlay-test-" + [System.IO.Path]::GetRandomFileName() + ".json")
+[System.IO.File]::WriteAllText($ovrFile, $ovrJson)
+$ovrProbe = @"
+`$env:HAHA_CONFIG = '$ovrFile'
+Import-Module '$repoRoot\bin\decision-provider.psm1' -Force
+`$s = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'openai' })
+Write-Host ('display=' + `$s.displayName)
+Write-Host ('model=' + `$s.model)
+`$s2 = Get-DecisionProviderSettings -Config (@{ decisionServiceProvider = 'bifrost' })
+Write-Host ('bifrost=' + `$s2.model)
+`$env:HAHA_DECISION_SHIP_MIN_CONFIDENCE = '2'
+`$s3 = Get-DecisionProviderSettings -Config (@{})
+Write-Host ('conf=' + `$s3.shipMinConfidence)
+"@
+$ovrOut = & 'pwsh' -NoProfile -Command $ovrProbe 2>$null | Out-String
+Assert-Eq 'overlay displayName applied' 'OVERRIDDEN OpenAI' (($ovrOut -split "`n" | Where-Object { $_ -match '^display=' } | Select-Object -First 1) -replace '^display=', '').Trim()
+Assert-Eq 'overlay defaultModel applied' 'ovr-model-1' (($ovrOut -split "`n" | Where-Object { $_ -match '^model=' } | Select-Object -First 1) -replace '^model=', '').Trim()
+Assert-Eq 'overlay keeps other providers' 'SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0' (($ovrOut -split "`n" | Where-Object { $_ -match '^bifrost=' } | Select-Object -First 1) -replace '^bifrost=', '').Trim()
+Assert-Eq 'overlay threshold applied' '0.99' (($ovrOut -split "`n" | Where-Object { $_ -match '^conf=' } | Select-Object -First 1) -replace '^conf=', '').Trim()
+Remove-Item $ovrFile -Force -ErrorAction SilentlyContinue
+
 Write-Host "== passed: $($script:Pass), failed: $($script:Fail) =="
 if ($script:Fail -gt 0) { exit 1 }
 exit 0

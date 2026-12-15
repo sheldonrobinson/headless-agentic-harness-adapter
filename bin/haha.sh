@@ -2134,7 +2134,7 @@ invoke_haha_monitor_stage() {
 
     _irms_evidence=$(dp_new_evidence "${_irms_task}" "${_irms_work}" "${_irms_summary}" "${_irms_feedback}" "${_irms_guidelines}" "" "monitor" "${_irms_iteration}" "${_irms_hints}")
     _irms_latency_start="$(date +%s%3N 2>/dev/null || printf '0')"
-    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "${DP_MONITOR_QUESTION}" '["proceed","interrupt"]' "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
+    _irms_normalized=$(dp_invoke "${_irms_provider}" "${_irms_model}" "${DP_MONITOR_QUESTION}" "${DP_MONITOR_OPTIONS}" "${_irms_evidence}" "${_irms_settings}" || echo '{"status":"error","fallbackReason":"decision provider invocation failed"}')
     _irms_latency_end="$(date +%s%3N 2>/dev/null || printf '0')"
     _irms_latency_ms=0
     case "${_irms_latency_start}${_irms_latency_end}" in

@@ -19,7 +19,34 @@
 #   * OPENAI_BASE_URL handling rules (native OpenAI adapter only)
 #
 # Credentials are read from the environment only and are never persisted.
+#
+# Configuration lives in config.json under "decisionProviderConfig" (questions,
+# option descriptions, question instructions, thresholds, provider/agent
+# aliases, the default-provider map, goose-family lists, and per-provider
+# contracts: displayName, defaultModel, contract decisions|systemone|
+# systemone-instructions, path, baseUrl env/default/host:port mode, auth
+# header/env chain). Identical built-in defaults below keep behaviour unchanged
+# when the file/section is absent; a present section overlays per key. The
+# PowerShell mirror (bin/decision-provider.psm1) implements the same model.
 # =============================================================================
+
+# Built-in decision-provider contracts. This is the ONLY place per-provider
+# strings live in code; config.json "decisionProviderConfig.providers" overlays
+# it per key (see dp_load_config).
+DP_PROVIDER_CONTRACTS='{
+  "openai": {"displayName":"OpenAI","defaultModel":"","contract":"decisions","path":"/decisions","baseUrl":{"env":"OPENAI_BASE_URL","default":"https://api.openai.com/v1"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["OPENAI_API_KEY"]}},
+  "azure-openai": {"displayName":"Azure OpenAI","defaultModel":"","contract":"decisions","path":"/openai/v1/decisions","baseUrl":{"env":"AZURE_OPENAI_ENDPOINT","default":""},"auth":{"mode":"apiKeyOrToken","keyHeader":"api-key","keyPrefix":"","keyEnv":["AZURE_OPENAI_API_KEY"],"tokenHeader":"Authorization","tokenPrefix":"Bearer ","tokenEnv":["AZURE_OPENAI_TOKEN"]}},
+  "gemini": {"displayName":"Google","defaultModel":"","contract":"decisions","path":"/decisions","baseUrl":{"env":"GEMINI_DECISIONS_BASE_URL","default":"https://generativelanguage.googleapis.com/v1beta"},"auth":{"header":"x-goog-api-key","prefix":"","env":["GEMINI_API_KEY"]}},
+  "microsoft-foundry": {"displayName":"Microsoft Foundry","defaultModel":"","contract":"systemone","path":"/providers/microsoft/v1/systemone","baseUrl":{"env":"MICROSOFT_FOUNDRY_BASE_URL","default":""},"auth":{"mode":"apiKeyOrToken","keyHeader":"Authorization","keyPrefix":"Bearer ","keyEnv":["MICROSOFT_FOUNDRY_API_KEY"],"tokenHeader":"Authorization","tokenPrefix":"Bearer ","tokenEnv":["MICROSOFT_FOUNDRY_TOKEN"]}},
+  "microsoft-copilot": {"displayName":"Microsoft","defaultModel":"microsoft-decision-1.1","contract":"decisions","path":"/v1/decisions","baseUrl":{"env":["MICROSOFT_COPILOT_BASE_URL","GITHUB_COPILOT_BASE_URL"],"default":"http://api.individual.githubcopilot.com"},"auth":{"mode":"apiKeyOrToken","keyHeader":"Authorization","keyPrefix":"Bearer ","keyEnv":["MICROSOFT_COPILOT_API_KEY","COPILOT_GITHUB_TOKEN","GITHUB_TOKEN","GH_TOKEN"],"tokenHeader":"Authorization","tokenPrefix":"Bearer ","tokenEnv":["MICROSOFT_COPILOT_TOKEN"]}},
+  "openrouter": {"displayName":"OpenRouter","defaultModel":"perplexity/pplx-decider-v1.3:free","contract":"systemone","path":"/decisions","baseUrl":{"env":"OPENROUTER_DECISIONS_BASE_URL","default":"https://openrouter.ai/api/alpha"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["OPENROUTER_API_KEY"]}},
+  "opencode": {"displayName":"OpenCode","defaultModel":"jev-1.13-free","contract":"systemone","path":"/systemone","baseUrl":{"env":"OPENCODE_DECISIONS_BASE_URL","default":"https://opencode.ai/inference/systemone/v1"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["OPENCODE_API_KEY"]}},
+  "nvidia": {"displayName":"NVIDIA","defaultModel":"perplexity-ai/pplx-decider-v1.3","contract":"systemone","path":"/systemone","baseUrl":{"env":"NVIDIA_DECISIONS_BASE_URL","default":"https://integrate.api.nvidia.com/v1"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["NVIDIA_API_KEY"]}},
+  "bifrost": {"displayName":"Bifrost","defaultModel":"SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0","contract":"systemone-instructions","path":"/v1/systemone","baseUrl":{"env":"BIFROST_BASE_URL","mode":"hostPort","hostEnv":"BIFROST_HOST","hostDefault":"localhost","portEnv":"BIFROST_PORT","portDefault":"8080","loopbackScheme":"http","remoteScheme":"https"},"auth":{"header":"x-bf-vk","prefix":"","env":["BIFROST_TOKEN"]}},
+  "typesafe": {"displayName":"TypeSafe","defaultModel":"jev-latest","contract":"systemone","path":"/systemone","baseUrl":{"env":"TYPESAFE_BASE_URL","default":"https://api.typesafe.ai/v1"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["TYPESAFE_API_KEY"]}},
+  "aisense": {"displayName":"AISense","defaultModel":"rules","contract":"decisions","path":"/v1/decide","baseUrl":{"env":"AISENSE_BASE_URL","default":"https://aisenseapi.com/services"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["AISENSE_API_KEY"]}},
+  "llamacpp": {"displayName":"LlaMaCpp","defaultModel":"LiquidAI/d1-Omni-2B-GGUF:Q8_0","contract":"systemone-instructions","path":"/v1/systemone","baseUrl":{"env":"LLAMA_BASE_URL","mode":"hostPort","hostEnv":"LLAMA_HOST","hostDefault":"localhost","portEnv":"LLAMA_PORT","portDefault":"8080","loopbackScheme":"http","remoteScheme":"http"},"auth":{"header":"Authorization","prefix":"Bearer ","env":["LLAMA_API_KEY"]}}
+}'
 
 DP_SCHEMA_VERSION=1
 DP_REVIEW_QUESTION="haha_review"
@@ -27,8 +54,9 @@ DP_REVIEW_OPTIONS='["ship","revise","insufficient_evidence"]'
 DP_MONITOR_QUESTION="haha_monitor"
 DP_MONITOR_OPTIONS='["proceed","interrupt"]'
 
-# Human-readable descriptions sent alongside each choice value. Kept in sync
-# with $script:OptionDescriptions in bin/decision-provider.psm1.
+# Human-readable descriptions sent alongside each choice value. Overlaid from
+# config.json "decisionProviderConfig.optionDescriptions" by dp_load_config;
+# kept in sync with $script:OptionDescriptions in bin/decision-provider.psm1.
 DP_OPTION_DESCRIPTIONS='{
   "ship":"All acceptance criteria are supported by the supplied evidence; no revision is needed",
   "revise":"Specific requirements remain incomplete or incorrect",
@@ -39,13 +67,18 @@ DP_OPTION_DESCRIPTIONS='{
 
 # Human-readable question instructions required by SystemOne decision
 # servers that validate them (llamacpp + bifrost; per-question
-# "instructions" field). Kept in sync with $script:QuestionInstructions
-# in bin/decision-provider.psm1.
+# "instructions" field). Overlaid from config.json
+# "decisionProviderConfig.questionInstructions" by dp_load_config; kept in
+# sync with $script:QuestionInstructions in bin/decision-provider.psm1.
 declare -A DP_QUESTION_INSTRUCTIONS=(
     ["haha_review"]="Based on the supplied evidence, are all acceptance criteria met (ship), do specific requirements remain incomplete or incorrect (revise), or is the evidence insufficient for a reliable decision (insufficient_evidence)? Choose exactly one option."
     ["haha_monitor"]="Based on the supplied evidence, should processing proceed without interruption (proceed), or must it be interrupted so a human or another system can supply guidance (interrupt)? Choose exactly one option."
 )
-DP_SUPPORTED_PROVIDERS='["openai","azure-openai","gemini","microsoft-foundry","microsoft-copilot","openrouter","opencode","nvidia","bifrost","typesafe","aisense","llamacpp"]'
+# Derived from DP_PROVIDER_CONTRACTS (recomputed after any config overlay).
+dp_refresh_supported_providers() {
+    DP_SUPPORTED_PROVIDERS=$(printf '%s' "${DP_PROVIDER_CONTRACTS}" | jq -c 'keys_unsorted' 2>/dev/null || printf '%s' '[]')
+}
+dp_refresh_supported_providers
 
 # Bootstrap thresholds (starting values, not calibrated defaults)
 DP_SHIP_MIN_CONFIDENCE=0.90
@@ -56,15 +89,149 @@ DP_REVISE_MIN_MARGIN=0.20
 # Evidence envelope bounds
 DP_MAX_FIELD_CHARS=8000
 
+# Provider aliases (input name -> canonical provider). Overlaid from
+# config.json "decisionProviderConfig.providerAliases" by dp_load_config.
+DP_PROVIDER_ALIASES='{
+  "microsoft":"microsoft-copilot", "msft":"microsoft-copilot",
+  "copilot":"microsoft-copilot", "github-copilot":"microsoft-copilot",
+  "foundry":"microsoft-foundry", "azure-foundry":"microsoft-foundry",
+  "google":"gemini",
+  "azure":"azure-openai", "azureopenai":"azure-openai"
+}'
+
+# Agent aliases (input name -> canonical agent). Overlaid from config.json
+# "decisionProviderConfig.agentAliases" by dp_load_config.
+DP_AGENT_ALIASES='{
+  "anthropic":"claude-code", "claude":"claude-code",
+  "openai":"codex",
+  "google":"antigravity", "gemini":"antigravity",
+  "microsoft":"copilot"
+}'
+
+# Default decision provider per canonical agent. Overlaid from config.json
+# "decisionProviderConfig.defaultProviders" by dp_load_config.
+DP_DEFAULT_PROVIDERS='{
+  "claude-code":"typesafe", "codex":"openai",
+  "copilot":"microsoft-copilot", "antigravity":"gemini",
+  "oh-my-pi":"aisense", "opencode":"aisense",
+  "codewhale":"aisense", "goose":"aisense"
+}'
+
+# Multi-family agents: any supported provider is compatible (the provider is
+# checked against DP_GOOSE_FAMILY_PROVIDERS instead of a single default).
+# Overlaid from config.json "decisionProviderConfig.multiFamilyAgents".
+DP_MULTI_FAMILY_AGENTS='["oh-my-pi","opencode","codewhale","goose"]'
+
+# Providers compatible with the multi-family (goose-family) agents. Overlaid
+# from config.json "decisionProviderConfig.gooseFamilyProviders".
+DP_GOOSE_FAMILY_PROVIDERS='["openrouter","opencode","aisense","bifrost","nvidia","llamacpp"]'
+
+# =============================================================================
+# CONFIGURATION (config.json "decisionProviderConfig" overlay)
+# =============================================================================
+# Discovery mirrors the haha.sh catalog loaders: HAHA_CONFIG env path, else
+# <plugin-root>/config.json (PLUGIN_ROOT when set, else script-relative
+# ../config.json - this file is also sourced standalone by the test suites,
+# where PLUGIN_ROOT is not yet defined). A present section overlays the
+# built-in defaults above; per key, so a partial section keeps the remaining
+# defaults. Secrets are referenced by env-var NAME only, never values.
+dp_config_file() {
+    _dpc_file="${HAHA_CONFIG:-}"
+    if [ -z "${_dpc_file}" ]; then
+        if [ -n "${PLUGIN_ROOT:-}" ]; then
+            _dpc_file="${PLUGIN_ROOT}/config.json"
+        else
+            _dpc_file="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/config.json"
+        fi
+    fi
+    if [ -f "${_dpc_file}" ] && jq -e '.decisionProviderConfig' "${_dpc_file}" >/dev/null 2>&1; then
+        printf '%s' "${_dpc_file}"
+    fi
+    unset _dpc_file
+}
+
+dp_load_config() {
+    _dpl_file="$(dp_config_file)"
+    [ -n "${_dpl_file}" ] || return 0
+    _dpl_cfg=$(cat "${_dpl_file}" 2>/dev/null)
+    [ -n "${_dpl_cfg}" ] || return 0
+
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.schemaVersion // empty' 2>/dev/null)
+    case "${_dpl_val}" in ''|*[!0-9]*) : ;; *) DP_SCHEMA_VERSION="${_dpl_val}" ;; esac
+
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.questions.review.name // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_REVIEW_QUESTION="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.questions.review.options // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_REVIEW_OPTIONS="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.questions.monitor.name // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_MONITOR_QUESTION="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.questions.monitor.options // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_MONITOR_OPTIONS="${_dpl_val}"
+
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.optionDescriptions // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_OPTION_DESCRIPTIONS="${_dpl_val}"
+
+    _dpl_merged=$(printf '%s' "${_dpl_cfg}" | jq -c --argjson cur "${DP_QUESTION_INSTRUCTIONS:-{}}" \
+        '($cur) * (.decisionProviderConfig.questionInstructions // {}) | to_entries | map(select(.value | type == "string")) | from_entries' 2>/dev/null)
+    if [ -n "${_dpl_merged}" ]; then
+        DP_QUESTION_INSTRUCTIONS=()
+        while IFS="$(printf '\t')" read -r _dpl_key _dpl_text; do
+            [ -n "${_dpl_key}" ] || continue
+            DP_QUESTION_INSTRUCTIONS["${_dpl_key}"]="${_dpl_text}"
+        done < <(printf '%s' "${_dpl_merged}" | jq -r 'to_entries[] | [.key, .value] | @tsv' 2>/dev/null | tr -d '\r' || true)
+    fi
+
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.thresholds.shipMinConfidence // empty' 2>/dev/null)
+    printf '%s' "${_dpl_val}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' && DP_SHIP_MIN_CONFIDENCE="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.thresholds.reviseMinConfidence // empty' 2>/dev/null)
+    printf '%s' "${_dpl_val}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' && DP_REVISE_MIN_CONFIDENCE="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.thresholds.shipMinMargin // empty' 2>/dev/null)
+    printf '%s' "${_dpl_val}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' && DP_SHIP_MIN_MARGIN="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.thresholds.reviseMinMargin // empty' 2>/dev/null)
+    printf '%s' "${_dpl_val}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' && DP_REVISE_MIN_MARGIN="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -r '.decisionProviderConfig.thresholds.maxFieldChars // empty' 2>/dev/null)
+    case "${_dpl_val}" in ''|*[!0-9]*) : ;; *) DP_MAX_FIELD_CHARS="${_dpl_val}" ;; esac
+
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.providerAliases // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_PROVIDER_ALIASES="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.agentAliases // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_AGENT_ALIASES="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.defaultProviders // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_DEFAULT_PROVIDERS="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.multiFamilyAgents // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_MULTI_FAMILY_AGENTS="${_dpl_val}"
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c '.decisionProviderConfig.gooseFamilyProviders // empty' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_GOOSE_FAMILY_PROVIDERS="${_dpl_val}"
+
+    _dpl_val=$(printf '%s' "${_dpl_cfg}" | jq -c --argjson cur "${DP_PROVIDER_CONTRACTS}" \
+        '($cur) * (.decisionProviderConfig.providers // {})' 2>/dev/null)
+    [ -n "${_dpl_val}" ] && DP_PROVIDER_CONTRACTS="${_dpl_val}"
+    dp_refresh_supported_providers
+
+    unset _dpl_file _dpl_cfg _dpl_val _dpl_merged _dpl_key _dpl_text
+}
+
+# Per-provider contract accessors (keys_unsorted preserves canonical order).
+dp_provider_contract() {
+    # dp_provider_contract <provider> -> contract JSON object ({} when unknown)
+    printf '%s' "${DP_PROVIDER_CONTRACTS}" | jq -c --arg p "${1:-}" '.[$p] // {}' 2>/dev/null || printf '{}'
+}
+
+dp_provider_has() {
+    # dp_provider_has <provider> -> 0 when the provider is in the contract map
+    printf '%s' "${DP_PROVIDER_CONTRACTS}" | jq -e --arg p "${1:-}" 'has($p)' >/dev/null 2>&1
+}
+
+dp_provider_field() {
+    # dp_provider_field <provider> <field> [default]
+    printf '%s' "${DP_PROVIDER_CONTRACTS}" | jq -r --arg p "${1:-}" --arg f "${2:-}" --arg d "${3:-}" '(.[$p][$f] // $d) | tostring' 2>/dev/null || printf '%s' "${3:-}"
+}
+
+dp_load_config
+
 dp_option_description() {
-    case "$1" in
-        ship) echo "All acceptance criteria are supported by the supplied evidence; no revision is needed" ;;
-        revise) echo "Specific requirements remain incomplete or incorrect" ;;
-        insufficient_evidence) echo "The evidence is incomplete, truncated, contradictory, or unsuitable for a reliable decision" ;;
-        proceed) echo "The stage may proceed; no interruption is required" ;;
-        interrupt) echo "Processing should be interrupted so a human or another system can supply guidance" ;;
-        *) echo "" ;;
-    esac
+    # dp_option_description <option> -> description ("" when unknown)
+    printf '%s' "${DP_OPTION_DESCRIPTIONS}" | jq -r --arg k "${1:-}" '.[$k] // ""' 2>/dev/null || printf ''
 }
 
 dp_env() {
@@ -94,36 +261,27 @@ dp_env_any() {
 }
 
 dp_normalize_provider() {
-    case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
-        microsoft|msft|copilot|github-copilot) echo "microsoft-copilot" ;;
-        foundry|azure-foundry) echo "microsoft-foundry" ;;
-        google) echo "gemini" ;;
-        azure|azureopenai|azure-openai) echo "azure-openai" ;;
-        openai) echo "openai" ;;
-        *) printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]' ;;
-    esac
+    _dpnp_lower=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')
+    _dpnp_mapped=$(printf '%s' "${DP_PROVIDER_ALIASES}" | jq -r --arg k "${_dpnp_lower}" '.[$k] // empty' 2>/dev/null)
+    if [ -n "${_dpnp_mapped}" ]; then
+        printf '%s' "${_dpnp_mapped}"
+    else
+        printf '%s' "${_dpnp_lower}"
+    fi
 }
 
 dp_agent_for_config() {
     _dpafc_agent=$(printf '%s' "${1:-null}" | jq -r '.workerAgent // .reviewerAgent // .monitorAgent // .decisionAgent // "goose"')
-    case "${_dpafc_agent}" in
-        anthropic|claude) echo "claude-code" ;;
-        openai) echo "codex" ;;
-        google|gemini) echo "antigravity" ;;
-        microsoft) echo "copilot" ;;
-        *) printf '%s' "${_dpafc_agent}" ;;
-    esac
+    _dpafc_mapped=$(printf '%s' "${DP_AGENT_ALIASES}" | jq -r --arg k "${_dpafc_agent}" '.[$k] // empty' 2>/dev/null)
+    if [ -n "${_dpafc_mapped}" ]; then
+        printf '%s' "${_dpafc_mapped}"
+    else
+        printf '%s' "${_dpafc_agent}"
+    fi
 }
 
 dp_default_provider_for_agent() {
-    case "${1}" in
-        claude-code) echo "typesafe" ;;
-        codex) echo "openai" ;;
-        copilot) echo "microsoft-copilot" ;;
-        antigravity) echo "gemini" ;;
-        oh-my-pi|opencode|codewhale|goose) echo "aisense" ;;
-        *) echo "" ;;
-    esac
+    printf '%s' "${DP_DEFAULT_PROVIDERS}" | jq -r --arg k "${1:-}" '.[$k] // empty' 2>/dev/null || printf ''
 }
 
 dp_provider_compatible() {
@@ -131,30 +289,20 @@ dp_provider_compatible() {
     _dppc_agent="${2}"
     _dppc_default=$(dp_default_provider_for_agent "${_dppc_agent}")
     [ -z "${_dppc_default}" ] && return 0
-    case "${_dppc_agent}" in
-        claude-code|codex|copilot|antigravity) [ "${_dppc_provider}" = "${_dppc_default}" ] ;;
-        oh-my-pi|opencode|codewhale|goose)
-            case " openrouter opencode aisense bifrost nvidia llamacpp " in *" ${_dppc_provider} "*) return 0 ;; *) return 1 ;; esac ;;
-        *) return 0 ;;
-    esac
+    if printf '%s' "${DP_MULTI_FAMILY_AGENTS}" | jq -e --arg a "${_dppc_agent}" 'index($a) != null' >/dev/null 2>&1; then
+        printf '%s' "${DP_GOOSE_FAMILY_PROVIDERS}" | jq -e --arg p "${_dppc_provider}" 'index($p) != null' >/dev/null 2>&1
+        return $?
+    fi
+    [ "${_dppc_provider}" = "${_dppc_default}" ]
 }
 
 dp_provider_display_name() {
-    case "$(dp_normalize_provider "${1}")" in
-        openai) echo "OpenAI" ;;
-        azure-openai) echo "Azure OpenAI" ;;
-        gemini) echo "Google" ;;
-        microsoft-foundry) echo "Microsoft Foundry" ;;
-        microsoft-copilot) echo "Microsoft" ;;
-        openrouter) echo "OpenRouter" ;;
-        opencode) echo "OpenCode" ;;
-        nvidia) echo "NVIDIA" ;;
-        bifrost) echo "Bifrost" ;;
-        typesafe) echo "TypeSafe" ;;
-        aisense) echo "AISense" ;;
-        llamacpp) echo "LlaMaCpp" ;;
-        *) printf '%s' "${1:-}" ;;
-    esac
+    _dppdn_name=$(dp_provider_field "$(dp_normalize_provider "${1}")" "displayName" "")
+    if [ -n "${_dppdn_name}" ]; then
+        printf '%s' "${_dppdn_name}"
+    else
+        printf '%s' "${1:-}"
+    fi
 }
 
 dp_sanitize_env_name() {
@@ -205,16 +353,7 @@ dp_get_settings() {
     _dpgs_model=$(dp_json_get "${_dpgs_cfg}" "decisionServiceModel" "")
     [ -z "${_dpgs_model}" ] && _dpgs_model=$(dp_env "HAHA_DECISION_MODEL" "")
     if [ -z "${_dpgs_model}" ]; then
-        case "${_dpgs_provider}" in
-            microsoft-copilot) _dpgs_model="microsoft-decision-1.1" ;;
-            openrouter) _dpgs_model="perplexity/pplx-decider-v1.3:free" ;;
-            opencode) _dpgs_model="jev-1.13-free" ;;
-            nvidia) _dpgs_model="perplexity-ai/pplx-decider-v1.3" ;;
-            bifrost) _dpgs_model="SystemOne/LiquidAI/d1-Omni-2B-GGUF:Q8_0" ;;
-            typesafe) _dpgs_model="jev-latest" ;;
-            aisense) _dpgs_model="rules" ;;
-            llamacpp) _dpgs_model="LiquidAI/d1-Omni-2B-GGUF:Q8_0" ;;
-        esac
+        _dpgs_model=$(dp_provider_field "${_dpgs_provider}" "defaultModel" "")
     fi
 
     _dpgs_ship=$(dp_json_get "${_dpgs_cfg}" "decisionShipMinProbability" "")
@@ -234,15 +373,19 @@ dp_get_settings() {
 
     _dpgs_ship_conf=$(dp_env "HAHA_DECISION_SHIP_MIN_CONFIDENCE" "")
     printf '%s' "${_dpgs_ship_conf}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship_conf="${DP_SHIP_MIN_CONFIDENCE}"
+    printf '%s' "${_dpgs_ship_conf}" | jq -e '. >= 0 and . <= 1' >/dev/null 2>&1 || _dpgs_ship_conf="${DP_SHIP_MIN_CONFIDENCE}"
 
     _dpgs_revise_conf=$(dp_env "HAHA_DECISION_REVISE_MIN_CONFIDENCE" "")
     printf '%s' "${_dpgs_revise_conf}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_revise_conf="${DP_REVISE_MIN_CONFIDENCE}"
+    printf '%s' "${_dpgs_revise_conf}" | jq -e '. >= 0 and . <= 1' >/dev/null 2>&1 || _dpgs_revise_conf="${DP_REVISE_MIN_CONFIDENCE}"
 
     _dpgs_ship_margin=$(dp_env "HAHA_DECISION_SHIP_MIN_MARGIN" "")
     printf '%s' "${_dpgs_ship_margin}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_ship_margin="${DP_SHIP_MIN_MARGIN}"
+    printf '%s' "${_dpgs_ship_margin}" | jq -e '. >= 0 and . <= 1' >/dev/null 2>&1 || _dpgs_ship_margin="${DP_SHIP_MIN_MARGIN}"
 
     _dpgs_revise_margin=$(dp_env "HAHA_DECISION_REVISE_MIN_MARGIN" "")
     printf '%s' "${_dpgs_revise_margin}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_revise_margin="${DP_REVISE_MIN_MARGIN}"
+    printf '%s' "${_dpgs_revise_margin}" | jq -e '. >= 0 and . <= 1' >/dev/null 2>&1 || _dpgs_revise_margin="${DP_REVISE_MIN_MARGIN}"
 
     _dpgs_monitor_min=$(dp_env "HAHA_DECISION_MONITOR_MIN_PROBABILITY" "")
     printf '%s' "${_dpgs_monitor_min}" | grep -Eq '^[0-9]+(\.[0-9]+)?$' || _dpgs_monitor_min="${_dpgs_revise}"
@@ -318,66 +461,40 @@ dp_get_settings() {
 # =============================================================================
 dp_resolve_base_url() {
     # dp_resolve_base_url <provider>
-    case "$1" in
-        openai)
-            _dpbu_url=$(dp_env "OPENAI_BASE_URL" "")
-            [ -z "${_dpbu_url}" ] && _dpbu_url="https://api.openai.com/v1"
-            ;;
-        azure-openai)
-            _dpbu_url=$(dp_env "AZURE_OPENAI_ENDPOINT" "")
-            ;;
-        gemini)
-            _dpbu_url=$(dp_env "GEMINI_DECISIONS_BASE_URL" "https://generativelanguage.googleapis.com/v1beta")
-            ;;
-        openrouter)
-            _dpbu_url=$(dp_env "OPENROUTER_DECISIONS_BASE_URL" "https://openrouter.ai/api/alpha")
-            ;;
-        opencode)
-            _dpbu_url=$(dp_env "OPENCODE_DECISIONS_BASE_URL" "https://opencode.ai/inference/systemone/v1")
-            ;;
-        nvidia)
-            _dpbu_url=$(dp_env "NVIDIA_DECISIONS_BASE_URL" "https://integrate.api.nvidia.com/v1")
-            ;;
-        bifrost)
-            _dpbu_url=$(dp_env "BIFROST_BASE_URL" "")
-            if [ -z "${_dpbu_url}" ]; then
-                _dpbu_host=$(dp_env "BIFROST_HOST" "localhost")
-                _dpbu_port=$(dp_env "BIFROST_PORT" "8080")
-                case "${_dpbu_host}" in
-                    http://*|https://*) _dpbu_url="${_dpbu_host}:${_dpbu_port}" ;;
-                    localhost|127.*|\[::1\]) _dpbu_url="http://${_dpbu_host}:${_dpbu_port}" ;;
-                    *) _dpbu_url="https://${_dpbu_host}:${_dpbu_port}" ;;
-                esac
-            fi
-            ;;
-        typesafe)
-            _dpbu_url=$(dp_env "TYPESAFE_BASE_URL" "https://api.typesafe.ai/v1")
-            ;;
-        aisense)
-            _dpbu_url=$(dp_env "AISENSE_BASE_URL" "https://aisenseapi.com/services")
-            ;;
-        llamacpp)
-            _dpbu_url=$(dp_env "LLAMA_BASE_URL" "")
-            if [ -z "${_dpbu_url}" ]; then
-                _dpbu_host=$(dp_env "LLAMA_HOST" "localhost")
-                _dpbu_port=$(dp_env "LLAMA_PORT" "8080")
-                case "${_dpbu_host}" in
-                    http://*|https://*) _dpbu_url="${_dpbu_host}:${_dpbu_port}" ;;
-                    localhost|127.*|\[::1\]) _dpbu_url="http://${_dpbu_host}:${_dpbu_port}" ;;
-                    *) _dpbu_url="http://${_dpbu_host}:${_dpbu_port}" ;;
-                esac
-            fi
-            ;;
-        microsoft-foundry)
-            _dpbu_url=$(dp_env "MICROSOFT_FOUNDRY_BASE_URL" "")
-            ;;
-        microsoft-copilot)
-            _dpbu_url=$(dp_env_any "http://api.individual.githubcopilot.com" "MICROSOFT_COPILOT_BASE_URL" "GITHUB_COPILOT_BASE_URL")
-            ;;
-        *)
-            _dpbu_url=""
-            ;;
-    esac
+    # Driven by the provider contract "baseUrl":
+    #   plain env (+default) / env chain / hostPort mode (explicit URL env,
+    #   else host:port with loopback/remote schemes).
+    _dpbu_contract=$(dp_provider_contract "${1:-}")
+    _dpbu_spec=$(printf '%s' "${_dpbu_contract}" | jq -c '.baseUrl // {}' 2>/dev/null)
+    _dpbu_mode=$(printf '%s' "${_dpbu_spec}" | jq -r '.mode // ""' 2>/dev/null)
+    if [ "${_dpbu_mode}" = "hostPort" ]; then
+        _dpbu_url=""
+        _dpbu_env_name=$(printf '%s' "${_dpbu_spec}" | jq -r '.env // "" | if type == "array" then .[0] // "" else . end' 2>/dev/null)
+        [ -n "${_dpbu_env_name}" ] && _dpbu_url=$(dp_env "${_dpbu_env_name}" "")
+        if [ -z "${_dpbu_url}" ]; then
+            _dpbu_host_env=$(printf '%s' "${_dpbu_spec}" | jq -r '.hostEnv // ""' 2>/dev/null)
+            _dpbu_host_default=$(printf '%s' "${_dpbu_spec}" | jq -r '.hostDefault // "localhost"' 2>/dev/null)
+            _dpbu_port_env=$(printf '%s' "${_dpbu_spec}" | jq -r '.portEnv // ""' 2>/dev/null)
+            _dpbu_port_default=$(printf '%s' "${_dpbu_spec}" | jq -r '.portDefault // "8080"' 2>/dev/null)
+            _dpbu_local_scheme=$(printf '%s' "${_dpbu_spec}" | jq -r '.loopbackScheme // "http"' 2>/dev/null)
+            _dpbu_remote_scheme=$(printf '%s' "${_dpbu_spec}" | jq -r '.remoteScheme // "https"' 2>/dev/null)
+            _dpbu_host=$(dp_env "${_dpbu_host_env}" "${_dpbu_host_default}")
+            _dpbu_port=$(dp_env "${_dpbu_port_env}" "${_dpbu_port_default}")
+            case "${_dpbu_host}" in
+                http://*|https://*) _dpbu_url="${_dpbu_host}:${_dpbu_port}" ;;
+                localhost|127.*|\[::1\]) _dpbu_url="${_dpbu_local_scheme}://${_dpbu_host}:${_dpbu_port}" ;;
+                *) _dpbu_url="${_dpbu_remote_scheme}://${_dpbu_host}:${_dpbu_port}" ;;
+            esac
+        fi
+    else
+        _dpbu_env_json=$(printf '%s' "${_dpbu_spec}" | jq -c '.env // ""' 2>/dev/null)
+        _dpbu_default=$(printf '%s' "${_dpbu_spec}" | jq -r '.default // ""' 2>/dev/null)
+        case "${_dpbu_env_json}" in
+            '['*) _dpbu_url=$(printf '%s' "${_dpbu_env_json}" | jq -r '[.[] | (env[tostring] // "") | select(. != "")] | first // ""' 2>/dev/null); [ -n "${_dpbu_url}" ] || _dpbu_url="${_dpbu_default}" ;;
+            '""') _dpbu_url="${_dpbu_default}" ;;
+            *) _dpbu_env_name=$(printf '%s' "${_dpbu_env_json}" | jq -r '.' 2>/dev/null); _dpbu_url=$(dp_env "${_dpbu_env_name}" "${_dpbu_default}") ;;
+        esac
+    fi
     printf '%s' "${_dpbu_url}" | sed 's:/*$::'
 }
 
@@ -420,16 +537,10 @@ dp_test_base_url() {
 
 dp_request_uri() {
     # dp_request_uri <provider> <question> <base_url>
-    case "$1" in
-        openai|gemini|openrouter) echo "$3/decisions" ;;
-        azure-openai) echo "$3/openai/v1/decisions" ;;
-        microsoft-foundry) echo "$3/providers/microsoft/v1/systemone" ;;
-        microsoft-copilot) echo "$3/v1/decisions" ;;
-        bifrost|llamacpp) echo "$3/v1/systemone" ;;
-        opencode|nvidia|typesafe) echo "$3/systemone" ;;
-        aisense) echo "$3/v1/decide" ;;
-        *) echo "" ;;
-    esac
+    _dpru_path=$(dp_provider_field "${1:-}" "path" "")
+    if [ -n "${_dpru_path}" ]; then
+        printf '%s%s' "${3:-}" "${_dpru_path}"
+    fi
 }
 
 # =============================================================================
@@ -505,8 +616,8 @@ dp_request_body() {
     _dprb_options="$4"
     _dprb_evidence_text=$(dp_evidence_text "${5:-null}")
 
-    case "${_dprb_provider}" in
-        openai|azure-openai|gemini|microsoft-copilot|aisense)
+    case "$(dp_provider_field "${_dprb_provider}" "contract" "")" in
+        decisions)
             jq -nc \
                 --arg model "${_dprb_model}" \
                 --arg input "${_dprb_evidence_text}" \
@@ -525,7 +636,7 @@ dp_request_body() {
                     ]
                 }'
             ;;
-        microsoft-foundry|opencode|nvidia|typesafe|openrouter)
+        systemone)
             jq -nc \
                 --arg model "${_dprb_model}" \
                 --arg input "${_dprb_evidence_text}" \
@@ -543,7 +654,7 @@ dp_request_body() {
                     }
                 }'
             ;;
-        llamacpp|bifrost)
+        systemone-instructions)
             # Live contract: these decision servers additionally require a
             # per-question "instructions" string (the question text).
             _dprb_instructions="${DP_QUESTION_INSTRUCTIONS[${_dprb_question}]:-}"
@@ -575,73 +686,31 @@ dp_request_body() {
 
 dp_request_headers() {
     # dp_request_headers <provider> -> prints "Name: Value" lines
-    case "$1" in
-        openai)
-            _dprh_key=$(dp_env "OPENAI_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        azure-openai)
-            _dprh_key=$(dp_env "AZURE_OPENAI_API_KEY" "")
-            _dprh_token=$(dp_env "AZURE_OPENAI_TOKEN" "")
-            if [ -n "${_dprh_key}" ]; then
-                echo "api-key: ${_dprh_key}"
-            elif [ -n "${_dprh_token}" ]; then
-                echo "Authorization: Bearer ${_dprh_token}"
-            fi
-            ;;
-        gemini)
-            _dprh_key=$(dp_env "GEMINI_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "x-goog-api-key: ${_dprh_key}"
-            ;;
-        openrouter)
-            _dprh_key=$(dp_env "OPENROUTER_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        opencode)
-            _dprh_key=$(dp_env "OPENCODE_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        nvidia)
-            _dprh_key=$(dp_env "NVIDIA_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        bifrost)
-            _dprh_key=$(dp_env "BIFROST_TOKEN" "")
-            [ -n "${_dprh_key}" ] && echo "x-bf-vk: ${_dprh_key}"
-            ;;
-        typesafe)
-            _dprh_key=$(dp_env "TYPESAFE_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        aisense)
-            _dprh_key=$(dp_env "AISENSE_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        llamacpp)
-            _dprh_key=$(dp_env "LLAMA_API_KEY" "")
-            [ -n "${_dprh_key}" ] && echo "Authorization: Bearer ${_dprh_key}"
-            ;;
-        microsoft-copilot)
-            # Precedence: MICROSOFT_COPILOT_API_KEY -> COPILOT_GITHUB_TOKEN ->
-            # GITHUB_TOKEN -> GH_TOKEN.
-            _dprh_key=$(dp_env_any "" "MICROSOFT_COPILOT_API_KEY" "COPILOT_GITHUB_TOKEN" "GITHUB_TOKEN" "GH_TOKEN")
-            _dprh_token=$(dp_env_any "" "MICROSOFT_COPILOT_TOKEN")
-            if [ -n "${_dprh_key}" ]; then
-                echo "Authorization: Bearer ${_dprh_key}"
-            elif [ -n "${_dprh_token}" ]; then
-                echo "Authorization: Bearer ${_dprh_token}"
-            fi
-            ;;
-        microsoft-foundry)
-            _dprh_key=$(dp_env "MICROSOFT_FOUNDRY_API_KEY" "")
-            _dprh_token=$(dp_env "MICROSOFT_FOUNDRY_TOKEN" "")
-            if [ -n "${_dprh_key}" ]; then
-                echo "Authorization: Bearer ${_dprh_key}"
-            elif [ -n "${_dprh_token}" ]; then
-                echo "Authorization: Bearer ${_dprh_token}"
-            fi
-            ;;
-    esac
+    # Driven by the provider contract "auth" spec:
+    #   single: {header, prefix, env:[...]}             first non-empty env wins
+    #   apiKeyOrToken: {keyHeader, keyPrefix, keyEnv, tokenHeader, tokenPrefix, tokenEnv}
+    _dprh_auth=$(dp_provider_contract "${1:-}" | jq -c '.auth // {}' 2>/dev/null)
+    _dprh_mode=$(printf '%s' "${_dprh_auth}" | jq -r '.mode // ""' 2>/dev/null)
+    if [ "${_dprh_mode}" = "apiKeyOrToken" ]; then
+        _dprh_key_header=$(printf '%s' "${_dprh_auth}" | jq -r '.keyHeader // ""' 2>/dev/null)
+        _dprh_key_prefix=$(printf '%s' "${_dprh_auth}" | jq -r '.keyPrefix // ""' 2>/dev/null)
+        _dprh_token_header=$(printf '%s' "${_dprh_auth}" | jq -r '.tokenHeader // ""' 2>/dev/null)
+        _dprh_token_prefix=$(printf '%s' "${_dprh_auth}" | jq -r '.tokenPrefix // ""' 2>/dev/null)
+        _dprh_key=$(printf '%s' "${_dprh_auth}" | jq -r '[.keyEnv[]? | (env[tostring] // "") | select(. != "")] | first // ""' 2>/dev/null)
+        _dprh_token=$(printf '%s' "${_dprh_auth}" | jq -r '[.tokenEnv[]? | (env[tostring] // "") | select(. != "")] | first // ""' 2>/dev/null)
+        if [ -n "${_dprh_key}" ] && [ -n "${_dprh_key_header}" ]; then
+            echo "${_dprh_key_header}: ${_dprh_key_prefix}${_dprh_key}"
+        elif [ -n "${_dprh_token}" ] && [ -n "${_dprh_token_header}" ]; then
+            echo "${_dprh_token_header}: ${_dprh_token_prefix}${_dprh_token}"
+        fi
+    else
+        _dprh_header=$(printf '%s' "${_dprh_auth}" | jq -r '.header // ""' 2>/dev/null)
+        _dprh_prefix=$(printf '%s' "${_dprh_auth}" | jq -r '.prefix // ""' 2>/dev/null)
+        _dprh_key=$(printf '%s' "${_dprh_auth}" | jq -r '[.env[]? | (env[tostring] // "") | select(. != "")] | first // ""' 2>/dev/null)
+        if [ -n "${_dprh_key}" ] && [ -n "${_dprh_header}" ]; then
+            echo "${_dprh_header}: ${_dprh_prefix}${_dprh_key}"
+        fi
+    fi
     return 0
 }
 
