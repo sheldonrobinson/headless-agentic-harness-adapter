@@ -1177,7 +1177,7 @@ function Call-WorkerLlm {
                 }
                 'copilot' {
                     $flags = "-p --yolo --silent"
-                    if ($SessionId -and $IsExisting) { $flags += " --resume" }
+                    if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
                     elseif ($SessionId) { $flags += " --name $SessionId" }
                     $prompt | copilot $flags 2>$null
                 }
@@ -1324,7 +1324,7 @@ function Call-ReviewerLlm {
                 }
                 'copilot' {
                     $flags = "-p --yolo --silent"
-                    if ($SessionId -and $IsExisting) { $flags += " --resume" }
+                    if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
                     elseif ($SessionId) { $flags += " --name $SessionId" }
                     $prompt | copilot $flags 2>$null
                 }
@@ -1625,7 +1625,7 @@ function Call-DecisionModel {
                 }
                 'copilot' {
                     $flags = "-p --yolo --silent"
-                    if ($SessionId -and $IsExisting) { $flags += " --resume" }
+                    if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
                     elseif ($SessionId) { $flags += " --name $SessionId" }
                     $prompt | copilot $flags 2>$null
                 }
