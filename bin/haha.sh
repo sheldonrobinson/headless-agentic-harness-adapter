@@ -1233,9 +1233,9 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
         copilot)
             _cd_copilot_flags="-p --yolo --silent"
             if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
-                _cd_copilot_flags="${_cd_copilot_flags} --resume ${_cd_session}"
+                _cd_copilot_flags="${_cd_copilot_flags} --resume=${_cd_session}"
             elif [ -n "${_cd_session}" ]; then
-                _cd_copilot_flags="${_cd_copilot_flags} --name ${_cd_session}"
+                _cd_copilot_flags="${_cd_copilot_flags} --name=${_cd_session}"
             fi
             _cd_out=$(printf '%s' "${_cd_prompt}" | copilot ${_cd_copilot_flags} 2>/dev/null || true)
             ;;
@@ -1742,9 +1742,9 @@ SUMMARY:
         copilot)
             _clw_copilot_flags="-p --yolo --silent"
             if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
-                _clw_copilot_flags="${_clw_copilot_flags} --resume ${_clw_session}"
+                _clw_copilot_flags="${_clw_copilot_flags} --resume=${_clw_session}"
             elif [ -n "${_clw_session}" ]; then
-                _clw_copilot_flags="${_clw_copilot_flags} --name ${_clw_session}"
+                _clw_copilot_flags="${_clw_copilot_flags} --name=${_clw_session}"
             fi
             execute_llm_with_retry "WORKER" "${_clw_session}" copilot ${_clw_copilot_flags} "${_clw_prompt}"
             ;;
@@ -1911,9 +1911,9 @@ FEEDBACK: [your feedback, or empty if SHIP]"
         copilot)
             _clr_copilot_flags="-p --yolo --silent"
             if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
-                _clr_copilot_flags="${_clr_copilot_flags} --resume ${_clr_session}"
+                _clr_copilot_flags="${_clr_copilot_flags} --resume=${_clr_session}"
             elif [ -n "${_clr_session}" ]; then
-                _clr_copilot_flags="${_clr_copilot_flags} --name ${_clr_session}"
+                _clr_copilot_flags="${_clr_copilot_flags} --name=${_clr_session}"
             fi
             execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot ${_clr_copilot_flags} "${_clr_prompt}"
             ;;
@@ -2021,7 +2021,7 @@ call_llm_monitor() {
         copilot)
             _clm_copilot_flags="-p --yolo --silent"
             if [ -n "${_clm_session}" ]; then
-                _clm_copilot_flags="${_clm_copilot_flags} --name ${_clm_session}"
+                _clm_copilot_flags="${_clm_copilot_flags} --name=${_clm_session}"
             fi
             execute_llm_with_retry "MONITOR" "${_clm_session}" copilot ${_clm_copilot_flags} "${_clm_prompt}"
             ;;

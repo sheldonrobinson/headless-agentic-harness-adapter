@@ -1178,7 +1178,7 @@ function Call-WorkerLlm {
                 'copilot' {
                     $flags = "-p --yolo --silent"
                     if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
-                    elseif ($SessionId) { $flags += " --name $SessionId" }
+                    elseif ($SessionId) { $flags += " --name=$SessionId" }
                     $prompt | copilot $flags 2>$null
                 }
                 'opencode' {
@@ -1325,7 +1325,7 @@ function Call-ReviewerLlm {
                 'copilot' {
                     $flags = "-p --yolo --silent"
                     if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
-                    elseif ($SessionId) { $flags += " --name $SessionId" }
+                    elseif ($SessionId) { $flags += " --name=$SessionId" }
                     $prompt | copilot $flags 2>$null
                 }
                 'opencode' {
@@ -1463,7 +1463,7 @@ function Call-MonitorLlm {
                 }
                 'copilot' {
                     $flags = "-p --yolo --silent"
-                    if ($SessionId) { $flags += " --name $SessionId" }
+                    if ($SessionId) { $flags += " --name=$SessionId" }
                     $Prompt | copilot $flags 2>$null
                 }
                 'opencode' {
@@ -1626,7 +1626,7 @@ function Call-DecisionModel {
                 'copilot' {
                     $flags = "-p --yolo --silent"
                     if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
-                    elseif ($SessionId) { $flags += " --name $SessionId" }
+                    elseif ($SessionId) { $flags += " --name=$SessionId" }
                     $prompt | copilot $flags 2>$null
                 }
                 'opencode' {
