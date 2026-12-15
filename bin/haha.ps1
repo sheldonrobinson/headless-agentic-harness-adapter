@@ -1116,14 +1116,14 @@ function Call-WorkerLlm {
         try {
             $result = switch ($WorkerAgent) {
                 'anthropic' {
-                    $flags = "--model $WorkerModel --print"
+                    $flags = "--model $WorkerModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'claude' {
-                    $flags = "--model $WorkerModel --print"
+                    $flags = "--model $WorkerModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1131,46 +1131,46 @@ function Call-WorkerLlm {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $WorkerModel --no-stream 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $WorkerModel --no-stream 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $WorkerModel --format=text"
+                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $WorkerModel --format=text"
+                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $WorkerModel --format=text"
+                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $WorkerModel --format=text"
+                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
@@ -1182,7 +1182,7 @@ function Call-WorkerLlm {
                     $prompt | copilot $flags 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $WorkerModel"
+                    $flags = "--model $WorkerModel --auto"
                     if ($SessionId) {
                         # --session continues existing or creates new if absent
                         $flags += " --session $SessionId"
@@ -1191,7 +1191,7 @@ function Call-WorkerLlm {
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $WorkerModel --print"
+                    $flags = "--model $WorkerModel --print --auto-approve"
                     if (-not $SessionId) { $flags += " --no-session" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1199,13 +1199,13 @@ function Call-WorkerLlm {
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $WorkerModel $prompt 2>$null
+                        codewhale exec --model $WorkerModel --permission-mode full-access $prompt 2>$null
                     }
                     elseif ($IsExisting) {
-                        codewhale exec --model $WorkerModel --resume $SessionId $prompt 2>$null
+                        codewhale exec --model $WorkerModel --permission-mode full-access --resume $SessionId $prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $WorkerModel --session-id $SessionId $prompt 2>$null
+                        codewhale exec --model $WorkerModel --permission-mode full-access --session-id $SessionId $prompt 2>$null
                     }
                 }
                 'goose' {
@@ -1263,14 +1263,14 @@ function Call-ReviewerLlm {
         try {
             $result = switch ($ReviewerAgent) {
                 'anthropic' {
-                    $flags = "--model $ReviewerModel --print"
+                    $flags = "--model $ReviewerModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'claude' {
-                    $flags = "--model $ReviewerModel --print"
+                    $flags = "--model $ReviewerModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1278,46 +1278,46 @@ function Call-ReviewerLlm {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $ReviewerModel --no-stream 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $ReviewerModel --no-stream 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $ReviewerModel --format=text"
+                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $ReviewerModel --format=text"
+                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $ReviewerModel --format=text"
+                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $ReviewerModel --format=text"
+                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
@@ -1329,14 +1329,14 @@ function Call-ReviewerLlm {
                     $prompt | copilot $flags 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $ReviewerModel"
+                    $flags = "--model $ReviewerModel --auto"
                     if ($SessionId) {
                         $flags += " --session $SessionId"
                     }
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $ReviewerModel --print"
+                    $flags = "--model $ReviewerModel --print --auto-approve"
                     if (-not $SessionId) { $flags += " --no-session" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1344,13 +1344,13 @@ function Call-ReviewerLlm {
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $ReviewerModel $prompt 2>$null
+                        codewhale exec --model $ReviewerModel --permission-mode full-access $prompt 2>$null
                     }
                     elseif ($IsExisting) {
-                        codewhale exec --model $ReviewerModel --resume $SessionId $prompt 2>$null
+                        codewhale exec --model $ReviewerModel --permission-mode full-access --resume $SessionId $prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $ReviewerModel --session-id $SessionId $prompt 2>$null
+                        codewhale exec --model $ReviewerModel --permission-mode full-access --session-id $SessionId $prompt 2>$null
                     }
                 }
                 'goose' {
@@ -1414,50 +1414,50 @@ function Call-MonitorLlm {
         try {
             $result = switch ($MonitorAgent) {
                 'anthropic' {
-                    $flags = "--model $MonitorModel --print"
+                    $flags = "--model $MonitorModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     else { $flags += " --session-id $SessionId" }
                     $Prompt | claude $flags 2>$null
                 }
                 'claude' {
-                    $flags = "--model $MonitorModel --print"
+                    $flags = "--model $MonitorModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     else { $flags += " --session-id $SessionId" }
                     $Prompt | claude $flags 2>$null
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $Prompt | codex exec --model $MonitorModel --no-stream 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $Prompt | codex exec --model $MonitorModel --no-stream 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $MonitorModel --format=text"
+                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
                     if ($SessionId) { $flags += " --project $SessionId" }
                     $Prompt | agy $flags 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $MonitorModel --format=text"
+                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
                     if ($SessionId) { $flags += " --project $SessionId" }
                     $Prompt | agy $flags 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $MonitorModel --format=text"
+                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
                     if ($SessionId) { $flags += " --project $SessionId" }
                     $Prompt | agy $flags 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $MonitorModel --format=text"
+                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
                     if ($SessionId) { $flags += " --project $SessionId" }
                     $Prompt | agy $flags 2>$null
                 }
@@ -1467,24 +1467,24 @@ function Call-MonitorLlm {
                     $Prompt | copilot $flags 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $MonitorModel"
+                    $flags = "--model $MonitorModel --auto"
                     if ($SessionId) {
                         $flags += " --session $SessionId"
                     }
                     opencode run $flags $Prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $MonitorModel --print"
+                    $flags = "--model $MonitorModel --print --auto-approve"
                     if (-not $SessionId) { $flags += " --no-session" }
                     else { $flags += " --session-id $SessionId" }
                     omp $flags $Prompt 2>$null
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $MonitorModel $Prompt 2>$null
+                        codewhale exec --model $MonitorModel --permission-mode full-access $Prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $MonitorModel --session-id $SessionId $Prompt 2>$null
+                        codewhale exec --model $MonitorModel --permission-mode full-access --session-id $SessionId $Prompt 2>$null
                     }
                 }
                 'goose' {
@@ -1564,14 +1564,14 @@ function Call-DecisionModel {
         try {
             $result = switch ($DecisionAgent) {
                 'anthropic' {
-                    $flags = "--model $DecisionModel --print"
+                    $flags = "--model $DecisionModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'claude' {
-                    $flags = "--model $DecisionModel --print"
+                    $flags = "--model $DecisionModel --print --permission-mode bypassPermissions"
                     if (-not $SessionId) { $flags += " --no-session-persistence" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1579,46 +1579,46 @@ function Call-DecisionModel {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $DecisionModel --no-stream 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $DecisionModel --no-stream 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $DecisionModel --format=text"
+                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $DecisionModel --format=text"
+                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $DecisionModel --format=text"
+                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $DecisionModel --format=text"
+                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
                     if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
                     elseif ($SessionId) { $flags += " --project $SessionId" }
                     $prompt | agy $flags 2>$null
@@ -1630,14 +1630,14 @@ function Call-DecisionModel {
                     $prompt | copilot $flags 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $DecisionModel"
+                    $flags = "--model $DecisionModel --auto"
                     if ($SessionId) {
                         $flags += " --session $SessionId"
                     }
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $DecisionModel --print"
+                    $flags = "--model $DecisionModel --print --auto-approve"
                     if (-not $SessionId) { $flags += " --no-session" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1645,13 +1645,13 @@ function Call-DecisionModel {
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $DecisionModel $prompt 2>$null
+                        codewhale exec --model $DecisionModel --permission-mode full-access $prompt 2>$null
                     }
                     elseif ($IsExisting) {
-                        codewhale exec --model $DecisionModel --resume $SessionId $prompt 2>$null
+                        codewhale exec --model $DecisionModel --permission-mode full-access --resume $SessionId $prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $DecisionModel --session-id $SessionId $prompt 2>$null
+                        codewhale exec --model $DecisionModel --permission-mode full-access --session-id $SessionId $prompt 2>$null
                     }
                 }
                 'goose' {
