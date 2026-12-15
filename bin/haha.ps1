@@ -1117,23 +1117,39 @@ function Call-WorkerLlm {
             $result = switch ($WorkerAgent) {
                 'anthropic' {
                     $flags = "--model $WorkerModel --print"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'claude' {
                     $flags = "--model $WorkerModel --print"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'openai' {
-                    $flags = "--model $WorkerModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId 2>$null
+                    }
+                    else {
+                        $prompt | codex exec --model $WorkerModel --no-stream 2>$null
+                    }
                 }
                 'codex' {
-                    $flags = "--model $WorkerModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId 2>$null
+                    }
+                    else {
+                        $prompt | codex exec --model $WorkerModel --no-stream 2>$null
+                    }
                 }
                 'google' {
                     $flags = "-p --model $WorkerModel --format=text"
@@ -1167,9 +1183,11 @@ function Call-WorkerLlm {
                 }
                 'opencode' {
                     $flags = "--model $WorkerModel"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    elseif ($IsExisting) { $flags += " --resume" }
-                    else { $flags += " --session $SessionId" }
+                    if ($SessionId) {
+                        # --session continues existing or creates new if absent
+                        $flags += " --session $SessionId"
+                    }
+                    # opencode has no --no-session; omit session flags for stateless runs
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
@@ -1180,11 +1198,15 @@ function Call-WorkerLlm {
                     omp $flags $prompt 2>$null
                 }
                 'codewhale' {
-                    $flags = "exec --model $WorkerModel"
-                    if (-not $SessionId) { $flags += " --fresh" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    codewhale $flags $prompt 2>$null
+                    if (-not $SessionId) {
+                        codewhale exec --model $WorkerModel $prompt 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        codewhale exec --model $WorkerModel --resume $SessionId $prompt 2>$null
+                    }
+                    else {
+                        codewhale exec --model $WorkerModel --session-id $SessionId $prompt 2>$null
+                    }
                 }
                 'goose' {
                     $gooseParams = @("task=$Task", "sessionId=$SessionId")
@@ -1242,23 +1264,39 @@ function Call-ReviewerLlm {
             $result = switch ($ReviewerAgent) {
                 'anthropic' {
                     $flags = "--model $ReviewerModel --print"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'claude' {
                     $flags = "--model $ReviewerModel --print"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'openai' {
-                    $flags = "--model $ReviewerModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId 2>$null
+                    }
+                    else {
+                        $prompt | codex exec --model $ReviewerModel --no-stream 2>$null
+                    }
                 }
                 'codex' {
-                    $flags = "--model $ReviewerModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId 2>$null
+                    }
+                    else {
+                        $prompt | codex exec --model $ReviewerModel --no-stream 2>$null
+                    }
                 }
                 'google' {
                     $flags = "-p --model $ReviewerModel --format=text"
@@ -1292,9 +1330,9 @@ function Call-ReviewerLlm {
                 }
                 'opencode' {
                     $flags = "--model $ReviewerModel"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    elseif ($IsExisting) { $flags += " --resume" }
-                    else { $flags += " --session $SessionId" }
+                    if ($SessionId) {
+                        $flags += " --session $SessionId"
+                    }
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
@@ -1305,11 +1343,15 @@ function Call-ReviewerLlm {
                     omp $flags $prompt 2>$null
                 }
                 'codewhale' {
-                    $flags = "exec --model $ReviewerModel"
-                    if (-not $SessionId) { $flags += " --fresh" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    codewhale $flags $prompt 2>$null
+                    if (-not $SessionId) {
+                        codewhale exec --model $ReviewerModel $prompt 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        codewhale exec --model $ReviewerModel --resume $SessionId $prompt 2>$null
+                    }
+                    else {
+                        codewhale exec --model $ReviewerModel --session-id $SessionId $prompt 2>$null
+                    }
                 }
                 'goose' {
                     $gooseParams = @("task=$Task", "work=$Work", "summary=$Summary", "sessionId=$SessionId")
@@ -1373,23 +1415,31 @@ function Call-MonitorLlm {
             $result = switch ($MonitorAgent) {
                 'anthropic' {
                     $flags = "--model $MonitorModel --print"
-                    if ($SessionId) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    else { $flags += " --session-id $SessionId" }
                     $Prompt | claude $flags 2>$null
                 }
                 'claude' {
                     $flags = "--model $MonitorModel --print"
-                    if ($SessionId) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    else { $flags += " --session-id $SessionId" }
                     $Prompt | claude $flags 2>$null
                 }
                 'openai' {
-                    $flags = "--model $MonitorModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $Prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral 2>$null
+                    }
+                    else {
+                        $Prompt | codex exec --model $MonitorModel --no-stream 2>$null
+                    }
                 }
                 'codex' {
-                    $flags = "--model $MonitorModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $Prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral 2>$null
+                    }
+                    else {
+                        $Prompt | codex exec --model $MonitorModel --no-stream 2>$null
+                    }
                 }
                 'google' {
                     $flags = "-p --model $MonitorModel --format=text"
@@ -1418,8 +1468,9 @@ function Call-MonitorLlm {
                 }
                 'opencode' {
                     $flags = "--model $MonitorModel"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    else { $flags += " --session $SessionId" }
+                    if ($SessionId) {
+                        $flags += " --session $SessionId"
+                    }
                     opencode run $flags $Prompt 2>$null
                 }
                 'oh-my-pi' {
@@ -1429,10 +1480,12 @@ function Call-MonitorLlm {
                     omp $flags $Prompt 2>$null
                 }
                 'codewhale' {
-                    $flags = "exec --model $MonitorModel"
-                    if (-not $SessionId) { $flags += " --fresh" }
-                    else { $flags += " --session-id $SessionId" }
-                    codewhale $flags $Prompt 2>$null
+                    if (-not $SessionId) {
+                        codewhale exec --model $MonitorModel $Prompt 2>$null
+                    }
+                    else {
+                        codewhale exec --model $MonitorModel --session-id $SessionId $Prompt 2>$null
+                    }
                 }
                 'goose' {
                     $env:GOOSE_MODEL = $MonitorModel
@@ -1512,23 +1565,39 @@ function Call-DecisionModel {
             $result = switch ($DecisionAgent) {
                 'anthropic' {
                     $flags = "--model $DecisionModel --print"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'claude' {
                     $flags = "--model $DecisionModel --print"
-                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    if (-not $SessionId) { $flags += " --no-session-persistence" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
                     $prompt | claude $flags 2>$null
                 }
                 'openai' {
-                    $flags = "--model $DecisionModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId 2>$null
+                    }
+                    else {
+                        $prompt | codex exec --model $DecisionModel --no-stream 2>$null
+                    }
                 }
                 'codex' {
-                    $flags = "--model $DecisionModel --no-stream"
-                    if (-not $SessionId) { $flags += " --ephemeral" }
-                    $prompt | codex exec $flags 2>$null
+                    if (-not $SessionId) {
+                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId 2>$null
+                    }
+                    else {
+                        $prompt | codex exec --model $DecisionModel --no-stream 2>$null
+                    }
                 }
                 'google' {
                     $flags = "-p --model $DecisionModel --format=text"
@@ -1562,9 +1631,9 @@ function Call-DecisionModel {
                 }
                 'opencode' {
                     $flags = "--model $DecisionModel"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    elseif ($IsExisting) { $flags += " --resume" }
-                    else { $flags += " --session $SessionId" }
+                    if ($SessionId) {
+                        $flags += " --session $SessionId"
+                    }
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
@@ -1575,11 +1644,15 @@ function Call-DecisionModel {
                     omp $flags $prompt 2>$null
                 }
                 'codewhale' {
-                    $flags = "exec --model $DecisionModel"
-                    if (-not $SessionId) { $flags += " --fresh" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    codewhale $flags $prompt 2>$null
+                    if (-not $SessionId) {
+                        codewhale exec --model $DecisionModel $prompt 2>$null
+                    }
+                    elseif ($IsExisting) {
+                        codewhale exec --model $DecisionModel --resume $SessionId $prompt 2>$null
+                    }
+                    else {
+                        codewhale exec --model $DecisionModel --session-id $SessionId $prompt 2>$null
+                    }
                 }
                 'goose' {
                     $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")

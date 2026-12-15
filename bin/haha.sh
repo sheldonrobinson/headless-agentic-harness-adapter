@@ -1203,17 +1203,23 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
     case "${_cd_agent}" in
         anthropic|claude)
             _cd_claude_flags="--model ${_cd_model} --print"
-            if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
-                _cd_claude_flags="${_cd_claude_flags} --continue"
+            if [ -z "${_cd_session}" ]; then
+                _cd_claude_flags="${_cd_claude_flags} --no-session-persistence"
+            elif [ "${_cd_existing}" = "true" ]; then
+                _cd_claude_flags="${_cd_claude_flags} --resume ${_cd_session}"
+            else
+                _cd_claude_flags="${_cd_claude_flags} --session-id ${_cd_session}"
             fi
             _cd_out=$(printf '%s' "${_cd_prompt}" | claude ${_cd_claude_flags} 2>/dev/null || true)
             ;;
         openai|codex)
-            _cd_codex_flags="--model ${_cd_model} --no-stream"
             if [ -z "${_cd_session}" ]; then
-                _cd_codex_flags="${_cd_codex_flags} --ephemeral"
+                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --no-stream --ephemeral 2>/dev/null || true)
+            elif [ "${_cd_existing}" = "true" ]; then
+                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --no-stream resume ${_cd_session} 2>/dev/null || true)
+            else
+                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --no-stream 2>/dev/null || true)
             fi
-            _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec ${_cd_codex_flags} 2>/dev/null || true)
             ;;
         google|gemini|antigravity|agy)
             _cd_agy_flags="-p --model ${_cd_model} --format=text"
@@ -1236,11 +1242,12 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
         opencode)
             _cd_opencode_flags="--model ${_cd_model}"
             if [ -z "${_cd_session}" ]; then
-                _cd_opencode_flags="${_cd_opencode_flags} --no-session"
+                # opencode has no --no-session; omit session flags entirely for stateless runs
+                :
             elif [ "${_cd_existing}" = "true" ]; then
-                _cd_opencode_flags="${_cd_opencode_flags} --resume"
+                _cd_opencode_flags="${_cd_opencode_flags} --session ${_cd_session}"
             else
-                _cd_opencode_flags="${_cd_opencode_flags} --session-id ${_cd_session}"
+                _cd_opencode_flags="${_cd_opencode_flags} --session ${_cd_session}"
             fi
             _cd_out=$(opencode run ${_cd_opencode_flags} "${_cd_prompt}" 2>/dev/null || true)
             ;;
@@ -1256,15 +1263,13 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
             _cd_out=$(omp ${_cd_omp_flags} "${_cd_prompt}" 2>/dev/null || true)
             ;;
         codewhale)
-            _cd_codewhale_flags="exec --model ${_cd_model}"
             if [ -z "${_cd_session}" ]; then
-                _cd_codewhale_flags="${_cd_codewhale_flags} --fresh"
+                _cd_out=$(codewhale exec --model ${_cd_model} "${_cd_prompt}" 2>/dev/null || true)
             elif [ "${_cd_existing}" = "true" ]; then
-                _cd_codewhale_flags="${_cd_codewhale_flags} --resume ${_cd_session}"
+                _cd_out=$(codewhale exec --model ${_cd_model} --resume ${_cd_session} "${_cd_prompt}" 2>/dev/null || true)
             else
-                _cd_codewhale_flags="${_cd_codewhale_flags} --session-id ${_cd_session}"
+                _cd_out=$(codewhale exec --model ${_cd_model} --session-id ${_cd_session} "${_cd_prompt}" 2>/dev/null || true)
             fi
-            _cd_out=$(codewhale ${_cd_codewhale_flags} "${_cd_prompt}" 2>/dev/null || true)
             ;;
         goose)
             _cd_params="task=${_cd_task} sessionId=${_cd_session} decisionStrategy=${_cd_strat}"
@@ -1707,17 +1712,23 @@ SUMMARY:
     case "${_clw_wa}" in
         anthropic|claude)
             _clw_claude_flags="--model ${_clw_wm} --print"
-            if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
-                _clw_claude_flags="${_clw_claude_flags} --continue"
+            if [ -z "${_clw_session}" ]; then
+                _clw_claude_flags="${_clw_claude_flags} --no-session-persistence"
+            elif [ "${_clw_existing}" = "true" ]; then
+                _clw_claude_flags="${_clw_claude_flags} --resume ${_clw_session}"
+            else
+                _clw_claude_flags="${_clw_claude_flags} --session-id ${_clw_session}"
             fi
             execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | claude ${_clw_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
-            _clw_codex_flags="--model ${_clw_wm} --no-stream"
             if [ -z "${_clw_session}" ]; then
-                _clw_codex_flags="${_clw_codex_flags} --ephemeral"
+                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream --ephemeral 2>/dev/null"
+            elif [ "${_clw_existing}" = "true" ]; then
+                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream resume ${_clw_session} 2>/dev/null"
+            else
+                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream 2>/dev/null"
             fi
-            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec ${_clw_codex_flags} 2>/dev/null"
             ;;
         google|gemini|antigravity|agy)
             _clw_agy_flags="-p --model ${_clw_wm} --format=text"
@@ -1740,11 +1751,12 @@ SUMMARY:
         opencode)
             _clw_opencode_flags="--model ${_clw_wm}"
             if [ -z "${_clw_session}" ]; then
-                _clw_opencode_flags="${_clw_opencode_flags} --no-session"
+                # opencode has no --no-session; omit session flags entirely for stateless runs
+                :
             elif [ "${_clw_existing}" = "true" ]; then
-                _clw_opencode_flags="${_clw_opencode_flags} --resume"
+                _clw_opencode_flags="${_clw_opencode_flags} --session ${_clw_session}"
             else
-                _clw_opencode_flags="${_clw_opencode_flags} --session-id ${_clw_session}"
+                _clw_opencode_flags="${_clw_opencode_flags} --session ${_clw_session}"
             fi
             execute_llm_with_retry "WORKER" "${_clw_session}" opencode run ${_clw_opencode_flags} "${_clw_prompt}"
             ;;
@@ -1760,15 +1772,13 @@ SUMMARY:
             execute_llm_with_retry "WORKER" "${_clw_session}" omp ${_clw_omp_flags} "${_clw_prompt}"
             ;;
         codewhale)
-            _clw_codewhale_flags="exec --model ${_clw_wm}"
             if [ -z "${_clw_session}" ]; then
-                _clw_codewhale_flags="${_clw_codewhale_flags} --fresh"
+                execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} "${_clw_prompt}" 2>/dev/null
             elif [ "${_clw_existing}" = "true" ]; then
-                _clw_codewhale_flags="${_clw_codewhale_flags} --resume ${_clw_session}"
+                execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} --resume ${_clw_session} "${_clw_prompt}" 2>/dev/null
             else
-                _clw_codewhale_flags="${_clw_codewhale_flags} --session-id ${_clw_session}"
+                execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} --session-id ${_clw_session} "${_clw_prompt}" 2>/dev/null
             fi
-            execute_llm_with_retry "WORKER" "${_clw_session}" codewhale ${_clw_codewhale_flags} "${_clw_prompt}"
             ;;
         goose)
             _clw_params="task=${_clw_task} sessionId=${_clw_session}"
@@ -1871,17 +1881,23 @@ FEEDBACK: [your feedback, or empty if SHIP]"
     case "${_clr_ra}" in
         anthropic|claude)
             _clr_claude_flags="--model ${_clr_rm} --print"
-            if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
-                _clr_claude_flags="${_clr_claude_flags} --continue"
+            if [ -z "${_clr_session}" ]; then
+                _clr_claude_flags="${_clr_claude_flags} --no-session-persistence"
+            elif [ "${_clr_existing}" = "true" ]; then
+                _clr_claude_flags="${_clr_claude_flags} --resume ${_clr_session}"
+            else
+                _clr_claude_flags="${_clr_claude_flags} --session-id ${_clr_session}"
             fi
             execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | claude ${_clr_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
-            _clr_codex_flags="--model ${_clr_rm} --no-stream"
             if [ -z "${_clr_session}" ]; then
-                _clr_codex_flags="${_clr_codex_flags} --ephemeral"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream --ephemeral 2>/dev/null"
+            elif [ "${_clr_existing}" = "true" ]; then
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream resume ${_clr_session} 2>/dev/null"
+            else
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream 2>/dev/null"
             fi
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec ${_clr_codex_flags} 2>/dev/null"
             ;;
         google|gemini|antigravity|agy)
             _clr_agy_flags="-p --model ${_clr_rm} --format=text"
@@ -1904,11 +1920,12 @@ FEEDBACK: [your feedback, or empty if SHIP]"
         opencode)
             _clr_opencode_flags="--model ${_clr_rm}"
             if [ -z "${_clr_session}" ]; then
-                _clr_opencode_flags="${_clr_opencode_flags} --no-session"
+                # opencode has no --no-session; omit session flags entirely for stateless runs
+                :
             elif [ "${_clr_existing}" = "true" ]; then
-                _clr_opencode_flags="${_clr_opencode_flags} --resume"
+                _clr_opencode_flags="${_clr_opencode_flags} --session ${_clr_session}"
             else
-                _clr_opencode_flags="${_clr_opencode_flags} --session-id ${_clr_session}"
+                _clr_opencode_flags="${_clr_opencode_flags} --session ${_clr_session}"
             fi
             execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run ${_clr_opencode_flags} "${_clr_prompt}"
             ;;
@@ -1924,15 +1941,13 @@ FEEDBACK: [your feedback, or empty if SHIP]"
             execute_llm_with_retry "REVIEWER" "${_clr_session}" omp ${_clr_omp_flags} "${_clr_prompt}"
             ;;
         codewhale)
-            _clr_codewhale_flags="exec --model ${_clr_rm}"
             if [ -z "${_clr_session}" ]; then
-                _clr_codewhale_flags="${_clr_codewhale_flags} --fresh"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} "${_clr_prompt}" 2>/dev/null
             elif [ "${_clr_existing}" = "true" ]; then
-                _clr_codewhale_flags="${_clr_codewhale_flags} --resume ${_clr_session}"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} --resume ${_clr_session} "${_clr_prompt}" 2>/dev/null
             else
-                _clr_codewhale_flags="${_clr_codewhale_flags} --session-id ${_clr_session}"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} --session-id ${_clr_session} "${_clr_prompt}" 2>/dev/null
             fi
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale ${_clr_codewhale_flags} "${_clr_prompt}"
             ;;
         goose)
             set -- run
@@ -1982,17 +1997,19 @@ call_llm_monitor() {
     case "${_clm_ma}" in
         anthropic|claude)
             _clm_claude_flags="--model ${_clm_mm} --print"
-            if [ -n "${_clm_session}" ]; then
-                _clm_claude_flags="${_clm_claude_flags} --continue"
+            if [ -z "${_clm_session}" ]; then
+                _clm_claude_flags="${_clm_claude_flags} --no-session-persistence"
+            else
+                _clm_claude_flags="${_clm_claude_flags} --session-id ${_clm_session}"
             fi
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | claude ${_clm_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
-            _clm_codex_flags="--model ${_clm_mm} --no-stream"
             if [ -z "${_clm_session}" ]; then
-                _clm_codex_flags="${_clm_codex_flags} --ephemeral"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream --ephemeral 2>/dev/null"
+            else
+                execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream 2>/dev/null"
             fi
-            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec ${_clm_codex_flags} 2>/dev/null"
             ;;
         google|gemini|antigravity|agy)
             _clm_agy_flags="-p --model ${_clm_mm} --format=text"
@@ -2010,11 +2027,10 @@ call_llm_monitor() {
             ;;
         opencode)
             _clm_opencode_flags="--model ${_clm_mm}"
-            if [ -z "${_clm_session}" ]; then
-                _clm_opencode_flags="${_clm_opencode_flags} --no-session"
-            else
-                _clm_opencode_flags="${_clm_opencode_flags} --session-id ${_clm_session}"
+            if [ -n "${_clm_session}" ]; then
+                _clm_opencode_flags="${_clm_opencode_flags} --session ${_clm_session}"
             fi
+            # opencode has no --no-session; omit session flags entirely for stateless runs
             execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run ${_clm_opencode_flags} "${_clm_prompt}"
             ;;
         oh-my-pi)
@@ -2027,13 +2043,11 @@ call_llm_monitor() {
             execute_llm_with_retry "MONITOR" "${_clm_session}" omp ${_clm_omp_flags} "${_clm_prompt}"
             ;;
         codewhale)
-            _clm_codewhale_flags="exec --model ${_clm_mm}"
             if [ -z "${_clm_session}" ]; then
-                _clm_codewhale_flags="${_clm_codewhale_flags} --fresh"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale exec --model ${_clm_mm} "${_clm_prompt}" 2>/dev/null
             else
-                _clm_codewhale_flags="${_clm_codewhale_flags} --session-id ${_clm_session}"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale exec --model ${_clm_mm} --session-id ${_clm_session} "${_clm_prompt}" 2>/dev/null
             fi
-            execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale ${_clm_codewhale_flags} "${_clm_prompt}"
             ;;
         goose)
             if [ -z "${_clm_session}" ]; then
