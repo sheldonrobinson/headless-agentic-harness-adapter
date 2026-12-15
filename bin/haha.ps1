@@ -1131,24 +1131,24 @@ function Call-WorkerLlm {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'google' {
@@ -1176,7 +1176,7 @@ function Call-WorkerLlm {
                     $prompt | agy $flags 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --allow-all-tools --silent"
+                    $flags = "-p --yolo --silent"
                     if ($SessionId -and $IsExisting) { $flags += " --resume" }
                     elseif ($SessionId) { $flags += " --name $SessionId" }
                     $prompt | copilot $flags 2>$null
@@ -1191,7 +1191,7 @@ function Call-WorkerLlm {
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $WorkerModel --print --auto-approve"
+                    $flags = "--model $WorkerModel --print --auto-approve --approval-mode=yolo"
                     if (-not $SessionId) { $flags += " --no-session" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1199,13 +1199,13 @@ function Call-WorkerLlm {
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $WorkerModel --permission-mode full-access $prompt 2>$null
+                        codewhale exec --model $WorkerModel --auto --permission-mode full-access $prompt 2>$null
                     }
                     elseif ($IsExisting) {
-                        codewhale exec --model $WorkerModel --permission-mode full-access --resume $SessionId $prompt 2>$null
+                        codewhale exec --model $WorkerModel --auto --permission-mode full-access --resume $SessionId $prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $WorkerModel --permission-mode full-access --session-id $SessionId $prompt 2>$null
+                        codewhale exec --model $WorkerModel --auto --permission-mode full-access --session-id $SessionId $prompt 2>$null
                     }
                 }
                 'goose' {
@@ -1278,24 +1278,24 @@ function Call-ReviewerLlm {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'google' {
@@ -1323,7 +1323,7 @@ function Call-ReviewerLlm {
                     $prompt | agy $flags 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --allow-all-tools --silent"
+                    $flags = "-p --yolo --silent"
                     if ($SessionId -and $IsExisting) { $flags += " --resume" }
                     elseif ($SessionId) { $flags += " --name $SessionId" }
                     $prompt | copilot $flags 2>$null
@@ -1336,7 +1336,7 @@ function Call-ReviewerLlm {
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $ReviewerModel --print --auto-approve"
+                    $flags = "--model $ReviewerModel --print --auto-approve --approval-mode=yolo"
                     if (-not $SessionId) { $flags += " --no-session" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1344,13 +1344,13 @@ function Call-ReviewerLlm {
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $ReviewerModel --permission-mode full-access $prompt 2>$null
+                        codewhale exec --model $ReviewerModel --auto --permission-mode full-access $prompt 2>$null
                     }
                     elseif ($IsExisting) {
-                        codewhale exec --model $ReviewerModel --permission-mode full-access --resume $SessionId $prompt 2>$null
+                        codewhale exec --model $ReviewerModel --auto --permission-mode full-access --resume $SessionId $prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $ReviewerModel --permission-mode full-access --session-id $SessionId $prompt 2>$null
+                        codewhale exec --model $ReviewerModel --auto --permission-mode full-access --session-id $SessionId $prompt 2>$null
                     }
                 }
                 'goose' {
@@ -1427,18 +1427,18 @@ function Call-MonitorLlm {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'google' {
@@ -1462,7 +1462,7 @@ function Call-MonitorLlm {
                     $Prompt | agy $flags 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --allow-all-tools --silent"
+                    $flags = "-p --yolo --silent"
                     if ($SessionId) { $flags += " --name $SessionId" }
                     $Prompt | copilot $flags 2>$null
                 }
@@ -1474,17 +1474,17 @@ function Call-MonitorLlm {
                     opencode run $flags $Prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $MonitorModel --print --auto-approve"
+                    $flags = "--model $MonitorModel --print --auto-approve --approval-mode=yolo"
                     if (-not $SessionId) { $flags += " --no-session" }
                     else { $flags += " --session-id $SessionId" }
                     omp $flags $Prompt 2>$null
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $MonitorModel --permission-mode full-access $Prompt 2>$null
+                        codewhale exec --model $MonitorModel --auto --permission-mode full-access $Prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $MonitorModel --permission-mode full-access --session-id $SessionId $Prompt 2>$null
+                        codewhale exec --model $MonitorModel --auto --permission-mode full-access --session-id $SessionId $Prompt 2>$null
                     }
                 }
                 'goose' {
@@ -1579,24 +1579,24 @@ function Call-DecisionModel {
                 }
                 'openai' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     elseif ($IsExisting) {
-                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust 2>$null
+                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
                     }
                 }
                 'google' {
@@ -1624,7 +1624,7 @@ function Call-DecisionModel {
                     $prompt | agy $flags 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --allow-all-tools --silent"
+                    $flags = "-p --yolo --silent"
                     if ($SessionId -and $IsExisting) { $flags += " --resume" }
                     elseif ($SessionId) { $flags += " --name $SessionId" }
                     $prompt | copilot $flags 2>$null
@@ -1637,7 +1637,7 @@ function Call-DecisionModel {
                     opencode run $flags $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $DecisionModel --print --auto-approve"
+                    $flags = "--model $DecisionModel --print --auto-approve --approval-mode=yolo"
                     if (-not $SessionId) { $flags += " --no-session" }
                     elseif ($IsExisting) { $flags += " --resume $SessionId" }
                     else { $flags += " --session-id $SessionId" }
@@ -1645,13 +1645,13 @@ function Call-DecisionModel {
                 }
                 'codewhale' {
                     if (-not $SessionId) {
-                        codewhale exec --model $DecisionModel --permission-mode full-access $prompt 2>$null
+                        codewhale exec --model $DecisionModel --auto --permission-mode full-access $prompt 2>$null
                     }
                     elseif ($IsExisting) {
-                        codewhale exec --model $DecisionModel --permission-mode full-access --resume $SessionId $prompt 2>$null
+                        codewhale exec --model $DecisionModel --auto --permission-mode full-access --resume $SessionId $prompt 2>$null
                     }
                     else {
-                        codewhale exec --model $DecisionModel --permission-mode full-access --session-id $SessionId $prompt 2>$null
+                        codewhale exec --model $DecisionModel --auto --permission-mode full-access --session-id $SessionId $prompt 2>$null
                     }
                 }
                 'goose' {
