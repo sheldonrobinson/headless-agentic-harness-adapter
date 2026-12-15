@@ -1193,20 +1193,80 @@ REASONING: [brief explanation]
 CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
 "
 
+    # All agents get per-session state directory management (parity with goose).
+    _cd_state_dir="$(get_state_dir "${_cd_session}")"
+    ensure_state_dir "${_cd_session}"
+    _cd_push_dir="$(pwd)"
+    cd "${_cd_state_dir}" || return 1
+
     _cd_out=""
     case "${_cd_agent}" in
-        anthropic|claude) _cd_out=$(printf '%s' "${_cd_prompt}" | claude --model "${_cd_model}" --print 2>/dev/null || true) ;;
-        openai|codex) _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model "${_cd_model}" --no-stream 2>/dev/null || true) ;;
-        google|gemini|antigravity|agy) _cd_out=$(printf '%s' "${_cd_prompt}" | agy -p --model "${_cd_model}" --format=text 2>/dev/null || true) ;;
-        copilot) _cd_out=$(printf '%s' "${_cd_prompt}" | copilot -p --allow-all-tools 2>/dev/null || true) ;;
-        opencode) _cd_out=$(opencode run --model "${_cd_model}" "${_cd_prompt}" 2>/dev/null || true) ;;
-        oh-my-pi) _cd_out=$(omp --model "${_cd_model}" "${_cd_prompt}" 2>/dev/null || true) ;;
-        codewhale) _cd_out=$(codewhale run --model "${_cd_model}" "${_cd_prompt}" 2>/dev/null || true) ;;
+        anthropic|claude)
+            _cd_claude_flags="--model ${_cd_model} --print"
+            if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
+                _cd_claude_flags="${_cd_claude_flags} --continue"
+            fi
+            _cd_out=$(printf '%s' "${_cd_prompt}" | claude ${_cd_claude_flags} 2>/dev/null || true)
+            ;;
+        openai|codex)
+            _cd_codex_flags="--model ${_cd_model} --no-stream"
+            if [ -z "${_cd_session}" ]; then
+                _cd_codex_flags="${_cd_codex_flags} --ephemeral"
+            fi
+            _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec ${_cd_codex_flags} 2>/dev/null || true)
+            ;;
+        google|gemini|antigravity|agy)
+            _cd_agy_flags="-p --model ${_cd_model} --format=text"
+            if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
+                _cd_agy_flags="${_cd_agy_flags} --continue"
+            elif [ -n "${_cd_session}" ]; then
+                _cd_agy_flags="${_cd_agy_flags} --project ${_cd_session}"
+            fi
+            _cd_out=$(printf '%s' "${_cd_prompt}" | agy ${_cd_agy_flags} 2>/dev/null || true)
+            ;;
+        copilot)
+            _cd_copilot_flags="-p --allow-all-tools --silent"
+            if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
+                _cd_copilot_flags="${_cd_copilot_flags} --resume"
+            elif [ -n "${_cd_session}" ]; then
+                _cd_copilot_flags="${_cd_copilot_flags} --name ${_cd_session}"
+            fi
+            _cd_out=$(printf '%s' "${_cd_prompt}" | copilot ${_cd_copilot_flags} 2>/dev/null || true)
+            ;;
+        opencode)
+            _cd_opencode_flags="--model ${_cd_model}"
+            if [ -z "${_cd_session}" ]; then
+                _cd_opencode_flags="${_cd_opencode_flags} --no-session"
+            elif [ "${_cd_existing}" = "true" ]; then
+                _cd_opencode_flags="${_cd_opencode_flags} --resume"
+            else
+                _cd_opencode_flags="${_cd_opencode_flags} --session-id ${_cd_session}"
+            fi
+            _cd_out=$(opencode run ${_cd_opencode_flags} "${_cd_prompt}" 2>/dev/null || true)
+            ;;
+        oh-my-pi)
+            _cd_omp_flags="--model ${_cd_model} --print"
+            if [ -z "${_cd_session}" ]; then
+                _cd_omp_flags="${_cd_omp_flags} --no-session"
+            elif [ "${_cd_existing}" = "true" ]; then
+                _cd_omp_flags="${_cd_omp_flags} --resume ${_cd_session}"
+            else
+                _cd_omp_flags="${_cd_omp_flags} --session-id ${_cd_session}"
+            fi
+            _cd_out=$(omp ${_cd_omp_flags} "${_cd_prompt}" 2>/dev/null || true)
+            ;;
+        codewhale)
+            _cd_codewhale_flags="exec --model ${_cd_model}"
+            if [ -z "${_cd_session}" ]; then
+                _cd_codewhale_flags="${_cd_codewhale_flags} --fresh"
+            elif [ "${_cd_existing}" = "true" ]; then
+                _cd_codewhale_flags="${_cd_codewhale_flags} --resume ${_cd_session}"
+            else
+                _cd_codewhale_flags="${_cd_codewhale_flags} --session-id ${_cd_session}"
+            fi
+            _cd_out=$(codewhale ${_cd_codewhale_flags} "${_cd_prompt}" 2>/dev/null || true)
+            ;;
         goose)
-            _cd_state_dir="$(get_state_dir "${_cd_session}")"
-            ensure_state_dir "${_cd_session}"
-            _cd_push_dir="$(pwd)"
-            cd "${_cd_state_dir}" || return 1
             _cd_params="task=${_cd_task} sessionId=${_cd_session} decisionStrategy=${_cd_strat}"
             [ -n "${_cd_work}" ] && _cd_params="${_cd_params} work=${_cd_work}"
             [ -n "${_cd_summary}" ] && _cd_params="${_cd_params} summary=${_cd_summary}"
@@ -1221,10 +1281,14 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
             _cd_args+=(--text "${_cd_prompt}")
             GOOSE_MODEL="${_cd_model}" GOOSE_PROVIDER="${_cd_prov}" goose "${_cd_args[@]}" 1>decision.out 2>/dev/null || true
             if [ -f decision.out ]; then _cd_out=$(cat decision.out); fi
-            cd "${_cd_push_dir}" || return 1
             ;;
-        *) echo "Error: Unknown agent ${_cd_agent}" >&2; return 1 ;;
+        *)
+            cd "${_cd_push_dir}" || return 1
+            echo "Error: Unknown agent ${_cd_agent}" >&2; return 1
+            ;;
     esac
+
+    cd "${_cd_push_dir}" || return 1
     printf '%s\n' "${_cd_out}"
 }
 
@@ -1634,27 +1698,77 @@ WORK:
 SUMMARY:
 [brief summary of what you did]"
 
+    # All agents get per-session state directory management (parity with goose).
+    ensure_state_dir "${_clw_session}"
+    _clw_state_dir="$(get_state_dir "${_clw_session}")"
+    _clw_push_dir="$(pwd)"
+    cd "${_clw_state_dir}" || return 1
+
     case "${_clw_wa}" in
         anthropic|claude)
-            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | claude --model ${_clw_wm} --print"
+            _clw_claude_flags="--model ${_clw_wm} --print"
+            if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
+                _clw_claude_flags="${_clw_claude_flags} --continue"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | claude ${_clw_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
-            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream"
+            _clw_codex_flags="--model ${_clw_wm} --no-stream"
+            if [ -z "${_clw_session}" ]; then
+                _clw_codex_flags="${_clw_codex_flags} --ephemeral"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec ${_clw_codex_flags} 2>/dev/null"
             ;;
         google|gemini|antigravity|agy)
-            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | agy -p --model ${_clw_wm} --format=text"
+            _clw_agy_flags="-p --model ${_clw_wm} --format=text"
+            if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
+                _clw_agy_flags="${_clw_agy_flags} --continue"
+            elif [ -n "${_clw_session}" ]; then
+                _clw_agy_flags="${_clw_agy_flags} --project ${_clw_session}"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | agy ${_clw_agy_flags} 2>/dev/null"
             ;;
         copilot)
-            execute_llm_with_retry "WORKER" "${_clw_session}" copilot -p --allow-all-tools "${_clw_prompt}"
+            _clw_copilot_flags="-p --allow-all-tools --silent"
+            if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
+                _clw_copilot_flags="${_clw_copilot_flags} --resume"
+            elif [ -n "${_clw_session}" ]; then
+                _clw_copilot_flags="${_clw_copilot_flags} --name ${_clw_session}"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" copilot ${_clw_copilot_flags} "${_clw_prompt}"
             ;;
         opencode)
-            execute_llm_with_retry "WORKER" "${_clw_session}" opencode run --model "${_clw_wm}" "${_clw_prompt}"
+            _clw_opencode_flags="--model ${_clw_wm}"
+            if [ -z "${_clw_session}" ]; then
+                _clw_opencode_flags="${_clw_opencode_flags} --no-session"
+            elif [ "${_clw_existing}" = "true" ]; then
+                _clw_opencode_flags="${_clw_opencode_flags} --resume"
+            else
+                _clw_opencode_flags="${_clw_opencode_flags} --session-id ${_clw_session}"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" opencode run ${_clw_opencode_flags} "${_clw_prompt}"
             ;;
         oh-my-pi)
-            execute_llm_with_retry "WORKER" "${_clw_session}" omp --model "${_clw_wm}" "${_clw_prompt}"
+            _clw_omp_flags="--model ${_clw_wm} --print"
+            if [ -z "${_clw_session}" ]; then
+                _clw_omp_flags="${_clw_omp_flags} --no-session"
+            elif [ "${_clw_existing}" = "true" ]; then
+                _clw_omp_flags="${_clw_omp_flags} --resume ${_clw_session}"
+            else
+                _clw_omp_flags="${_clw_omp_flags} --session-id ${_clw_session}"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" omp ${_clw_omp_flags} "${_clw_prompt}"
             ;;
         codewhale)
-            execute_llm_with_retry "WORKER" "${_clw_session}" codewhale run --model "${_clw_wm}" "${_clw_prompt}"
+            _clw_codewhale_flags="exec --model ${_clw_wm}"
+            if [ -z "${_clw_session}" ]; then
+                _clw_codewhale_flags="${_clw_codewhale_flags} --fresh"
+            elif [ "${_clw_existing}" = "true" ]; then
+                _clw_codewhale_flags="${_clw_codewhale_flags} --resume ${_clw_session}"
+            else
+                _clw_codewhale_flags="${_clw_codewhale_flags} --session-id ${_clw_session}"
+            fi
+            execute_llm_with_retry "WORKER" "${_clw_session}" codewhale ${_clw_codewhale_flags} "${_clw_prompt}"
             ;;
         goose)
             _clw_params="task=${_clw_task} sessionId=${_clw_session}"
@@ -1679,10 +1793,13 @@ SUMMARY:
             execute_llm_with_retry "WORKER" "${_clw_session}" env GOOSE_MODEL="${_clw_wm}" GOOSE_PROVIDER="${_clw_wp}" goose "$@"
             ;;
         *)
+            cd "${_clw_push_dir}" || return 1
             echo "Error: Unknown agent ${_clw_wa}" >&2
             return 1
             ;;
     esac
+
+    cd "${_clw_push_dir}" || return 1
 }
 
 call_llm_reviewer() {
@@ -1745,27 +1862,77 @@ DECISION: SHIP or REVISE
 FEEDBACK: [your feedback, or empty if SHIP]"
     fi
 
+    # All agents get per-session state directory management (parity with goose).
+    ensure_state_dir "${_clr_session}"
+    _clr_state_dir="$(get_state_dir "${_clr_session}")"
+    _clr_push_dir="$(pwd)"
+    cd "${_clr_state_dir}" || return 1
+
     case "${_clr_ra}" in
         anthropic|claude)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | claude --model ${_clr_rm} --print"
+            _clr_claude_flags="--model ${_clr_rm} --print"
+            if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
+                _clr_claude_flags="${_clr_claude_flags} --continue"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | claude ${_clr_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream"
+            _clr_codex_flags="--model ${_clr_rm} --no-stream"
+            if [ -z "${_clr_session}" ]; then
+                _clr_codex_flags="${_clr_codex_flags} --ephemeral"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec ${_clr_codex_flags} 2>/dev/null"
             ;;
         google|gemini|antigravity|agy)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | agy -p --model ${_clr_rm} --format=text"
+            _clr_agy_flags="-p --model ${_clr_rm} --format=text"
+            if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
+                _clr_agy_flags="${_clr_agy_flags} --continue"
+            elif [ -n "${_clr_session}" ]; then
+                _clr_agy_flags="${_clr_agy_flags} --project ${_clr_session}"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | agy ${_clr_agy_flags} 2>/dev/null"
             ;;
         copilot)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot -p --allow-all-tools "${_clr_prompt}"
+            _clr_copilot_flags="-p --allow-all-tools --silent"
+            if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
+                _clr_copilot_flags="${_clr_copilot_flags} --resume"
+            elif [ -n "${_clr_session}" ]; then
+                _clr_copilot_flags="${_clr_copilot_flags} --name ${_clr_session}"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot ${_clr_copilot_flags} "${_clr_prompt}"
             ;;
         opencode)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run --model "${_clr_rm}" "${_clr_prompt}"
+            _clr_opencode_flags="--model ${_clr_rm}"
+            if [ -z "${_clr_session}" ]; then
+                _clr_opencode_flags="${_clr_opencode_flags} --no-session"
+            elif [ "${_clr_existing}" = "true" ]; then
+                _clr_opencode_flags="${_clr_opencode_flags} --resume"
+            else
+                _clr_opencode_flags="${_clr_opencode_flags} --session-id ${_clr_session}"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run ${_clr_opencode_flags} "${_clr_prompt}"
             ;;
         oh-my-pi)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" omp --model "${_clr_rm}" "${_clr_prompt}"
+            _clr_omp_flags="--model ${_clr_rm} --print"
+            if [ -z "${_clr_session}" ]; then
+                _clr_omp_flags="${_clr_omp_flags} --no-session"
+            elif [ "${_clr_existing}" = "true" ]; then
+                _clr_omp_flags="${_clr_omp_flags} --resume ${_clr_session}"
+            else
+                _clr_omp_flags="${_clr_omp_flags} --session-id ${_clr_session}"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" omp ${_clr_omp_flags} "${_clr_prompt}"
             ;;
         codewhale)
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale run --model "${_clr_rm}" "${_clr_prompt}"
+            _clr_codewhale_flags="exec --model ${_clr_rm}"
+            if [ -z "${_clr_session}" ]; then
+                _clr_codewhale_flags="${_clr_codewhale_flags} --fresh"
+            elif [ "${_clr_existing}" = "true" ]; then
+                _clr_codewhale_flags="${_clr_codewhale_flags} --resume ${_clr_session}"
+            else
+                _clr_codewhale_flags="${_clr_codewhale_flags} --session-id ${_clr_session}"
+            fi
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale ${_clr_codewhale_flags} "${_clr_prompt}"
             ;;
         goose)
             set -- run
@@ -1786,10 +1953,13 @@ FEEDBACK: [your feedback, or empty if SHIP]"
             execute_llm_with_retry "REVIEWER" "${_clr_session}" env GOOSE_MODEL="${_clr_rm}" GOOSE_PROVIDER="${_clr_rp}" goose "$@"
             ;;
         *)
+            cd "${_clr_push_dir}" || return 1
             echo "Error: Unknown agent ${_clr_ra}" >&2
             return 1
             ;;
     esac
+
+    cd "${_clr_push_dir}" || return 1
 }
 
 call_llm_monitor() {
@@ -1803,35 +1973,82 @@ call_llm_monitor() {
     if [ -z "${_clm_mp}" ]; then _clm_mp="${WORKER_PROVIDER}"; fi
     if [ -z "${_clm_ma}" ]; then _clm_ma="${WORKER_AGENT}"; fi
 
+    # All agents get per-session state directory management (parity with goose).
+    ensure_state_dir "${_clm_session}"
+    _clm_state_dir="$(get_state_dir "${_clm_session}")"
+    _clm_push_dir="$(pwd)"
+    cd "${_clm_state_dir}" || return 1
+
     case "${_clm_ma}" in
         anthropic|claude)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | claude --model ${_clm_mm} --print"
+            _clm_claude_flags="--model ${_clm_mm} --print"
+            if [ -n "${_clm_session}" ]; then
+                _clm_claude_flags="${_clm_claude_flags} --continue"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | claude ${_clm_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream"
+            _clm_codex_flags="--model ${_clm_mm} --no-stream"
+            if [ -z "${_clm_session}" ]; then
+                _clm_codex_flags="${_clm_codex_flags} --ephemeral"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec ${_clm_codex_flags} 2>/dev/null"
             ;;
         google|gemini|antigravity|agy)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | agy -p --model ${_clm_mm} --format=text"
+            _clm_agy_flags="-p --model ${_clm_mm} --format=text"
+            if [ -n "${_clm_session}" ]; then
+                _clm_agy_flags="${_clm_agy_flags} --project ${_clm_session}"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | agy ${_clm_agy_flags} 2>/dev/null"
             ;;
         copilot)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" copilot -p --allow-all-tools "${_clm_prompt}"
+            _clm_copilot_flags="-p --allow-all-tools --silent"
+            if [ -n "${_clm_session}" ]; then
+                _clm_copilot_flags="${_clm_copilot_flags} --name ${_clm_session}"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" copilot ${_clm_copilot_flags} "${_clm_prompt}"
             ;;
         opencode)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run --model "${_clm_mm}" "${_clm_prompt}"
+            _clm_opencode_flags="--model ${_clm_mm}"
+            if [ -z "${_clm_session}" ]; then
+                _clm_opencode_flags="${_clm_opencode_flags} --no-session"
+            else
+                _clm_opencode_flags="${_clm_opencode_flags} --session-id ${_clm_session}"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run ${_clm_opencode_flags} "${_clm_prompt}"
             ;;
         oh-my-pi)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" omp --model "${_clm_mm}" "${_clm_prompt}"
+            _clm_omp_flags="--model ${_clm_mm} --print"
+            if [ -z "${_clm_session}" ]; then
+                _clm_omp_flags="${_clm_omp_flags} --no-session"
+            else
+                _clm_omp_flags="${_clm_omp_flags} --session-id ${_clm_session}"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" omp ${_clm_omp_flags} "${_clm_prompt}"
             ;;
         codewhale)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale run --model "${_clm_mm}" "${_clm_prompt}"
+            _clm_codewhale_flags="exec --model ${_clm_mm}"
+            if [ -z "${_clm_session}" ]; then
+                _clm_codewhale_flags="${_clm_codewhale_flags} --fresh"
+            else
+                _clm_codewhale_flags="${_clm_codewhale_flags} --session-id ${_clm_session}"
+            fi
+            execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale ${_clm_codewhale_flags} "${_clm_prompt}"
             ;;
         goose)
-            execute_llm_with_retry "MONITOR" "${_clm_session}" env GOOSE_MODEL="${_clm_mm}" GOOSE_PROVIDER="${_clm_mp}" goose run --no-session --text "${_clm_prompt}"
+            if [ -z "${_clm_session}" ]; then
+                execute_llm_with_retry "MONITOR" "${_clm_session}" env GOOSE_MODEL="${_clm_mm}" GOOSE_PROVIDER="${_clm_mp}" goose run --no-session --text "${_clm_prompt}"
+            else
+                execute_llm_with_retry "MONITOR" "${_clm_session}" env GOOSE_MODEL="${_clm_mm}" GOOSE_PROVIDER="${_clm_mp}" goose run --name "${_clm_session}" --text "${_clm_prompt}"
+            fi
             ;;
         *)
+            cd "${_clm_push_dir}" || return 1
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream"
             ;;
     esac
+
+    cd "${_clm_push_dir}" || return 1
 }
 
 parse_worker_output() {

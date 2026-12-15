@@ -1108,50 +1108,112 @@ function Call-WorkerLlm {
     $prompt += "Provide your complete work output and a brief summary.`nOutput format:`nWORK:`n[your complete work here]`n`nSUMMARY:`n[brief summary of what you did]`n"
 
     return Invoke-LlmWithRetry -RoleName 'WORKER' -SessionId $SessionId -ScriptBlock {
-        switch ($WorkerAgent) {
-            'anthropic' { return $prompt | claude --model $WorkerModel --print 2>$null }
-            'claude'    { return $prompt | claude --model $WorkerModel --print 2>$null }
-            'openai'      { return $prompt | codex exec --model $WorkerModel --no-stream 2>$null }
-            'codex'       { return $prompt | codex exec --model $WorkerModel --no-stream 2>$null }
-            'google'      { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
-            'gemini'      { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
-            'antigravity' { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
-            'agy'         { return $prompt | agy -p --model $WorkerModel --format=text 2>$null }
-            'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
-            'opencode'  { return opencode run --model $WorkerModel $prompt 2>$null }
-            'oh-my-pi'        { return omp --model $WorkerModel $prompt 2>$null }
-            'codewhale' { return codewhale run --model $WorkerModel $prompt 2>$null }
-            'goose' {
-                $gooseParams = @("task=$Task", "sessionId=$SessionId")
-                if ($Feedback) { $gooseParams += "feedback=$Feedback" }
-                $gooseArgs = @('run')
-                if ($WorkGuidelines -and (Test-Path $WorkGuidelines)) {
-                    $gooseArgs += '--recipe', $WorkGuidelines
+        # All agents get per-session state directory management (parity with goose).
+        Ensure-StateDir -SessionId $SessionId
+        $stateDir = Get-StateDir -SessionId $SessionId
+        $pushDir = Get-Location
+        Push-Location $stateDir
+        try {
+            $result = switch ($WorkerAgent) {
+                'anthropic' {
+                    $flags = "--model $WorkerModel --print"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    $prompt | claude $flags 2>$null
                 }
-                $gooseArgs += '--params', ($gooseParams -join ' ')
-                if ($SessionId) {
-                    if ($IsExisting) { $gooseArgs += '--resume' }
-                    $gooseArgs += '--name', $SessionId
+                'claude' {
+                    $flags = "--model $WorkerModel --print"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    $prompt | claude $flags 2>$null
                 }
-                else {
-                    $gooseArgs += '--no-session'
+                'openai' {
+                    $flags = "--model $WorkerModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $prompt | codex exec $flags 2>$null
                 }
-                $gooseArgs += '--text', $prompt
-                $env:GOOSE_MODEL = $WorkerModel
-                $env:GOOSE_PROVIDER = $WorkerProvider
-                $stateDir = Get-StateDir -SessionId $SessionId
-                Ensure-StateDir -SessionId $SessionId
-                Push-Location $stateDir
-                try {
+                'codex' {
+                    $flags = "--model $WorkerModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $prompt | codex exec $flags 2>$null
+                }
+                'google' {
+                    $flags = "-p --model $WorkerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'gemini' {
+                    $flags = "-p --model $WorkerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'antigravity' {
+                    $flags = "-p --model $WorkerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'agy' {
+                    $flags = "-p --model $WorkerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'copilot' {
+                    $flags = "-p --allow-all-tools --silent"
+                    if ($SessionId -and $IsExisting) { $flags += " --resume" }
+                    elseif ($SessionId) { $flags += " --name $SessionId" }
+                    $prompt | copilot $flags 2>$null
+                }
+                'opencode' {
+                    $flags = "--model $WorkerModel"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    elseif ($IsExisting) { $flags += " --resume" }
+                    else { $flags += " --session $SessionId" }
+                    opencode run $flags $prompt 2>$null
+                }
+                'oh-my-pi' {
+                    $flags = "--model $WorkerModel --print"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
+                    omp $flags $prompt 2>$null
+                }
+                'codewhale' {
+                    $flags = "exec --model $WorkerModel"
+                    if (-not $SessionId) { $flags += " --fresh" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
+                    codewhale $flags $prompt 2>$null
+                }
+                'goose' {
+                    $gooseParams = @("task=$Task", "sessionId=$SessionId")
+                    if ($Feedback) { $gooseParams += "feedback=$Feedback" }
+                    $gooseArgs = @('run')
+                    if ($WorkGuidelines -and (Test-Path $WorkGuidelines)) {
+                        $gooseArgs += '--recipe', $WorkGuidelines
+                    }
+                    $gooseArgs += '--params', ($gooseParams -join ' ')
+                    if ($SessionId) {
+                        if ($IsExisting) { $gooseArgs += '--resume' }
+                        $gooseArgs += '--name', $SessionId
+                    }
+                    else {
+                        $gooseArgs += '--no-session'
+                    }
+                    $gooseArgs += '--text', $prompt
+                    $env:GOOSE_MODEL = $WorkerModel
+                    $env:GOOSE_PROVIDER = $WorkerProvider
                     goose $gooseArgs 1>work.out 2>$null
-                    if (Test-Path work.out) { return Get-Content work.out -Raw }
-                    return $null
+                    if (Test-Path work.out) { Get-Content work.out -Raw }
+                    else { $null }
                 }
-                finally {
-                    Pop-Location
-                }
+                default { Write-HahaLog "Error: Unknown agent $WorkerAgent"; $null }
             }
-            default { Write-HahaLog "Error: Unknown agent $WorkerAgent"; return $null }
+            return $result
+        }
+        finally {
+            Pop-Location
         }
     }
 }
@@ -1171,49 +1233,111 @@ function Call-ReviewerLlm {
     }
 
     return Invoke-LlmWithRetry -RoleName 'REVIEWER' -SessionId $SessionId -ScriptBlock {
-        switch ($ReviewerAgent) {
-            'anthropic' { return $prompt | claude --model $ReviewerModel --print 2>$null }
-            'claude'    { return $prompt | claude --model $ReviewerModel --print 2>$null }
-            'openai'      { return $prompt | codex exec --model $ReviewerModel --no-stream 2>$null }
-            'codex'       { return $prompt | codex exec --model $ReviewerModel --no-stream 2>$null }
-            'google'      { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
-            'gemini'      { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
-            'antigravity' { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
-            'agy'         { return $prompt | agy -p --model $ReviewerModel --format=text 2>$null }
-            'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
-            'opencode'  { return opencode run --model $ReviewerModel $prompt 2>$null }
-            'oh-my-pi'        { return omp --model $ReviewerModel $prompt 2>$null }
-            'codewhale' { return codewhale run --model $ReviewerModel $prompt 2>$null }
-            'goose' {
-                $gooseParams = @("task=$Task", "work=$Work", "summary=$Summary", "sessionId=$SessionId")
-                $gooseArgs = @('run')
-                if ($ReviewGuidelines -and (Test-Path $ReviewGuidelines)) {
-                    $gooseArgs += '--recipe', $ReviewGuidelines
+        # All agents get per-session state directory management (parity with goose).
+        Ensure-StateDir -SessionId $SessionId
+        $stateDir = Get-StateDir -SessionId $SessionId
+        $pushDir = Get-Location
+        Push-Location $stateDir
+        try {
+            $result = switch ($ReviewerAgent) {
+                'anthropic' {
+                    $flags = "--model $ReviewerModel --print"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    $prompt | claude $flags 2>$null
                 }
-                $gooseArgs += '--params', ($gooseParams -join ' ')
-                if ($SessionId) {
-                    if ($IsExisting) { $gooseArgs += '--resume' }
-                    $gooseArgs += '--name', $SessionId
+                'claude' {
+                    $flags = "--model $ReviewerModel --print"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    $prompt | claude $flags 2>$null
                 }
-                else {
-                    $gooseArgs += '--no-session'
+                'openai' {
+                    $flags = "--model $ReviewerModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $prompt | codex exec $flags 2>$null
                 }
-                $gooseArgs += '--text', $prompt
-                $env:GOOSE_MODEL = $ReviewerModel
-                $env:GOOSE_PROVIDER = $ReviewerProvider
-                $stateDir = Get-StateDir -SessionId $SessionId
-                Ensure-StateDir -SessionId $SessionId
-                Push-Location $stateDir
-                try {
+                'codex' {
+                    $flags = "--model $ReviewerModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $prompt | codex exec $flags 2>$null
+                }
+                'google' {
+                    $flags = "-p --model $ReviewerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'gemini' {
+                    $flags = "-p --model $ReviewerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'antigravity' {
+                    $flags = "-p --model $ReviewerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'agy' {
+                    $flags = "-p --model $ReviewerModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'copilot' {
+                    $flags = "-p --allow-all-tools --silent"
+                    if ($SessionId -and $IsExisting) { $flags += " --resume" }
+                    elseif ($SessionId) { $flags += " --name $SessionId" }
+                    $prompt | copilot $flags 2>$null
+                }
+                'opencode' {
+                    $flags = "--model $ReviewerModel"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    elseif ($IsExisting) { $flags += " --resume" }
+                    else { $flags += " --session $SessionId" }
+                    opencode run $flags $prompt 2>$null
+                }
+                'oh-my-pi' {
+                    $flags = "--model $ReviewerModel --print"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
+                    omp $flags $prompt 2>$null
+                }
+                'codewhale' {
+                    $flags = "exec --model $ReviewerModel"
+                    if (-not $SessionId) { $flags += " --fresh" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
+                    codewhale $flags $prompt 2>$null
+                }
+                'goose' {
+                    $gooseParams = @("task=$Task", "work=$Work", "summary=$Summary", "sessionId=$SessionId")
+                    $gooseArgs = @('run')
+                    if ($ReviewGuidelines -and (Test-Path $ReviewGuidelines)) {
+                        $gooseArgs += '--recipe', $ReviewGuidelines
+                    }
+                    $gooseArgs += '--params', ($gooseParams -join ' ')
+                    if ($SessionId) {
+                        if ($IsExisting) { $gooseArgs += '--resume' }
+                        $gooseArgs += '--name', $SessionId
+                    }
+                    else {
+                        $gooseArgs += '--no-session'
+                    }
+                    $gooseArgs += '--text', $prompt
+                    $env:GOOSE_MODEL = $ReviewerModel
+                    $env:GOOSE_PROVIDER = $ReviewerProvider
                     goose $gooseArgs 1>review.out 2>$null
-                    if (Test-Path review.out) { return Get-Content review.out -Raw }
-                    return $null
+                    if (Test-Path review.out) { Get-Content review.out -Raw }
+                    else { $null }
                 }
-                finally {
-                    Pop-Location
-                }
+                default { Write-HahaLog "Error: Unknown agent $ReviewerAgent"; $null }
             }
-            default { Write-HahaLog "Error: Unknown agent $ReviewerAgent"; return $null }
+            return $result
+        }
+        finally {
+            Pop-Location
         }
     }
 }
@@ -1240,32 +1364,94 @@ function Call-MonitorLlm {
     }
 
     return Invoke-LlmWithRetry -RoleName 'MONITOR' -SessionId $SessionId -ScriptBlock {
-        switch ($MonitorAgent) {
-            'anthropic' { return $Prompt | claude --model $MonitorModel --print 2>$null }
-            'claude'    { return $Prompt | claude --model $MonitorModel --print 2>$null }
-            'openai'      { return $Prompt | codex exec --model $MonitorModel --no-stream 2>$null }
-            'codex'       { return $Prompt | codex exec --model $MonitorModel --no-stream 2>$null }
-            'google'      { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
-            'gemini'      { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
-            'antigravity' { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
-            'agy'         { return $Prompt | agy -p --model $MonitorModel --format=text 2>$null }
-            'copilot'     { return $Prompt | copilot -p --allow-all-tools 2>$null }
-            'opencode'    { return opencode run --model $MonitorModel $Prompt 2>$null }
-            'oh-my-pi'          { return omp --model $MonitorModel $Prompt 2>$null }
-            'codewhale'   { return codewhale run --model $MonitorModel $Prompt 2>$null }
-            'goose' {
-                $env:GOOSE_MODEL = $MonitorModel
-                $env:GOOSE_PROVIDER = $MonitorProvider
-                $tempFile = Join-Path $env:TEMP "Haha-monitor-$([System.IO.Path]::GetRandomFileName()).txt"
-                try {
-                    $Prompt | Out-File -FilePath $tempFile -Encoding UTF8
-                    return goose run --no-session -i $tempFile 2>$null
+        # All agents get per-session state directory management (parity with goose).
+        Ensure-StateDir -SessionId $SessionId
+        $stateDir = Get-StateDir -SessionId $SessionId
+        $pushDir = Get-Location
+        Push-Location $stateDir
+        try {
+            $result = switch ($MonitorAgent) {
+                'anthropic' {
+                    $flags = "--model $MonitorModel --print"
+                    if ($SessionId) { $flags += " --continue" }
+                    $Prompt | claude $flags 2>$null
                 }
-                finally {
-                    if (Test-Path $tempFile) { Remove-Item $tempFile -Force }
+                'claude' {
+                    $flags = "--model $MonitorModel --print"
+                    if ($SessionId) { $flags += " --continue" }
+                    $Prompt | claude $flags 2>$null
                 }
+                'openai' {
+                    $flags = "--model $MonitorModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $Prompt | codex exec $flags 2>$null
+                }
+                'codex' {
+                    $flags = "--model $MonitorModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $Prompt | codex exec $flags 2>$null
+                }
+                'google' {
+                    $flags = "-p --model $MonitorModel --format=text"
+                    if ($SessionId) { $flags += " --project $SessionId" }
+                    $Prompt | agy $flags 2>$null
+                }
+                'gemini' {
+                    $flags = "-p --model $MonitorModel --format=text"
+                    if ($SessionId) { $flags += " --project $SessionId" }
+                    $Prompt | agy $flags 2>$null
+                }
+                'antigravity' {
+                    $flags = "-p --model $MonitorModel --format=text"
+                    if ($SessionId) { $flags += " --project $SessionId" }
+                    $Prompt | agy $flags 2>$null
+                }
+                'agy' {
+                    $flags = "-p --model $MonitorModel --format=text"
+                    if ($SessionId) { $flags += " --project $SessionId" }
+                    $Prompt | agy $flags 2>$null
+                }
+                'copilot' {
+                    $flags = "-p --allow-all-tools --silent"
+                    if ($SessionId) { $flags += " --name $SessionId" }
+                    $Prompt | copilot $flags 2>$null
+                }
+                'opencode' {
+                    $flags = "--model $MonitorModel"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    else { $flags += " --session $SessionId" }
+                    opencode run $flags $Prompt 2>$null
+                }
+                'oh-my-pi' {
+                    $flags = "--model $MonitorModel --print"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    else { $flags += " --session-id $SessionId" }
+                    omp $flags $Prompt 2>$null
+                }
+                'codewhale' {
+                    $flags = "exec --model $MonitorModel"
+                    if (-not $SessionId) { $flags += " --fresh" }
+                    else { $flags += " --session-id $SessionId" }
+                    codewhale $flags $Prompt 2>$null
+                }
+                'goose' {
+                    $env:GOOSE_MODEL = $MonitorModel
+                    $env:GOOSE_PROVIDER = $MonitorProvider
+                    if (-not $SessionId) {
+                        goose run --no-session --text $Prompt 1>monitor.out 2>$null
+                    }
+                    else {
+                        goose run --name $SessionId --text $Prompt 1>monitor.out 2>$null
+                    }
+                    if (Test-Path monitor.out) { Get-Content monitor.out -Raw }
+                    else { $null }
+                }
+                default { $Prompt | codex exec --model $MonitorModel --no-stream 2>$null }
             }
-            default { return $Prompt | codex exec --model $MonitorModel --no-stream 2>$null }
+            return $result
+        }
+        finally {
+            Pop-Location
         }
     }
 }
@@ -1317,49 +1503,111 @@ function Call-DecisionModel {
     $prompt += "`nOutput format:`nDECISION: COMPLETE or REVISIT or INDETERMINATE`nREASONING: [brief explanation]`nCHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]`n"
 
     return Invoke-LlmWithRetry -RoleName 'DECISION' -SessionId $SessionId -ScriptBlock {
-        switch ($DecisionAgent) {
-            'anthropic' { return $prompt | claude --model $DecisionModel --print 2>$null }
-            'claude'    { return $prompt | claude --model $DecisionModel --print 2>$null }
-            'openai'      { return $prompt | codex exec --model $DecisionModel --no-stream 2>$null }
-            'codex'       { return $prompt | codex exec --model $DecisionModel --no-stream 2>$null }
-            'google'      { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
-            'gemini'      { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
-            'antigravity' { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
-            'agy'         { return $prompt | agy -p --model $DecisionModel --format=text 2>$null }
-            'copilot'   { return $prompt | copilot -p --allow-all-tools 2>$null }
-            'opencode'  { return opencode run --model $DecisionModel $prompt 2>$null }
-            'oh-my-pi'        { return omp --model $DecisionModel $prompt 2>$null }
-            'codewhale' { return codewhale run --model $DecisionModel $prompt 2>$null }
-            'goose' {
-                $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")
-                if ($Work) { $gooseParams += "work=$Work" }
-                if ($Summary) { $gooseParams += "summary=$Summary" }
-                if ($Feedback) { $gooseParams += "feedback=$Feedback" }
-                $gooseArgs = @('run')
-                $gooseArgs += '--params', ($gooseParams -join ' ')
-                if ($SessionId) {
-                    if ($IsExisting) { $gooseArgs += '--resume' }
-                    $gooseArgs += '--name', $SessionId
+        # All agents get per-session state directory management (parity with goose).
+        Ensure-StateDir -SessionId $SessionId
+        $stateDir = Get-StateDir -SessionId $SessionId
+        $pushDir = Get-Location
+        Push-Location $stateDir
+        try {
+            $result = switch ($DecisionAgent) {
+                'anthropic' {
+                    $flags = "--model $DecisionModel --print"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    $prompt | claude $flags 2>$null
                 }
-                else {
-                    $gooseArgs += '--no-session'
+                'claude' {
+                    $flags = "--model $DecisionModel --print"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    $prompt | claude $flags 2>$null
                 }
-                $gooseArgs += '--text', $prompt
-                $env:GOOSE_MODEL = $DecisionModel
-                $env:GOOSE_PROVIDER = $DecisionProvider
-                $stateDir = Get-StateDir -SessionId $SessionId
-                Ensure-StateDir -SessionId $SessionId
-                Push-Location $stateDir
-                try {
+                'openai' {
+                    $flags = "--model $DecisionModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $prompt | codex exec $flags 2>$null
+                }
+                'codex' {
+                    $flags = "--model $DecisionModel --no-stream"
+                    if (-not $SessionId) { $flags += " --ephemeral" }
+                    $prompt | codex exec $flags 2>$null
+                }
+                'google' {
+                    $flags = "-p --model $DecisionModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'gemini' {
+                    $flags = "-p --model $DecisionModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'antigravity' {
+                    $flags = "-p --model $DecisionModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'agy' {
+                    $flags = "-p --model $DecisionModel --format=text"
+                    if ($SessionId -and $IsExisting) { $flags += " --continue" }
+                    elseif ($SessionId) { $flags += " --project $SessionId" }
+                    $prompt | agy $flags 2>$null
+                }
+                'copilot' {
+                    $flags = "-p --allow-all-tools --silent"
+                    if ($SessionId -and $IsExisting) { $flags += " --resume" }
+                    elseif ($SessionId) { $flags += " --name $SessionId" }
+                    $prompt | copilot $flags 2>$null
+                }
+                'opencode' {
+                    $flags = "--model $DecisionModel"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    elseif ($IsExisting) { $flags += " --resume" }
+                    else { $flags += " --session $SessionId" }
+                    opencode run $flags $prompt 2>$null
+                }
+                'oh-my-pi' {
+                    $flags = "--model $DecisionModel --print"
+                    if (-not $SessionId) { $flags += " --no-session" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
+                    omp $flags $prompt 2>$null
+                }
+                'codewhale' {
+                    $flags = "exec --model $DecisionModel"
+                    if (-not $SessionId) { $flags += " --fresh" }
+                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
+                    else { $flags += " --session-id $SessionId" }
+                    codewhale $flags $prompt 2>$null
+                }
+                'goose' {
+                    $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")
+                    if ($Work) { $gooseParams += "work=$Work" }
+                    if ($Summary) { $gooseParams += "summary=$Summary" }
+                    if ($Feedback) { $gooseParams += "feedback=$Feedback" }
+                    $gooseArgs = @('run')
+                    $gooseArgs += '--params', ($gooseParams -join ' ')
+                    if ($SessionId) {
+                        if ($IsExisting) { $gooseArgs += '--resume' }
+                        $gooseArgs += '--name', $SessionId
+                    }
+                    else {
+                        $gooseArgs += '--no-session'
+                    }
+                    $gooseArgs += '--text', $prompt
+                    $env:GOOSE_MODEL = $DecisionModel
+                    $env:GOOSE_PROVIDER = $DecisionProvider
                     goose $gooseArgs 1>decision.out 2>$null
-                    if (Test-Path decision.out) { return Get-Content decision.out -Raw }
-                    return $null
+                    if (Test-Path decision.out) { Get-Content decision.out -Raw }
+                    else { $null }
                 }
-                finally {
-                    Pop-Location
-                }
+                default { Write-HahaLog "Error: Unknown agent $DecisionAgent"; $null }
             }
-            default { Write-HahaLog "Error: Unknown agent $DecisionAgent"; return $null }
+            return $result
+        }
+        finally {
+            Pop-Location
         }
     }
 }
