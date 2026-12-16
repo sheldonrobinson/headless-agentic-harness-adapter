@@ -1,6 +1,6 @@
 {
     "name": "haha-decision-provider",
-    "version": "1.3.2",
+    "version": "1.4.0",
     "description": "Standalone typed Decisions API service",
     "main": "bin/decision-provider.sh",
     "bin": {
