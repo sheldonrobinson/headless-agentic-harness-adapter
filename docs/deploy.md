@@ -212,20 +212,33 @@ harness actually exposes, so the three-tier model families still step down or up
   - Windows: `choco install jq` / `winget install jqlang.jq` / `scoop install jq`
 - Bash (Linux/macOS) or PowerShell 5.1+ / `pwsh` 7+ (Windows)
 - `socat` or `nc` (Linux/macOS only, when running `streamable-http` service)
-- At least one LLM CLI tool installed (`claude`, `openai`, `gemini`, `copilot`, `goose`)
+- At least one agent CLI installed (`claude`, `codex`, `agy`, `copilot`, `opencode`, `omp` (oh-my-pi), `codewhale`, or `goose`)
 
 ---
 
-## 7. Supported Providers
+## 7. Supported Agents and CLIs
 
-| Provider | CLI Command | Notes |
-|----------|-------------|-------|
-| Anthropic | `claude --model <model> --print` | Requires Anthropic API key |
-| OpenAI | `openai chat --model <model> --no-stream` | Requires OpenAI API key |
-| Google | `gemini --model <model> --format=text` | Requires Google API key |
-| GitHub Copilot | `copilot -p --allow-all-tools --model <model>` | Requires `gh auth login` + Copilot subscription |
-| Goose | `goose run --recipe <file> --session <id>` | Uses Goose recipes |
-| NVIDIA | `nvidia-nim` or compatible | Requires NVIDIA API key |
+The headless loop dispatches every Worker, Reviewer, Monitor, and Decision-model call through one
+of eight agent CLIs. As of v1.4.0 all agents have feature parity: per-session state directories,
+session create/resume, and headless tool auto-approval. All patterns below were verified against
+each CLI's `--help` output and live probes.
+
+| Agent (CLI) | Invocation pattern | Notes |
+|-------------|--------------------|-------|
+| claude | `echo "<prompt>" \| claude --model <model> --print --permission-mode bypassPermissions` | Stateless runs add `--no-session-persistence`; new sessions add `--session-id <uuid>`; existing sessions add `--resume <uuid>`. UUIDs are derived deterministically from the haha session id. |
+| codex | `echo "<prompt>" \| codex exec --model <model> [--ephemeral] --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust` | Stateless runs pass `--ephemeral`; existing sessions append `resume <session-id>`. `exec` options must precede the `resume` subcommand, which self-heals unknown ids into a new session. `exec` has no `--no-stream`/`--ask-for-approval`. |
+| agy (Antigravity) | `echo "<prompt>" \| agy --model "<model>" --dangerously-skip-permissions --project <slug>` | The prompt is read from stdin (no `-p`, no `--format`). Model names contain spaces and must be quoted. `--project` is an idempotent open-or-select. |
+| copilot | `copilot -p "<prompt>" --yolo --silent` | The prompt must be the `-p` value (piped stdin is context only). New sessions add `--name=<id>`; existing sessions add `--resume=<id>`. |
+| opencode | `opencode run --model <model> --auto "<prompt>"` | Session runs add `--session ses_<id>` (continues or creates). Session ids are normalized to the `ses_` prefix opencode requires. |
+| omp (oh-my-pi) | `omp --model <model> --print --auto-approve --approval-mode=yolo "<prompt>"` | Stateless runs add `--no-session`; session runs add `--session-id=<uuid>` (lowercase UUID, open-or-start). |
+| codewhale | `codewhale exec --model <model> --auto --permission-mode full-access "<prompt>"` | Stateless: `exec` cannot start a session under a caller-supplied id (`--session-id`/`--resume` are resume-only and `--fresh` is not an `exec` flag). |
+| goose | `env GOOSE_MODEL=<model> GOOSE_PROVIDER=<provider> goose run --text "<prompt>"` | Stateless runs add `--no-session`; session runs add `--name <id>` (goose resumes or creates the named session). |
+
+Providers (Anthropic, OpenAI, Google, Microsoft, NVIDIA, Groq, OpenRouter, ...) are served through
+these agents. Single-family harnesses map one provider to one agent (`anthropic/claude-code`,
+`openai/codex`, `google/antigravity`, `microsoft/copilot`, `opencode/opencode`), while the
+multi-family agents (`goose`, `codewhale`, `oh-my-pi`) serve every model family — e.g. NVIDIA NIM
+via `nvidia/goose`, `nvidia/codewhale`, or `openrouter/oh-my-pi`.
 
 ---
 

@@ -216,6 +216,30 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-haha-
 pwsh -NoProfile -ExecutionPolicy Bypass -File tests/decision-provider/test-mcp-tools.ps1
 ```
 
+## Agent Feature Parity
+
+As of v1.4.0 every supported agent CLI receives the same feature set from the Headless Agentic
+Harness Adapter — there are no second-class agents:
+
+- **Per-session state:** each invocation runs inside an isolated per-session state directory
+  (the loop enters it and restores the previous directory afterwards), keeping agent session data,
+  logs, and scratch files contained per session.
+- **Session create/resume:** Worker, Reviewer, and Monitor calls create a session on the first
+  iteration and resume the same session on later iterations. claude uses deterministic UUIDs
+  (`--session-id` / `--resume`), codex uses `exec ... resume <id>` (self-healing), copilot uses
+  `--name=` / `--resume=`, opencode uses `ses_`-prefixed ids, oh-my-pi uses `--session-id=<uuid>`
+  (open-or-start), and goose uses named sessions. Runs without a session id are stateless
+  (claude `--no-session-persistence`, codex `--ephemeral`, oh-my-pi `--no-session`, goose
+  `--no-session`). codewhale `exec` runs stateless because it cannot start a session under a
+  caller-supplied id.
+- **Tool auto-approval:** headless-safe approval flags are applied for every agent so autonomous
+  iterations never block on a TTY prompt (`--permission-mode bypassPermissions`,
+  `--dangerously-bypass-approvals-and-sandbox`, `--dangerously-skip-permissions`, `--yolo`,
+  `--auto`, `--auto-approve --approval-mode=yolo`, `--permission-mode full-access`).
+
+All invocation patterns were verified against each CLI's `--help` output and live probes; see
+[docs/deploy.md § 7](./deploy.md#7-supported-agents-and-clis) for the per-agent commands.
+
 ## Available Harnesses and Providers
 
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Select a harness

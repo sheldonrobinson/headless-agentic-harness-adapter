@@ -384,6 +384,11 @@ The **Headless Agentic Harness Adapter** (`Haha_harness_adapter_run` MCP tool) r
 or interactive terminal. It resolves all worker/reviewer/monitor models, providers, and agents from a single harness
 catalog key, then executes the full Worker/Reviewer loop autonomously with automatic interrupt resolution.
 
+**Agent feature parity (v1.4.0):** every agent CLI (`claude`, `codex`, `agy`, `copilot`, `opencode`,
+`omp`, `codewhale`, `goose`) receives the same treatment: per-session state directories, session
+create/resume, and headless tool auto-approval. Invocation patterns are verified against each CLI's
+`--help` output and live probes (see `docs/deploy.md` § 7 for the per-agent commands).
+
 ### Usage
 
 ```json
