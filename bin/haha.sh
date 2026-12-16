@@ -430,6 +430,48 @@ ensure_state_dir() {
     mkdir -p "$(get_state_dir "${1:-default}")"
 }
 
+# Derive a deterministic RFC-4122 v4-shaped (lowercase) UUID from an arbitrary
+# session id. Session ids in haha are free-form strings (feature names,
+# timestamps), but several CLIs (claude --session-id, omp --session-id) require
+# a valid UUID; a stable derivation keeps create/resume calls consistent.
+haha_session_uuid() {
+    _hsu_id="${1:-}"
+    [ -z "${_hsu_id}" ] && return 0
+    case "${_hsu_id}" in
+        [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])
+            printf '%s\n' "$(printf '%s' "${_hsu_id}" | tr 'A-F' 'a-f')"
+            return 0
+            ;;
+    esac
+    if command -v md5sum >/dev/null 2>&1; then
+        _hsu_hex="$(printf '%s' "${_hsu_id}" | md5sum | cut -c1-32 | tr -d ' ')"
+    elif command -v md5 >/dev/null 2>&1; then
+        _hsu_hex="$(printf '%s' "${_hsu_id}" | md5 -q | tr -d ' ')"
+    else
+        _hsu_hex="$(printf '%032s' "$(printf '%s' "${_hsu_id}" | cksum | tr -d ' ')" | tr ' ' '0')"
+        _hsu_hex="$(printf '%s' "${_hsu_hex}" | tail -c 32 | tr -d ' ')"
+    fi
+    # Force version 4 and variant bits so every strict UUID validator accepts it.
+    printf '%s-%s-4%s-8%s-%s\n' \
+        "${_hsu_hex:0:8}" "${_hsu_hex:8:4}" "${_hsu_hex:13:3}" "${_hsu_hex:17:3}" "${_hsu_hex:20:12}"
+}
+
+# opencode requires session ids to start with "ses"; normalize arbitrary haha
+# session ids into that shape (opencode --session continues or creates).
+haha_opencode_session_id() {
+    _hos_id="${1:-}"
+    [ -z "${_hos_id}" ] && return 0
+    case "${_hos_id}" in
+        ses*)
+            printf '%s\n' "${_hos_id}"
+            ;;
+        *)
+            _hos_id="$(printf '%s' "${_hos_id}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-')"
+            printf '%s\n' "ses_${_hos_id}"
+            ;;
+    esac
+}
+
 # Check if output contains rate limit / quota / resource errors
 is_rate_limit_error() {
     if printf '%s\n' "${1:-}" | grep -iqE "(rate_limit|rate limit|429|quota_exceeded|quota exceeded|resource_exhausted|resource exhausted|too many requests|overloaded|throttled)"; then
@@ -1202,74 +1244,71 @@ CHILD_NODES: [if INDETERMINATE, list sub-tasks to gather info; otherwise empty]
     _cd_out=""
     case "${_cd_agent}" in
         anthropic|claude)
+            # claude --session-id requires a valid UUID; derive a stable one from
+            # the arbitrary haha session id so create/resume stay consistent.
+            _cd_claude_id="$(haha_session_uuid "${_cd_session}")"
             _cd_claude_flags="--model ${_cd_model} --print --permission-mode bypassPermissions"
             if [ -z "${_cd_session}" ]; then
                 _cd_claude_flags="${_cd_claude_flags} --no-session-persistence"
             elif [ "${_cd_existing}" = "true" ]; then
-                _cd_claude_flags="${_cd_claude_flags} --resume ${_cd_session}"
+                _cd_claude_flags="${_cd_claude_flags} --resume ${_cd_claude_id}"
             else
-                _cd_claude_flags="${_cd_claude_flags} --session-id ${_cd_session}"
+                _cd_claude_flags="${_cd_claude_flags} --session-id ${_cd_claude_id}"
             fi
             _cd_out=$(printf '%s' "${_cd_prompt}" | claude ${_cd_claude_flags} 2>/dev/null || true)
             ;;
         openai|codex)
+            # See call_llm_worker: no --no-stream/--ask-for-approval on codex exec;
+            # options precede `resume`, which self-heals unknown ids.
             if [ -z "${_cd_session}" ]; then
-                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null || true)
-            elif [ "${_cd_existing}" = "true" ]; then
-                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --no-stream resume ${_cd_session} --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null || true)
+                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>/dev/null || true)
             else
-                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null || true)
+                _cd_out=$(printf '%s' "${_cd_prompt}" | codex exec --model ${_cd_model} --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume ${_cd_session} 2>/dev/null || true)
             fi
             ;;
         google|gemini|antigravity|agy)
-            _cd_agy_flags="-p --model ${_cd_model} --format=text --dangerously-skip-permissions"
-            if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
-                _cd_agy_flags="${_cd_agy_flags} --conversation ${_cd_session}"
-            elif [ -n "${_cd_session}" ]; then
-                _cd_agy_flags="${_cd_agy_flags} --project ${_cd_session}"
+            # See call_llm_worker: stdin prompt, no -p/--format; --project is the
+            # slug-addressable open-or-select path (agy conversation ids are internal).
+            if [ -n "${_cd_session}" ]; then
+                _cd_out=$(printf '%s' "${_cd_prompt}" | agy --model "${_cd_model}" --dangerously-skip-permissions --project "${_cd_session}" 2>/dev/null || true)
+            else
+                _cd_out=$(printf '%s' "${_cd_prompt}" | agy --model "${_cd_model}" --dangerously-skip-permissions 2>/dev/null || true)
             fi
-            _cd_out=$(printf '%s' "${_cd_prompt}" | agy ${_cd_agy_flags} 2>/dev/null || true)
             ;;
         copilot)
-            _cd_copilot_flags="-p --yolo --silent"
+            # -p/--prompt requires the prompt as its value (piped stdin is only
+            # treated as context), so the prompt is passed as the -p argument.
             if [ -n "${_cd_session}" ] && [ "${_cd_existing}" = "true" ]; then
-                _cd_copilot_flags="${_cd_copilot_flags} --resume=${_cd_session}"
+                _cd_out=$(copilot -p "${_cd_prompt}" --yolo --silent "--resume=${_cd_session}" 2>/dev/null || true)
             elif [ -n "${_cd_session}" ]; then
-                _cd_copilot_flags="${_cd_copilot_flags} --name=${_cd_session}"
+                _cd_out=$(copilot -p "${_cd_prompt}" --yolo --silent "--name=${_cd_session}" 2>/dev/null || true)
+            else
+                _cd_out=$(copilot -p "${_cd_prompt}" --yolo --silent 2>/dev/null || true)
             fi
-            _cd_out=$(printf '%s' "${_cd_prompt}" | copilot ${_cd_copilot_flags} 2>/dev/null || true)
             ;;
         opencode)
-            _cd_opencode_flags="--model ${_cd_model} --auto"
-            if [ -z "${_cd_session}" ]; then
-                # opencode has no --no-session; omit session flags entirely for stateless runs
-                :
-            elif [ "${_cd_existing}" = "true" ]; then
-                _cd_opencode_flags="${_cd_opencode_flags} --session ${_cd_session}"
+            # --session continues the session or creates it when absent; ids
+            # must start with "ses" (haha_opencode_session_id normalizes).
+            _cd_oc_id="$(haha_opencode_session_id "${_cd_session}")"
+            if [ -n "${_cd_oc_id}" ]; then
+                _cd_out=$(opencode run --model ${_cd_model} --auto --session "${_cd_oc_id}" "${_cd_prompt}" 2>/dev/null || true)
             else
-                _cd_opencode_flags="${_cd_opencode_flags} --session ${_cd_session}"
+                _cd_out=$(opencode run --model ${_cd_model} --auto "${_cd_prompt}" 2>/dev/null || true)
             fi
-            _cd_out=$(opencode run ${_cd_opencode_flags} "${_cd_prompt}" 2>/dev/null || true)
             ;;
         oh-my-pi)
-            _cd_omp_flags="--model ${_cd_model} --print --auto-approve --approval-mode=yolo"
-            if [ -z "${_cd_session}" ]; then
-                _cd_omp_flags="${_cd_omp_flags} --no-session"
-            elif [ "${_cd_existing}" = "true" ]; then
-                _cd_omp_flags="${_cd_omp_flags} --resume ${_cd_session}"
+            # omp --session-id opens the existing session or starts one under it,
+            # and requires a lowercase UUID.
+            if [ -n "${_cd_session}" ]; then
+                _cd_out=$(omp --model ${_cd_model} --print --auto-approve --approval-mode=yolo "--session-id=$(haha_session_uuid "${_cd_session}")" "${_cd_prompt}" 2>/dev/null || true)
             else
-                _cd_omp_flags="${_cd_omp_flags} --session-id ${_cd_session}"
+                _cd_out=$(omp --model ${_cd_model} --print --auto-approve --approval-mode=yolo --no-session "${_cd_prompt}" 2>/dev/null || true)
             fi
-            _cd_out=$(omp ${_cd_omp_flags} "${_cd_prompt}" 2>/dev/null || true)
             ;;
         codewhale)
-            if [ -z "${_cd_session}" ]; then
-                _cd_out=$(codewhale exec --model ${_cd_model} --auto --permission-mode full-access "${_cd_prompt}" 2>/dev/null || true)
-            elif [ "${_cd_existing}" = "true" ]; then
-                _cd_out=$(codewhale exec --model ${_cd_model} --auto --permission-mode full-access --resume ${_cd_session} "${_cd_prompt}" 2>/dev/null || true)
-            else
-                _cd_out=$(codewhale exec --model ${_cd_model} --auto --permission-mode full-access --session-id ${_cd_session} "${_cd_prompt}" 2>/dev/null || true)
-            fi
+            # codewhale exec cannot start a session under a caller-supplied id
+            # (--session-id/--resume are resume-only), so exec runs are stateless.
+            _cd_out=$(codewhale exec --model ${_cd_model} --auto --permission-mode full-access "${_cd_prompt}" 2>/dev/null || true)
             ;;
         goose)
             _cd_params="task=${_cd_task} sessionId=${_cd_session} decisionStrategy=${_cd_strat}"
@@ -1711,74 +1750,78 @@ SUMMARY:
 
     case "${_clw_wa}" in
         anthropic|claude)
+            # claude --session-id requires a valid UUID; derive a stable one from
+            # the arbitrary haha session id so create/resume stay consistent.
+            _clw_claude_id="$(haha_session_uuid "${_clw_session}")"
             _clw_claude_flags="--model ${_clw_wm} --print --permission-mode bypassPermissions"
             if [ -z "${_clw_session}" ]; then
                 _clw_claude_flags="${_clw_claude_flags} --no-session-persistence"
             elif [ "${_clw_existing}" = "true" ]; then
-                _clw_claude_flags="${_clw_claude_flags} --resume ${_clw_session}"
+                _clw_claude_flags="${_clw_claude_flags} --resume ${_clw_claude_id}"
             else
-                _clw_claude_flags="${_clw_claude_flags} --session-id ${_clw_session}"
+                _clw_claude_flags="${_clw_claude_flags} --session-id ${_clw_claude_id}"
             fi
             execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | claude ${_clw_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
+            # codex exec has no --no-stream or --ask-for-approval flags, and exec
+            # options must precede the `resume` subcommand. `resume <id>` starts a
+            # new session when the id is unknown, so it is safe for both new and
+            # existing sessions.
             if [ -z "${_clw_session}" ]; then
-                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
-            elif [ "${_clw_existing}" = "true" ]; then
-                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream resume ${_clw_session} --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
+                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>/dev/null"
             else
-                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
+                execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | codex exec --model ${_clw_wm} --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume ${_clw_session} 2>/dev/null"
             fi
             ;;
         google|gemini|antigravity|agy)
-            _clw_agy_flags="-p --model ${_clw_wm} --format=text --dangerously-skip-permissions"
-            if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
-                _clw_agy_flags="${_clw_agy_flags} --conversation ${_clw_session}"
-            elif [ -n "${_clw_session}" ]; then
-                _clw_agy_flags="${_clw_agy_flags} --project ${_clw_session}"
+            # agy reads the prompt from stdin in print mode: bare -p would swallow
+            # the next flag as its value, and there is no --format flag (text is
+            # the default output). --conversation requires an internal agy
+            # conversation id the harness does not track, so sessions are
+            # addressed with --project (selects or creates the project).
+            _clw_agy_flags="--model \"${_clw_wm}\" --dangerously-skip-permissions"
+            if [ -n "${_clw_session}" ]; then
+                _clw_agy_flags="${_clw_agy_flags} --project \"${_clw_session}\""
             fi
             execute_llm_with_retry "WORKER" "${_clw_session}" sh -c "echo $(json_escape "${_clw_prompt}") | agy ${_clw_agy_flags} 2>/dev/null"
             ;;
         copilot)
-            _clw_copilot_flags="-p --yolo --silent"
+            # -p/--prompt requires the prompt as its value (piped stdin is only
+            # treated as context), so the prompt is passed as the -p argument.
             if [ -n "${_clw_session}" ] && [ "${_clw_existing}" = "true" ]; then
-                _clw_copilot_flags="${_clw_copilot_flags} --resume=${_clw_session}"
+                execute_llm_with_retry "WORKER" "${_clw_session}" copilot -p "${_clw_prompt}" --yolo --silent "--resume=${_clw_session}"
             elif [ -n "${_clw_session}" ]; then
-                _clw_copilot_flags="${_clw_copilot_flags} --name=${_clw_session}"
+                execute_llm_with_retry "WORKER" "${_clw_session}" copilot -p "${_clw_prompt}" --yolo --silent "--name=${_clw_session}"
+            else
+                execute_llm_with_retry "WORKER" "${_clw_session}" copilot -p "${_clw_prompt}" --yolo --silent
             fi
-            execute_llm_with_retry "WORKER" "${_clw_session}" copilot ${_clw_copilot_flags} "${_clw_prompt}"
             ;;
         opencode)
-            _clw_opencode_flags="--model ${_clw_wm} --auto"
-            if [ -z "${_clw_session}" ]; then
-                # opencode has no --no-session; omit session flags entirely for stateless runs
-                :
-            elif [ "${_clw_existing}" = "true" ]; then
-                _clw_opencode_flags="${_clw_opencode_flags} --session ${_clw_session}"
+            # --session continues the session or creates it when absent; ids
+            # must start with "ses" (haha_opencode_session_id normalizes).
+            _clw_oc_id="$(haha_opencode_session_id "${_clw_session}")"
+            if [ -n "${_clw_oc_id}" ]; then
+                execute_llm_with_retry "WORKER" "${_clw_session}" opencode run --model ${_clw_wm} --auto --session "${_clw_oc_id}" "${_clw_prompt}"
             else
-                _clw_opencode_flags="${_clw_opencode_flags} --session ${_clw_session}"
+                execute_llm_with_retry "WORKER" "${_clw_session}" opencode run --model ${_clw_wm} --auto "${_clw_prompt}"
             fi
-            execute_llm_with_retry "WORKER" "${_clw_session}" opencode run ${_clw_opencode_flags} "${_clw_prompt}"
             ;;
         oh-my-pi)
-            _clw_omp_flags="--model ${_clw_wm} --print --auto-approve --approval-mode=yolo"
-            if [ -z "${_clw_session}" ]; then
-                _clw_omp_flags="${_clw_omp_flags} --no-session"
-            elif [ "${_clw_existing}" = "true" ]; then
-                _clw_omp_flags="${_clw_omp_flags} --resume ${_clw_session}"
+            # omp --session-id opens the existing session or starts one under it,
+            # and requires a lowercase UUID.
+            if [ -n "${_clw_session}" ]; then
+                execute_llm_with_retry "WORKER" "${_clw_session}" omp --model ${_clw_wm} --print --auto-approve --approval-mode=yolo "--session-id=$(haha_session_uuid "${_clw_session}")" "${_clw_prompt}"
             else
-                _clw_omp_flags="${_clw_omp_flags} --session-id ${_clw_session}"
+                execute_llm_with_retry "WORKER" "${_clw_session}" omp --model ${_clw_wm} --print --auto-approve --approval-mode=yolo --no-session "${_clw_prompt}"
             fi
-            execute_llm_with_retry "WORKER" "${_clw_session}" omp ${_clw_omp_flags} "${_clw_prompt}"
             ;;
         codewhale)
-            if [ -z "${_clw_session}" ]; then
-                execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} --auto --permission-mode full-access "${_clw_prompt}" 2>/dev/null
-            elif [ "${_clw_existing}" = "true" ]; then
-                execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} --auto --permission-mode full-access --resume ${_clw_session} "${_clw_prompt}" 2>/dev/null
-            else
-                execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} --auto --permission-mode full-access --session-id ${_clw_session} "${_clw_prompt}" 2>/dev/null
-            fi
+            # codewhale exec cannot start a session under a caller-supplied id
+            # (--session-id/--resume are resume-only), so exec runs are
+            # stateless; codewhale persists its own session ids for
+            # `codewhale resume` / `codewhale receipts`.
+            execute_llm_with_retry "WORKER" "${_clw_session}" codewhale exec --model ${_clw_wm} --auto --permission-mode full-access "${_clw_prompt}" 2>/dev/null
             ;;
         goose)
             _clw_params="task=${_clw_task} sessionId=${_clw_session}"
@@ -1880,74 +1923,71 @@ FEEDBACK: [your feedback, or empty if SHIP]"
 
     case "${_clr_ra}" in
         anthropic|claude)
+            # claude --session-id requires a valid UUID; derive a stable one from
+            # the arbitrary haha session id so create/resume stay consistent.
+            _clr_claude_id="$(haha_session_uuid "${_clr_session}")"
             _clr_claude_flags="--model ${_clr_rm} --print --permission-mode bypassPermissions"
             if [ -z "${_clr_session}" ]; then
                 _clr_claude_flags="${_clr_claude_flags} --no-session-persistence"
             elif [ "${_clr_existing}" = "true" ]; then
-                _clr_claude_flags="${_clr_claude_flags} --resume ${_clr_session}"
+                _clr_claude_flags="${_clr_claude_flags} --resume ${_clr_claude_id}"
             else
-                _clr_claude_flags="${_clr_claude_flags} --session-id ${_clr_session}"
+                _clr_claude_flags="${_clr_claude_flags} --session-id ${_clr_claude_id}"
             fi
             execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | claude ${_clr_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
+            # See call_llm_worker: no --no-stream/--ask-for-approval on codex exec;
+            # options precede `resume`, which self-heals unknown ids.
             if [ -z "${_clr_session}" ]; then
-                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
-            elif [ "${_clr_existing}" = "true" ]; then
-                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream resume ${_clr_session} --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>/dev/null"
             else
-                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | codex exec --model ${_clr_rm} --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume ${_clr_session} 2>/dev/null"
             fi
             ;;
         google|gemini|antigravity|agy)
-            _clr_agy_flags="-p --model ${_clr_rm} --format=text --dangerously-skip-permissions"
-            if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
-                _clr_agy_flags="${_clr_agy_flags} --conversation ${_clr_session}"
-            elif [ -n "${_clr_session}" ]; then
-                _clr_agy_flags="${_clr_agy_flags} --project ${_clr_session}"
+            # See call_llm_worker: stdin prompt, no -p/--format; --project is the
+            # slug-addressable open-or-select path (agy conversation ids are internal).
+            _clr_agy_flags="--model \"${_clr_rm}\" --dangerously-skip-permissions"
+            if [ -n "${_clr_session}" ]; then
+                _clr_agy_flags="${_clr_agy_flags} --project \"${_clr_session}\""
             fi
             execute_llm_with_retry "REVIEWER" "${_clr_session}" sh -c "echo $(json_escape "${_clr_prompt}") | agy ${_clr_agy_flags} 2>/dev/null"
             ;;
         copilot)
-            _clr_copilot_flags="-p --yolo --silent"
+            # -p/--prompt requires the prompt as its value (piped stdin is only
+            # treated as context), so the prompt is passed as the -p argument.
             if [ -n "${_clr_session}" ] && [ "${_clr_existing}" = "true" ]; then
-                _clr_copilot_flags="${_clr_copilot_flags} --resume=${_clr_session}"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot -p "${_clr_prompt}" --yolo --silent "--resume=${_clr_session}"
             elif [ -n "${_clr_session}" ]; then
-                _clr_copilot_flags="${_clr_copilot_flags} --name=${_clr_session}"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot -p "${_clr_prompt}" --yolo --silent "--name=${_clr_session}"
+            else
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot -p "${_clr_prompt}" --yolo --silent
             fi
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" copilot ${_clr_copilot_flags} "${_clr_prompt}"
             ;;
         opencode)
-            _clr_opencode_flags="--model ${_clr_rm} --auto"
-            if [ -z "${_clr_session}" ]; then
-                # opencode has no --no-session; omit session flags entirely for stateless runs
-                :
-            elif [ "${_clr_existing}" = "true" ]; then
-                _clr_opencode_flags="${_clr_opencode_flags} --session ${_clr_session}"
+            # --session continues the session or creates it when absent; ids
+            # must start with "ses" (haha_opencode_session_id normalizes).
+            _clr_oc_id="$(haha_opencode_session_id "${_clr_session}")"
+            if [ -n "${_clr_oc_id}" ]; then
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run --model ${_clr_rm} --auto --session "${_clr_oc_id}" "${_clr_prompt}"
             else
-                _clr_opencode_flags="${_clr_opencode_flags} --session ${_clr_session}"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run --model ${_clr_rm} --auto "${_clr_prompt}"
             fi
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" opencode run ${_clr_opencode_flags} "${_clr_prompt}"
             ;;
         oh-my-pi)
-            _clr_omp_flags="--model ${_clr_rm} --print --auto-approve --approval-mode=yolo"
-            if [ -z "${_clr_session}" ]; then
-                _clr_omp_flags="${_clr_omp_flags} --no-session"
-            elif [ "${_clr_existing}" = "true" ]; then
-                _clr_omp_flags="${_clr_omp_flags} --resume ${_clr_session}"
+            # omp --session-id opens the existing session or starts one under it,
+            # and requires a lowercase UUID.
+            if [ -n "${_clr_session}" ]; then
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" omp --model ${_clr_rm} --print --auto-approve --approval-mode=yolo "--session-id=$(haha_session_uuid "${_clr_session}")" "${_clr_prompt}"
             else
-                _clr_omp_flags="${_clr_omp_flags} --session-id ${_clr_session}"
+                execute_llm_with_retry "REVIEWER" "${_clr_session}" omp --model ${_clr_rm} --print --auto-approve --approval-mode=yolo --no-session "${_clr_prompt}"
             fi
-            execute_llm_with_retry "REVIEWER" "${_clr_session}" omp ${_clr_omp_flags} "${_clr_prompt}"
             ;;
         codewhale)
-            if [ -z "${_clr_session}" ]; then
-                execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} --auto --permission-mode full-access "${_clr_prompt}" 2>/dev/null
-            elif [ "${_clr_existing}" = "true" ]; then
-                execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} --auto --permission-mode full-access --resume ${_clr_session} "${_clr_prompt}" 2>/dev/null
-            else
-                execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} --auto --permission-mode full-access --session-id ${_clr_session} "${_clr_prompt}" 2>/dev/null
-            fi
+            # codewhale exec cannot start a session under a caller-supplied id
+            # (--session-id/--resume are resume-only), so exec runs are stateless.
+            execute_llm_with_retry "REVIEWER" "${_clr_session}" codewhale exec --model ${_clr_rm} --auto --permission-mode full-access "${_clr_prompt}" 2>/dev/null
             ;;
         goose)
             set -- run
@@ -1996,58 +2036,68 @@ call_llm_monitor() {
 
     case "${_clm_ma}" in
         anthropic|claude)
+            # Monitor runs after the worker in each iteration, so the claude
+            # session (under the derived UUID) already exists and --resume
+            # continues it.
+            _clm_claude_id="$(haha_session_uuid "${_clm_session}")"
             _clm_claude_flags="--model ${_clm_mm} --print --permission-mode bypassPermissions"
             if [ -z "${_clm_session}" ]; then
                 _clm_claude_flags="${_clm_claude_flags} --no-session-persistence"
             else
-                _clm_claude_flags="${_clm_claude_flags} --session-id ${_clm_session}"
+                _clm_claude_flags="${_clm_claude_flags} --resume ${_clm_claude_id}"
             fi
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | claude ${_clm_claude_flags} 2>/dev/null"
             ;;
         openai|codex)
+            # See call_llm_worker: no --no-stream/--ask-for-approval on codex exec;
+            # options precede `resume`, which self-heals unknown ids.
             if [ -z "${_clm_session}" ]; then
-                execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>/dev/null"
             else
-                execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>/dev/null"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume ${_clm_session} 2>/dev/null"
             fi
             ;;
         google|gemini|antigravity|agy)
-            _clm_agy_flags="-p --model ${_clm_mm} --format=text --dangerously-skip-permissions"
+            # See call_llm_worker: stdin prompt, no -p/--format; --project is the
+            # slug-addressable open-or-select path (agy conversation ids are internal).
+            _clm_agy_flags="--model \"${_clm_mm}\" --dangerously-skip-permissions"
             if [ -n "${_clm_session}" ]; then
-                _clm_agy_flags="${_clm_agy_flags} --conversation ${_clm_session}"
+                _clm_agy_flags="${_clm_agy_flags} --project \"${_clm_session}\""
             fi
             execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | agy ${_clm_agy_flags} 2>/dev/null"
             ;;
         copilot)
-            _clm_copilot_flags="-p --yolo --silent"
+            # -p/--prompt requires the prompt as its value (piped stdin is only
+            # treated as context), so the prompt is passed as the -p argument.
             if [ -n "${_clm_session}" ]; then
-                _clm_copilot_flags="${_clm_copilot_flags} --name=${_clm_session}"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" copilot -p "${_clm_prompt}" --yolo --silent "--name=${_clm_session}"
+            else
+                execute_llm_with_retry "MONITOR" "${_clm_session}" copilot -p "${_clm_prompt}" --yolo --silent
             fi
-            execute_llm_with_retry "MONITOR" "${_clm_session}" copilot ${_clm_copilot_flags} "${_clm_prompt}"
             ;;
         opencode)
-            _clm_opencode_flags="--model ${_clm_mm} --auto"
-            if [ -n "${_clm_session}" ]; then
-                _clm_opencode_flags="${_clm_opencode_flags} --session ${_clm_session}"
+            # --session continues the session or creates it when absent; ids
+            # must start with "ses" (haha_opencode_session_id normalizes).
+            _clm_oc_id="$(haha_opencode_session_id "${_clm_session}")"
+            if [ -n "${_clm_oc_id}" ]; then
+                execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run --model ${_clm_mm} --auto --session "${_clm_oc_id}" "${_clm_prompt}"
+            else
+                execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run --model ${_clm_mm} --auto "${_clm_prompt}"
             fi
-            # opencode has no --no-session; omit session flags entirely for stateless runs
-            execute_llm_with_retry "MONITOR" "${_clm_session}" opencode run ${_clm_opencode_flags} "${_clm_prompt}"
             ;;
         oh-my-pi)
-            _clm_omp_flags="--model ${_clm_mm} --print --auto-approve --approval-mode=yolo"
-            if [ -z "${_clm_session}" ]; then
-                _clm_omp_flags="${_clm_omp_flags} --no-session"
+            # omp --session-id opens the existing session or starts one under it,
+            # and requires a lowercase UUID.
+            if [ -n "${_clm_session}" ]; then
+                execute_llm_with_retry "MONITOR" "${_clm_session}" omp --model ${_clm_mm} --print --auto-approve --approval-mode=yolo "--session-id=$(haha_session_uuid "${_clm_session}")" "${_clm_prompt}"
             else
-                _clm_omp_flags="${_clm_omp_flags} --session-id ${_clm_session}"
+                execute_llm_with_retry "MONITOR" "${_clm_session}" omp --model ${_clm_mm} --print --auto-approve --approval-mode=yolo --no-session "${_clm_prompt}"
             fi
-            execute_llm_with_retry "MONITOR" "${_clm_session}" omp ${_clm_omp_flags} "${_clm_prompt}"
             ;;
         codewhale)
-            if [ -z "${_clm_session}" ]; then
-                execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale exec --model ${_clm_mm} --auto --permission-mode full-access "${_clm_prompt}" 2>/dev/null
-            else
-                execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale exec --model ${_clm_mm} --auto --permission-mode full-access --session-id ${_clm_session} "${_clm_prompt}" 2>/dev/null
-            fi
+            # codewhale exec cannot start a session under a caller-supplied id
+            # (--session-id/--resume are resume-only), so exec runs are stateless.
+            execute_llm_with_retry "MONITOR" "${_clm_session}" codewhale exec --model ${_clm_mm} --auto --permission-mode full-access "${_clm_prompt}" 2>/dev/null
             ;;
         goose)
             if [ -z "${_clm_session}" ]; then
@@ -2058,7 +2108,7 @@ call_llm_monitor() {
             ;;
         *)
             cd "${_clm_push_dir}" || return 1
-            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --no-stream"
+            execute_llm_with_retry "MONITOR" "${_clm_session}" sh -c "echo $(json_escape "${_clm_prompt}") | codex exec --model ${_clm_mm} --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox"
             ;;
     esac
 

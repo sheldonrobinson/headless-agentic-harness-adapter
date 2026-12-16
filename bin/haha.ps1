@@ -627,6 +627,41 @@ function Ensure-StateDir {
     }
 }
 
+# Derive a deterministic RFC-4122 v4-shaped (lowercase) UUID from an arbitrary
+# session id. Session ids in haha are free-form strings (feature names,
+# timestamps), but several CLIs (claude --session-id, omp --session-id) require
+# a valid UUID; a stable derivation keeps create/resume calls consistent.
+# Mirrors haha_session_uuid() in haha.sh (MD5 of the UTF-8 session id).
+function Get-HahaSessionUuid {
+    param([string]$SessionId = '')
+    if (-not $SessionId) { return '' }
+    $canonical = $SessionId.ToLowerInvariant()
+    if ($canonical -match '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
+        return $canonical
+    }
+    $md5 = [System.Security.Cryptography.MD5]::Create()
+    try {
+        $bytes = $md5.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($SessionId))
+        $hex = ($bytes | ForEach-Object { $_.ToString('x2') }) -join ''
+    }
+    finally {
+        $md5.Dispose()
+    }
+    # Force version 4 and variant bits so every strict UUID validator accepts it.
+    return ($hex.Substring(0, 8) + '-' + $hex.Substring(8, 4) + '-4' + $hex.Substring(13, 3) +
+            '-8' + $hex.Substring(17, 3) + '-' + $hex.Substring(20, 12))
+}
+
+# opencode requires session ids to start with "ses"; normalize arbitrary haha
+# session ids into that shape (opencode --session continues or creates).
+function Get-HahaOpencodeSessionId {
+    param([string]$SessionId = '')
+    if (-not $SessionId) { return '' }
+    if ($SessionId.StartsWith('ses')) { return $SessionId }
+    $sanitized = ($SessionId.ToLowerInvariant() -replace '[^a-z0-9._-]', '-')
+    return "ses_$sanitized"
+}
+
 function Test-RateLimitError {
     param([string]$Output)
     if ($Output -match '(?i)(rate_limit|rate limit|429|quota_exceeded|quota exceeded|resource_exhausted|resource exhausted|too many requests|overloaded|throttled)') {
@@ -1116,97 +1151,97 @@ function Call-WorkerLlm {
         try {
             $result = switch ($WorkerAgent) {
                 'anthropic' {
-                    $flags = "--model $WorkerModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    $prompt | claude $flags 2>$null
+                    # claude --session-id requires a valid UUID; derive a stable
+                    # one from the arbitrary haha session id.
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $WorkerModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    elseif ($IsExisting) { $claudeArgs += @('--resume', $claudeId) }
+                    else { $claudeArgs += @('--session-id', $claudeId) }
+                    $prompt | claude @claudeArgs 2>$null
                 }
                 'claude' {
-                    $flags = "--model $WorkerModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    $prompt | claude $flags 2>$null
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $WorkerModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    elseif ($IsExisting) { $claudeArgs += @('--resume', $claudeId) }
+                    else { $claudeArgs += @('--session-id', $claudeId) }
+                    $prompt | claude @claudeArgs 2>$null
                 }
                 'openai' {
+                    # codex exec has no --no-stream or --ask-for-approval flags,
+                    # and exec options must precede the `resume` subcommand.
+                    # `resume <id>` starts a new session when the id is unknown,
+                    # so it is safe for both new and existing sessions.
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $WorkerModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $WorkerModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $WorkerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        $prompt | codex exec --model $WorkerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $WorkerModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $WorkerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $WorkerModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    # agy reads the prompt from stdin in print mode: bare -p would
+                    # swallow the next flag as its value, and there is no --format
+                    # flag. --conversation requires an internal agy conversation
+                    # id the harness does not track, so sessions are addressed
+                    # with --project (selects or creates the project).
+                    $agyArgs = @('--model', $WorkerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $WorkerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $WorkerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $WorkerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $WorkerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --yolo --silent"
-                    if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
-                    elseif ($SessionId) { $flags += " --name=$SessionId" }
-                    $prompt | copilot $flags 2>$null
+                    # -p/--prompt requires the prompt as its value (piped stdin is
+                    # only treated as context).
+                    $copilotArgs = @('-p', $prompt, '--yolo', '--silent')
+                    if ($SessionId -and $IsExisting) { $copilotArgs += "--resume=$SessionId" }
+                    elseif ($SessionId) { $copilotArgs += "--name=$SessionId" }
+                    copilot @copilotArgs 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $WorkerModel --auto"
-                    if ($SessionId) {
-                        # --session continues existing or creates new if absent
-                        $flags += " --session $SessionId"
-                    }
-                    # opencode has no --no-session; omit session flags for stateless runs
-                    opencode run $flags $prompt 2>$null
+                    # --session continues the session or creates it when absent;
+                    # ids must start with "ses".
+                    $ocId = Get-HahaOpencodeSessionId -SessionId $SessionId
+                    $ocArgs = @('run', '--model', $WorkerModel, '--auto')
+                    if ($ocId) { $ocArgs += @('--session', $ocId) }
+                    opencode @ocArgs $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $WorkerModel --print --auto-approve --approval-mode=yolo"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    omp $flags $prompt 2>$null
+                    # omp --session-id opens the existing session or starts one
+                    # under it; requires a lowercase UUID.
+                    $ompArgs = @('--model', $WorkerModel, '--print', '--auto-approve', '--approval-mode=yolo')
+                    if ($SessionId) { $ompArgs += "--session-id=$(Get-HahaSessionUuid -SessionId $SessionId)" }
+                    else { $ompArgs += '--no-session' }
+                    omp @ompArgs $prompt 2>$null
                 }
                 'codewhale' {
-                    if (-not $SessionId) {
-                        codewhale exec --model $WorkerModel --auto --permission-mode full-access $prompt 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        codewhale exec --model $WorkerModel --auto --permission-mode full-access --resume $SessionId $prompt 2>$null
-                    }
-                    else {
-                        codewhale exec --model $WorkerModel --auto --permission-mode full-access --session-id $SessionId $prompt 2>$null
-                    }
+                    # codewhale exec cannot start a session under a caller-supplied
+                    # id (--session-id/--resume are resume-only), so exec runs are
+                    # stateless; codewhale persists its own session ids.
+                    codewhale exec --model $WorkerModel --auto --permission-mode full-access $prompt 2>$null
                 }
                 'goose' {
                     $gooseParams = @("task=$Task", "sessionId=$SessionId")
@@ -1263,95 +1298,92 @@ function Call-ReviewerLlm {
         try {
             $result = switch ($ReviewerAgent) {
                 'anthropic' {
-                    $flags = "--model $ReviewerModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    $prompt | claude $flags 2>$null
+                    # claude --session-id requires a valid UUID; derive a stable
+                    # one from the arbitrary haha session id.
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $ReviewerModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    elseif ($IsExisting) { $claudeArgs += @('--resume', $claudeId) }
+                    else { $claudeArgs += @('--session-id', $claudeId) }
+                    $prompt | claude @claudeArgs 2>$null
                 }
                 'claude' {
-                    $flags = "--model $ReviewerModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    $prompt | claude $flags 2>$null
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $ReviewerModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    elseif ($IsExisting) { $claudeArgs += @('--resume', $claudeId) }
+                    else { $claudeArgs += @('--session-id', $claudeId) }
+                    $prompt | claude @claudeArgs 2>$null
                 }
                 'openai' {
+                    # See Call-WorkerLlm: no --no-stream/--ask-for-approval on codex
+                    # exec; options precede `resume`, which self-heals unknown ids.
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $ReviewerModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $ReviewerModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        $prompt | codex exec --model $ReviewerModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $ReviewerModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $ReviewerModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $ReviewerModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    # See Call-WorkerLlm: stdin prompt, no -p/--format; --project is
+                    # the slug-addressable open-or-select path.
+                    $agyArgs = @('--model', $ReviewerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $ReviewerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $ReviewerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $ReviewerModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $ReviewerModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --yolo --silent"
-                    if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
-                    elseif ($SessionId) { $flags += " --name=$SessionId" }
-                    $prompt | copilot $flags 2>$null
+                    # -p/--prompt requires the prompt as its value (piped stdin is
+                    # only treated as context).
+                    $copilotArgs = @('-p', $prompt, '--yolo', '--silent')
+                    if ($SessionId -and $IsExisting) { $copilotArgs += "--resume=$SessionId" }
+                    elseif ($SessionId) { $copilotArgs += "--name=$SessionId" }
+                    copilot @copilotArgs 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $ReviewerModel --auto"
-                    if ($SessionId) {
-                        $flags += " --session $SessionId"
-                    }
-                    opencode run $flags $prompt 2>$null
+                    # --session continues the session or creates it when absent;
+                    # ids must start with "ses".
+                    $ocId = Get-HahaOpencodeSessionId -SessionId $SessionId
+                    $ocArgs = @('run', '--model', $ReviewerModel, '--auto')
+                    if ($ocId) { $ocArgs += @('--session', $ocId) }
+                    opencode @ocArgs $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $ReviewerModel --print --auto-approve --approval-mode=yolo"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    omp $flags $prompt 2>$null
+                    # omp --session-id opens the existing session or starts one
+                    # under it; requires a lowercase UUID.
+                    $ompArgs = @('--model', $ReviewerModel, '--print', '--auto-approve', '--approval-mode=yolo')
+                    if ($SessionId) { $ompArgs += "--session-id=$(Get-HahaSessionUuid -SessionId $SessionId)" }
+                    else { $ompArgs += '--no-session' }
+                    omp @ompArgs $prompt 2>$null
                 }
                 'codewhale' {
-                    if (-not $SessionId) {
-                        codewhale exec --model $ReviewerModel --auto --permission-mode full-access $prompt 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        codewhale exec --model $ReviewerModel --auto --permission-mode full-access --resume $SessionId $prompt 2>$null
-                    }
-                    else {
-                        codewhale exec --model $ReviewerModel --auto --permission-mode full-access --session-id $SessionId $prompt 2>$null
-                    }
+                    # codewhale exec cannot start a session under a caller-supplied
+                    # id (--session-id/--resume are resume-only), so exec runs are
+                    # stateless.
+                    codewhale exec --model $ReviewerModel --auto --permission-mode full-access $prompt 2>$null
                 }
                 'goose' {
                     $gooseParams = @("task=$Task", "work=$Work", "summary=$Summary", "sessionId=$SessionId")
@@ -1414,78 +1446,90 @@ function Call-MonitorLlm {
         try {
             $result = switch ($MonitorAgent) {
                 'anthropic' {
-                    $flags = "--model $MonitorModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    else { $flags += " --session-id $SessionId" }
-                    $Prompt | claude $flags 2>$null
+                    # Monitor runs after the worker in each iteration, so the
+                    # claude session (under the derived UUID) already exists and
+                    # --resume continues it.
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $MonitorModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    else { $claudeArgs += @('--resume', $claudeId) }
+                    $Prompt | claude @claudeArgs 2>$null
                 }
                 'claude' {
-                    $flags = "--model $MonitorModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    else { $flags += " --session-id $SessionId" }
-                    $Prompt | claude $flags 2>$null
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $MonitorModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    else { $claudeArgs += @('--resume', $claudeId) }
+                    $Prompt | claude @claudeArgs 2>$null
                 }
                 'openai' {
+                    # See Call-WorkerLlm: no --no-stream/--ask-for-approval on codex
+                    # exec; options precede `resume`, which self-heals unknown ids.
                     if (-not $SessionId) {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $Prompt | codex exec --model $MonitorModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $Prompt | codex exec --model $MonitorModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $Prompt | codex exec --model $MonitorModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $Prompt | codex exec --model $MonitorModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $Prompt | codex exec --model $MonitorModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId) { $flags += " --project $SessionId" }
-                    $Prompt | agy $flags 2>$null
+                    # See Call-WorkerLlm: stdin prompt, no -p/--format; --project is
+                    # the slug-addressable open-or-select path.
+                    $agyArgs = @('--model', $MonitorModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $Prompt | agy @agyArgs 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId) { $flags += " --project $SessionId" }
-                    $Prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $MonitorModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $Prompt | agy @agyArgs 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId) { $flags += " --project $SessionId" }
-                    $Prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $MonitorModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $Prompt | agy @agyArgs 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $MonitorModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId) { $flags += " --project $SessionId" }
-                    $Prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $MonitorModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $Prompt | agy @agyArgs 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --yolo --silent"
-                    if ($SessionId) { $flags += " --name=$SessionId" }
-                    $Prompt | copilot $flags 2>$null
+                    # -p/--prompt requires the prompt as its value (piped stdin is
+                    # only treated as context).
+                    $copilotArgs = @('-p', $Prompt, '--yolo', '--silent')
+                    if ($SessionId) { $copilotArgs += "--name=$SessionId" }
+                    copilot @copilotArgs 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $MonitorModel --auto"
-                    if ($SessionId) {
-                        $flags += " --session $SessionId"
-                    }
-                    opencode run $flags $Prompt 2>$null
+                    # --session continues the session or creates it when absent;
+                    # ids must start with "ses".
+                    $ocId = Get-HahaOpencodeSessionId -SessionId $SessionId
+                    $ocArgs = @('run', '--model', $MonitorModel, '--auto')
+                    if ($ocId) { $ocArgs += @('--session', $ocId) }
+                    opencode @ocArgs $Prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $MonitorModel --print --auto-approve --approval-mode=yolo"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    else { $flags += " --session-id $SessionId" }
-                    omp $flags $Prompt 2>$null
+                    # omp --session-id opens the existing session or starts one
+                    # under it; requires a lowercase UUID.
+                    $ompArgs = @('--model', $MonitorModel, '--print', '--auto-approve', '--approval-mode=yolo')
+                    if ($SessionId) { $ompArgs += "--session-id=$(Get-HahaSessionUuid -SessionId $SessionId)" }
+                    else { $ompArgs += '--no-session' }
+                    omp @ompArgs $Prompt 2>$null
                 }
                 'codewhale' {
-                    if (-not $SessionId) {
-                        codewhale exec --model $MonitorModel --auto --permission-mode full-access $Prompt 2>$null
-                    }
-                    else {
-                        codewhale exec --model $MonitorModel --auto --permission-mode full-access --session-id $SessionId $Prompt 2>$null
-                    }
+                    # codewhale exec cannot start a session under a caller-supplied
+                    # id (--session-id/--resume are resume-only), so exec runs are
+                    # stateless.
+                    codewhale exec --model $MonitorModel --auto --permission-mode full-access $Prompt 2>$null
                 }
                 'goose' {
                     $env:GOOSE_MODEL = $MonitorModel
@@ -1499,7 +1543,7 @@ function Call-MonitorLlm {
                     if (Test-Path monitor.out) { Get-Content monitor.out -Raw }
                     else { $null }
                 }
-                default { $Prompt | codex exec --model $MonitorModel --no-stream 2>$null }
+                default { $Prompt | codex exec --model $MonitorModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox 2>$null }
             }
             return $result
         }
@@ -1564,95 +1608,92 @@ function Call-DecisionModel {
         try {
             $result = switch ($DecisionAgent) {
                 'anthropic' {
-                    $flags = "--model $DecisionModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    $prompt | claude $flags 2>$null
+                    # claude --session-id requires a valid UUID; derive a stable
+                    # one from the arbitrary haha session id.
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $DecisionModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    elseif ($IsExisting) { $claudeArgs += @('--resume', $claudeId) }
+                    else { $claudeArgs += @('--session-id', $claudeId) }
+                    $prompt | claude @claudeArgs 2>$null
                 }
                 'claude' {
-                    $flags = "--model $DecisionModel --print --permission-mode bypassPermissions"
-                    if (-not $SessionId) { $flags += " --no-session-persistence" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    $prompt | claude $flags 2>$null
+                    $claudeId = Get-HahaSessionUuid -SessionId $SessionId
+                    $claudeArgs = @('--model', $DecisionModel, '--print', '--permission-mode', 'bypassPermissions')
+                    if (-not $SessionId) { $claudeArgs += '--no-session-persistence' }
+                    elseif ($IsExisting) { $claudeArgs += @('--resume', $claudeId) }
+                    else { $claudeArgs += @('--session-id', $claudeId) }
+                    $prompt | claude @claudeArgs 2>$null
                 }
                 'openai' {
+                    # See Call-WorkerLlm: no --no-stream/--ask-for-approval on codex
+                    # exec; options precede `resume`, which self-heals unknown ids.
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $DecisionModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $DecisionModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'codex' {
                     if (-not $SessionId) {
-                        $prompt | codex exec --model $DecisionModel --no-stream --ephemeral --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        $prompt | codex exec --model $DecisionModel --no-stream resume $SessionId --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $DecisionModel --ephemeral --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust 2>$null
                     }
                     else {
-                        $prompt | codex exec --model $DecisionModel --no-stream --sandbox danger-full-access --ask-for-approval never --dangerously-bypass-hook-trust --dangerously-bypass-approvals-and-sandbox 2>$null
+                        $prompt | codex exec --model $DecisionModel --sandbox danger-full-access --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust resume $SessionId 2>$null
                     }
                 }
                 'google' {
-                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    # See Call-WorkerLlm: stdin prompt, no -p/--format; --project is
+                    # the slug-addressable open-or-select path.
+                    $agyArgs = @('--model', $DecisionModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'gemini' {
-                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $DecisionModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'antigravity' {
-                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $DecisionModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'agy' {
-                    $flags = "-p --model $DecisionModel --format=text --dangerously-skip-permissions"
-                    if ($SessionId -and $IsExisting) { $flags += " --conversation $SessionId" }
-                    elseif ($SessionId) { $flags += " --project $SessionId" }
-                    $prompt | agy $flags 2>$null
+                    $agyArgs = @('--model', $DecisionModel, '--dangerously-skip-permissions')
+                    if ($SessionId) { $agyArgs += @('--project', $SessionId) }
+                    $prompt | agy @agyArgs 2>$null
                 }
                 'copilot' {
-                    $flags = "-p --yolo --silent"
-                    if ($SessionId -and $IsExisting) { $flags += " --resume=$SessionId" }
-                    elseif ($SessionId) { $flags += " --name=$SessionId" }
-                    $prompt | copilot $flags 2>$null
+                    # -p/--prompt requires the prompt as its value (piped stdin is
+                    # only treated as context).
+                    $copilotArgs = @('-p', $prompt, '--yolo', '--silent')
+                    if ($SessionId -and $IsExisting) { $copilotArgs += "--resume=$SessionId" }
+                    elseif ($SessionId) { $copilotArgs += "--name=$SessionId" }
+                    copilot @copilotArgs 2>$null
                 }
                 'opencode' {
-                    $flags = "--model $DecisionModel --auto"
-                    if ($SessionId) {
-                        $flags += " --session $SessionId"
-                    }
-                    opencode run $flags $prompt 2>$null
+                    # --session continues the session or creates it when absent;
+                    # ids must start with "ses".
+                    $ocId = Get-HahaOpencodeSessionId -SessionId $SessionId
+                    $ocArgs = @('run', '--model', $DecisionModel, '--auto')
+                    if ($ocId) { $ocArgs += @('--session', $ocId) }
+                    opencode @ocArgs $prompt 2>$null
                 }
                 'oh-my-pi' {
-                    $flags = "--model $DecisionModel --print --auto-approve --approval-mode=yolo"
-                    if (-not $SessionId) { $flags += " --no-session" }
-                    elseif ($IsExisting) { $flags += " --resume $SessionId" }
-                    else { $flags += " --session-id $SessionId" }
-                    omp $flags $prompt 2>$null
+                    # omp --session-id opens the existing session or starts one
+                    # under it; requires a lowercase UUID.
+                    $ompArgs = @('--model', $DecisionModel, '--print', '--auto-approve', '--approval-mode=yolo')
+                    if ($SessionId) { $ompArgs += "--session-id=$(Get-HahaSessionUuid -SessionId $SessionId)" }
+                    else { $ompArgs += '--no-session' }
+                    omp @ompArgs $prompt 2>$null
                 }
                 'codewhale' {
-                    if (-not $SessionId) {
-                        codewhale exec --model $DecisionModel --auto --permission-mode full-access $prompt 2>$null
-                    }
-                    elseif ($IsExisting) {
-                        codewhale exec --model $DecisionModel --auto --permission-mode full-access --resume $SessionId $prompt 2>$null
-                    }
-                    else {
-                        codewhale exec --model $DecisionModel --auto --permission-mode full-access --session-id $SessionId $prompt 2>$null
-                    }
+                    # codewhale exec cannot start a session under a caller-supplied
+                    # id (--session-id/--resume are resume-only), so exec runs are
+                    # stateless.
+                    codewhale exec --model $DecisionModel --auto --permission-mode full-access $prompt 2>$null
                 }
                 'goose' {
                     $gooseParams = @("task=$Task", "sessionId=$SessionId", "decisionStrategy=$DecisionStrategy")
