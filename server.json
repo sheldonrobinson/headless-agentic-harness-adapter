@@ -14,7 +14,7 @@
       "registryType": "mcpb",
       "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.4.0/headless-agentic-harness-adapter.sh.mcpb",
       "version": "1.4.0",
-      "fileSha256": "783eb9d8a39fae19ede2ca79cd7bf6b1a7a0a4bb38bff50c59a767e83e1fb7ba",
+      "fileSha256": "8b2a37790fed0d927402f2397eb92adc6bc6bf4c93508155c5d571d86a8566b9",
       "runtimeHint": "sh",
       "transport": {
         "type": "stdio"
@@ -43,7 +43,7 @@
       "registryType": "mcpb",
       "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.4.0/headless-agentic-harness-adapter.pwsh.mcpb",
       "version": "1.4.0",
-      "fileSha256": "9a7d6880cd06206f6b83fbff3f8516c4f451d77c3eacb78d7b97bd575ea810f9",
+      "fileSha256": "cd4febd6374d627369b68855eafd3566bfbb2b03e0d6eb2655d44fe4db2b8fa7",
       "runtimeHint": "pwsh",
       "transport": {
         "type": "stdio"
