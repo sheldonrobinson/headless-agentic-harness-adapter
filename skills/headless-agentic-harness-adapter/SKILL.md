@@ -20,6 +20,22 @@ metadata:
 
 Per the [Agent Skills Specification](https://agentskills.io/specification), install this skill to the canonical cross-client `.agents/skills/` directory so any Agent Skills-compatible client (Goose, VS Code Copilot, OpenAI Codex, Cursor, Claude Code, etc.) discovers it automatically:
 
+One-shot install (no clone required) — installs the complete plugin plus this canonical skill:
+
+```bash
+# Linux / macOS (Bash)
+curl -fsSL https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.sh | bash
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.ps1 | iex
+```
+
+Destinations default to `~/.agents/headless-agentic-harness-adapter/` and
+`~/.agents/skills/headless-agentic-harness-adapter/`; override with
+`HAHA_AGENTS_ROOT` / `HAHA_PLUGIN_ROOT` / `HAHA_SKILL_ROOT`.
+
 - **Project-level install (`<project>/.agents/skills/headless-agentic-harness-adapter/`):**
   ```bash
   mkdir -p .agents/skills

@@ -55,6 +55,14 @@ jq --version
 
 ## Install on Windows (PowerShell)
 
+One-shot install without cloning:
+
+```powershell
+irm https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.ps1 | iex
+```
+
+Set `$env:HAHA_AGENTS_ROOT` (or `HAHA_PLUGIN_ROOT` / `HAHA_SKILL_ROOT`) to override destinations, and `$env:HAHA_INSTALL_REF` to pin a branch or release tag (defaults to `main`).
+
 From the repository root, run the native PowerShell installer:
 
 ```powershell
@@ -85,6 +93,33 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 `
 ```
 
 After installation, use `$HOME\.agents\headless-agentic-harness-adapter` as `<install-folder>` in the MCP commands below, or substitute your custom plugin destination.
+
+## Install on Linux / macOS (Bash)
+
+One-shot install without cloning:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.sh | bash
+```
+
+Set `HAHA_AGENTS_ROOT` (or `HAHA_PLUGIN_ROOT` / `HAHA_SKILL_ROOT`) to override destinations, and `HAHA_INSTALL_REF` to pin a branch or release tag (defaults to `main`).
+
+From the repository root, run the native Bash installer:
+
+```bash
+./install.sh
+```
+
+This installs the complete plugin and the canonical Agent Skill to:
+
+```text
+$HOME/.agents/headless-agentic-harness-adapter/
+$HOME/.agents/skills/headless-agentic-harness-adapter/
+```
+
+Run the same command again to update an installation: the `bin`, embedded skill, canonical skill, and hooks/commands directories are mirrored, so stale files in those managed directories are removed. Executable bits are restored on the installed `.sh` scripts and `bin/script-runner`.
+
+After installation, use `$HOME/.agents/headless-agentic-harness-adapter` as `<install-folder>` in the MCP commands below, or substitute your custom plugin destination.
 
 ## Install Only the Agent Skill (`.agents/skills/`)
 

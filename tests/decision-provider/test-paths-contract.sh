@@ -83,6 +83,7 @@ server.json
 bpkg.json
 package.sh
 install.ps1
+install.sh
 "
 for _pcp in ${CANONICAL_PATHS}; do
     if path_exists_exact "${_pcp}"; then
@@ -114,7 +115,7 @@ assert_true "manifest path references found" "$([ "${_MP_COUNT}" -gt 0 ] && echo
 
 # --- 3. Paths referenced by the packaging scripts must exist (exact case) ---
 SCRIPT_PATHS=""
-for _script in package.sh bin/package-mcpb.sh bin/package-mcpb.ps1 install.ps1; do
+for _script in package.sh bin/package-mcpb.sh bin/package-mcpb.ps1 install.ps1 install.sh; do
     [ -f "${_script}" ] || continue
     while IFS= read -r _sp; do
         [ -n "${_sp}" ] || continue

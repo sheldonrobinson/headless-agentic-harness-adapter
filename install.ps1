@@ -10,22 +10,38 @@ canonical Agent Skill to $HOME\.agents\skills\headless-agentic-harness-adapter. 
 the bin and hook runtime required by SKILL.md. Managed directories
 are mirrored so repeated installs update files and remove stale content.
 
+The source tree is resolved in this order:
+1. The -SourceRoot parameter (or HAHA_SOURCE_ROOT) when it is set.
+2. This script's own directory, when it is a repository checkout (manifests present).
+3. Otherwise the repository archive is downloaded from GitHub and extracted to a
+   temporary directory. This is what makes the one-shot install work:
+
+   irm https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.ps1 | iex
+
+   Set HAHA_INSTALL_REF to download a branch or v-prefixed tag instead of main.
+
 .PARAMETER SourceRoot
 Repository root containing the files to install. Defaults to this script's
-directory.
+directory when it is a checkout, otherwise the repository archive is downloaded.
 
 .PARAMETER AgentsRoot
-Base .agents directory. Defaults to $HOME\.agents.
+Base .agents directory. Defaults to $HOME\.agents (or HAHA_AGENTS_ROOT).
 
 .PARAMETER PluginRoot
-Optional full plugin destination. Overrides the default below AgentsRoot.
+Optional full plugin destination. Overrides the default below AgentsRoot
+(HAHA_PLUGIN_ROOT has the same effect in one-shot mode).
 
 .PARAMETER SkillRoot
 Optional full canonical skill destination. Overrides the default below
-AgentsRoot.
+AgentsRoot (HAHA_SKILL_ROOT has the same effect in one-shot mode).
 
 .EXAMPLE
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+
+.EXAMPLE
+irm https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.ps1 | iex
+
+One-shot install from main without cloning.
 
 .EXAMPLE
 pwsh -NoProfile -File .\install.ps1 -AgentsRoot C:\Temp\adapter-agents
@@ -35,14 +51,20 @@ Installs both destinations below a temporary root for validation.
 
 [CmdletBinding()]
 param(
-    [string]$SourceRoot = $PSScriptRoot,
-    [string]$AgentsRoot = (Join-Path -Path $HOME -ChildPath '.agents'),
+    [string]$SourceRoot,
+    [string]$AgentsRoot,
     [string]$PluginRoot,
     [string]$SkillRoot
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$script:RepoOwner = 'sheldonrobinson'
+$script:RepoName = 'headless-agentic-harness-adapter'
+$script:ManifestNames = @('plugin.json', 'mcp.json', 'server.json', 'config.json')
+$script:RootFileNames = @('plugin.json', 'mcp.json', 'server.json', 'config.json', 'README.md', 'LICENSE')
+$script:BootstrapTempPath = ''
 
 function ConvertTo-FullPath {
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -115,6 +137,69 @@ function Get-RelativePath {
     return $full.Substring($prefix.Length)
 }
 
+function Test-ManifestsPresent {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    foreach ($name in $script:ManifestNames) {
+        if (-not (Test-Path -LiteralPath (Join-Path -Path $Path -ChildPath $name) -PathType Leaf)) {
+            return $false
+        }
+    }
+
+    return $true
+}
+
+function Get-BootstrapSource {
+    # Download and extract the repository archive; return the extracted root.
+    $ref = if ($env:HAHA_INSTALL_REF) { $env:HAHA_INSTALL_REF } else { 'main' }
+    $archiveRef = if ($ref -like 'v[0-9]*') { "refs/tags/$ref" } else { "refs/heads/$ref" }
+    $url = "https://github.com/$($script:RepoOwner)/$($script:RepoName)/archive/$archiveRef.tar.gz"
+
+    $tempPath = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath ("haha-install-{0}" -f [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $tempPath -Force
+    $script:BootstrapTempPath = $tempPath
+
+    Write-Host "Downloading $url"
+
+    try {
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+        }
+        catch {
+            # Older TLS defaults are acceptable when the hardening is unavailable.
+        }
+
+        $archivePath = Join-Path -Path $tempPath -ChildPath 'source.tar.gz'
+        Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing
+
+        $tar = Get-Command tar -ErrorAction SilentlyContinue
+        if (-not $tar) {
+            throw 'tar.exe is required to extract the source archive (built into Windows 10 1803+).'
+        }
+        & $tar.Source -xzf $archivePath -C $tempPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract the source archive: $archivePath"
+        }
+
+        $extracted = @(Get-ChildItem -LiteralPath $tempPath -Directory -Filter "$($script:RepoName)-*")
+        if ($extracted.Count -eq 0) {
+            throw "Unexpected archive layout: no $($script:RepoName)-* directory under $tempPath"
+        }
+
+        $candidate = $extracted[0].FullName
+        if (-not (Test-ManifestsPresent -Path $candidate)) {
+            throw "Required source manifests not found under: $candidate"
+        }
+
+        return $candidate
+    }
+    catch {
+        Remove-Item -LiteralPath $tempPath -Recurse -Force -ErrorAction SilentlyContinue
+        $script:BootstrapTempPath = ''
+        throw
+    }
+}
+
 function Copy-DirectoryMirror {
     param(
         [Parameter(Mandatory = $true)][string]$Source,
@@ -171,81 +256,131 @@ function Copy-DirectoryMirror {
     Write-Verbose "Mirrored $sourcePath to $destinationPath"
 }
 
-$sourcePath = ConvertTo-FullPath -Path $SourceRoot
-$agentsPath = ConvertTo-FullPath -Path $AgentsRoot
-
-if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) {
-    throw "Source root not found: $sourcePath"
+# --- Resolve the source tree -------------------------------------------------
+$resolvedSource = $SourceRoot
+if (-not $resolvedSource -and $env:HAHA_SOURCE_ROOT) {
+    $resolvedSource = $env:HAHA_SOURCE_ROOT
 }
 
-if ([string]::IsNullOrWhiteSpace($PluginRoot)) {
-    $PluginRoot = Join-Path -Path $agentsPath -ChildPath 'headless-agentic-harness-adapter'
-}
-if ([string]::IsNullOrWhiteSpace($SkillRoot)) {
-    $SkillRoot = Join-Path -Path $agentsPath -ChildPath 'skills\headless-agentic-harness-adapter'
-}
-
-$pluginPath = ConvertTo-FullPath -Path $PluginRoot
-$skillPath = ConvertTo-FullPath -Path $SkillRoot
-Assert-NotFileSystemRoot -Path $pluginPath
-Assert-NotFileSystemRoot -Path $skillPath
-
-if ((Test-PathWithin -Path $pluginPath -Parent $skillPath) -or
-    (Test-PathWithin -Path $skillPath -Parent $pluginPath)) {
-    throw 'PluginRoot and SkillRoot must be separate, non-nested destinations.'
-}
-
-foreach ($manifestName in @('plugin.json', 'mcp.json', 'server.json')) {
-    $manifestPath = Join-Path -Path $sourcePath -ChildPath $manifestName
-    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
-        throw "Required source manifest not found: $manifestPath"
+$sourcePath = ''
+if ($resolvedSource) {
+    $sourcePath = ConvertTo-FullPath -Path $resolvedSource
+    if (-not (Test-Path -LiteralPath $sourcePath -PathType Container)) {
+        throw "Source root not found: $sourcePath"
     }
-    $null = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-}
-
-$null = New-Item -ItemType Directory -Path $pluginPath -Force
-foreach ($fileName in @('plugin.json', 'mcp.json', 'server.json', 'README.md', 'LICENSE')) {
-    $filePath = Join-Path -Path $sourcePath -ChildPath $fileName
-    if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
-        throw "Required source file not found: $filePath"
+    if (-not (Test-ManifestsPresent -Path $sourcePath)) {
+        throw "Required source manifests not found under: $sourcePath"
     }
-    Copy-Item -LiteralPath $filePath -Destination (Join-Path -Path $pluginPath -ChildPath $fileName) -Force
+}
+elseif ($PSScriptRoot -and (Test-ManifestsPresent -Path $PSScriptRoot)) {
+    $sourcePath = ConvertTo-FullPath -Path $PSScriptRoot
+}
+else {
+    $sourcePath = Get-BootstrapSource
 }
 
-$directoryMappings = @(
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'bin'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'bin'
-    },
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'skills\headless-agentic-harness-adapter'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'skills\headless-agentic-harness-adapter'
-    },
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'skills\headless-agentic-harness-adapter'
-        Destination = $skillPath
-    },
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
-        Destination = Join-Path -Path $pluginPath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
-    },
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'bin'
-        Destination = Join-Path -Path $skillPath -ChildPath 'bin'
-    },
-    @{
-        Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
-        Destination = Join-Path -Path $skillPath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
+try {
+    # --- Destinations --------------------------------------------------------
+    if (-not $AgentsRoot -and $env:HAHA_AGENTS_ROOT) {
+        $AgentsRoot = $env:HAHA_AGENTS_ROOT
     }
-)
+    if (-not $AgentsRoot) {
+        $AgentsRoot = Join-Path -Path $HOME -ChildPath '.agents'
+    }
+    if (-not $PluginRoot -and $env:HAHA_PLUGIN_ROOT) {
+        $PluginRoot = $env:HAHA_PLUGIN_ROOT
+    }
+    if (-not $SkillRoot -and $env:HAHA_SKILL_ROOT) {
+        $SkillRoot = $env:HAHA_SKILL_ROOT
+    }
 
-foreach ($mapping in $directoryMappings) {
-    Copy-DirectoryMirror -Source $mapping.Source -Destination $mapping.Destination
+    $agentsPath = ConvertTo-FullPath -Path $AgentsRoot
+
+    if ([string]::IsNullOrWhiteSpace($PluginRoot)) {
+        $PluginRoot = Join-Path -Path $agentsPath -ChildPath 'headless-agentic-harness-adapter'
+    }
+    if ([string]::IsNullOrWhiteSpace($SkillRoot)) {
+        $SkillRoot = Join-Path -Path $agentsPath -ChildPath 'skills\headless-agentic-harness-adapter'
+    }
+
+    $pluginPath = ConvertTo-FullPath -Path $PluginRoot
+    $skillPath = ConvertTo-FullPath -Path $SkillRoot
+    Assert-NotFileSystemRoot -Path $pluginPath
+    Assert-NotFileSystemRoot -Path $skillPath
+
+    if ((Test-PathWithin -Path $pluginPath -Parent $skillPath) -or
+        (Test-PathWithin -Path $skillPath -Parent $pluginPath)) {
+        throw 'PluginRoot and SkillRoot must be separate, non-nested destinations.'
+    }
+
+    foreach ($manifestName in $script:ManifestNames) {
+        $manifestPath = Join-Path -Path $sourcePath -ChildPath $manifestName
+        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+            throw "Required source manifest not found: $manifestPath"
+        }
+        $null = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    }
+
+    $null = New-Item -ItemType Directory -Path $pluginPath -Force
+    foreach ($fileName in $script:RootFileNames) {
+        $filePath = Join-Path -Path $sourcePath -ChildPath $fileName
+        if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+            throw "Required source file not found: $filePath"
+        }
+        Copy-Item -LiteralPath $filePath -Destination (Join-Path -Path $pluginPath -ChildPath $fileName) -Force
+    }
+
+    $directoryMappings = @(
+        @{
+            Source = Join-Path -Path $sourcePath -ChildPath 'bin'
+            Destination = Join-Path -Path $pluginPath -ChildPath 'bin'
+        },
+        @{
+            Source = Join-Path -Path $sourcePath -ChildPath 'skills\headless-agentic-harness-adapter'
+            Destination = Join-Path -Path $pluginPath -ChildPath 'skills\headless-agentic-harness-adapter'
+        },
+        @{
+            Source = Join-Path -Path $sourcePath -ChildPath 'skills\headless-agentic-harness-adapter'
+            Destination = $skillPath
+        },
+        @{
+            Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
+            Destination = Join-Path -Path $pluginPath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
+        },
+        @{
+            Source = Join-Path -Path $sourcePath -ChildPath 'bin'
+            Destination = Join-Path -Path $skillPath -ChildPath 'bin'
+        },
+        @{
+            Source = Join-Path -Path $sourcePath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
+            Destination = Join-Path -Path $skillPath -ChildPath 'io.github.sheldonrobinson.headless-agentic-harness-adapter'
+        }
+    )
+
+    foreach ($mapping in $directoryMappings) {
+        Copy-DirectoryMirror -Source $mapping.Source -Destination $mapping.Destination
+    }
+
+    # --- Summary -------------------------------------------------------------
+    $jqAvailable = [bool](Get-Command jq -ErrorAction SilentlyContinue)
+
+    Write-Host ''
+    Write-Host 'Headless Agentic Harness Adapter installed.' -ForegroundColor Green
+    Write-Host "  Plugin: $pluginPath"
+    Write-Host "  Skill : $skillPath"
+    if (-not $jqAvailable) {
+        Write-Warning 'jq was not found on PATH. Install it (winget install jqlang.jq) before running loops or MCP servers.'
+    }
+    Write-Host 'Next steps: register the plugin root per mcp.json with your MCP client, or run:'
+    Write-Host "  $pluginPath\bin\haha.ps1 `"Task`" --profile <provider/agent/family>"
+
+    [pscustomobject]@{
+        PluginRoot = $pluginPath
+        SkillRoot = $skillPath
+    }
 }
-
-[pscustomobject]@{
-    PluginRoot = $pluginPath
-    SkillRoot = $skillPath
+finally {
+    if ($script:BootstrapTempPath -and (Test-Path -LiteralPath $script:BootstrapTempPath)) {
+        Remove-Item -LiteralPath $script:BootstrapTempPath -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
-
-

@@ -8,6 +8,25 @@ permalink: /deploy/
 
 ## 1. Install from Source
 
+One-shot install without cloning:
+
+```bash
+# Linux / macOS (Bash)
+curl -fsSL https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.sh | bash
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/sheldonrobinson/headless-agentic-harness-adapter/main/install.ps1 | iex
+```
+
+The installers download the repository archive, install the complete plugin and the canonical
+Agent Skill to the default `$HOME/.agents/...` destinations, and can be re-run to update.
+Set `HAHA_AGENTS_ROOT` / `HAHA_PLUGIN_ROOT` / `HAHA_SKILL_ROOT` to override destinations and
+`HAHA_INSTALL_REF` to pin a branch or release tag (default `main`).
+
+Or clone and install from a checkout:
+
 ```bash
 git clone https://github.com/sheldonrobinson/headless-agentic-harness-adapter
 cd headless-agentic-harness-adapter
@@ -49,6 +68,35 @@ Use the resulting plugin destination as `PLUGIN_ROOT` when configuring MCP. For 
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File "$HOME\.agents\headless-agentic-harness-adapter\bin\script-runner.ps1" --use-pwsh Haha --stdio
+```
+
+### Linux / macOS: Install the Plugin and Agent Skill
+
+Run the native Bash installer from the repository root:
+
+```bash
+./install.sh
+```
+
+The default destinations are:
+
+```text
+$HOME/.agents/headless-agentic-harness-adapter/          # Complete plugin
+$HOME/.agents/skills/headless-agentic-harness-adapter/  # Canonical Agent Skill
+```
+
+The installer validates the source manifests, copies the top-level plugin files, and mirrors
+`bin`, the embedded and canonical skills, and hooks/commands with native Bash file operations.
+Repeating the command updates changed files and removes stale content from those managed
+directories, and executable bits are restored on the installed `.sh` scripts and
+`bin/script-runner`. `HAHA_AGENTS_ROOT`, `HAHA_PLUGIN_ROOT`, and `HAHA_SKILL_ROOT` are the
+environment-variable equivalents of the Windows installer parameters.
+
+Use the resulting plugin destination as `PLUGIN_ROOT` when configuring MCP. For example, the
+default installed Linux/macOS stdio launch is:
+
+```bash
+"$HOME/.agents/headless-agentic-harness-adapter/bin/script-runner.sh" Haha --stdio
 ```
 
 ### Install Only the Agent Skill to `.agents/skills/`

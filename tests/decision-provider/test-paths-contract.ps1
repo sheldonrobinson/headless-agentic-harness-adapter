@@ -76,7 +76,7 @@ $canonicalPaths = @(
     'io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/haha-loop.md',
     'io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/cancel-haha.md',
     'io.github.sheldonrobinson.headless-agentic-harness-adapter/commands/help.md',
-    'mcp.json', 'plugin.json', 'server.json', 'bpkg.json', 'package.sh', 'install.ps1'
+    'mcp.json', 'plugin.json', 'server.json', 'bpkg.json', 'package.sh', 'install.ps1', 'install.sh'
 )
 foreach ($p in $canonicalPaths) {
     if (Test-PathExactCase $p) {
@@ -119,7 +119,7 @@ Assert-True 'manifest path references found' ($manifestPaths.Count -gt 0)
 
 # --- 3. Paths referenced by the packaging scripts must exist (exact case) ---
 $scriptPaths = @()
-$packagingScripts = @('package.sh', 'bin/package-mcpb.sh', 'bin/package-mcpb.ps1', 'install.ps1')
+$packagingScripts = @('package.sh', 'bin/package-mcpb.sh', 'bin/package-mcpb.ps1', 'install.ps1', 'install.sh')
 foreach ($s in $packagingScripts) {
     $file = Join-Path $repoRoot $s
     if (-not (Test-Path -LiteralPath $file)) { continue }
