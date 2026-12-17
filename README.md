@@ -151,11 +151,11 @@ Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills
 ### 1. CLI Mode
 - **Linux / macOS (Bash):**
   ```bash
-  ./bin/haha.sh "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+  ./bin/haha.sh "Implement user authentication with JWT tokens" --profile 'nvidia/goose/nvidia|pro'
   ```
 - **Windows (PowerShell):**
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\haha.ps1 "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\haha.ps1 "Implement user authentication with JWT tokens" --profile 'nvidia/goose/nvidia|pro'
   ```
 
 ### 2. MCP Server (`stdio` Mode)
@@ -307,7 +307,7 @@ The Headless Agentic Harness Adapter supports two execution modes for handling i
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/haha.sh "Implement feature X" --profile 'nvidia/goose/nvidia|pro' -i
 
 # Resume from the interrupted checkpoint
 ./bin/haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
@@ -323,7 +323,7 @@ MCP equivalent:
 ```bash
 # Auto-resolve blockers up to 5 times (default mode, no -i flag)
 ./bin/haha.sh "Implement feature X" \
-  --profile nvidia/goose/nvidia|pro \
+  --profile 'nvidia/goose/nvidia|pro' \
   --max-autonomous-retries 5
 ```
 
@@ -346,6 +346,8 @@ Harness keys come in two shapes:
   `oh-my-pi` agents can each serve every model family listed below.
 
 Select a harness with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`).
+Quote the whole value in shell commands (`--profile 'nvidia/goose/nvidia|pro'`) so the `|` is not
+parsed as a pipe.
 
 ### Single-family harnesses
 

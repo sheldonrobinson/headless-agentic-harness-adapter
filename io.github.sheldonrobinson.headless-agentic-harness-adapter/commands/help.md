@@ -27,8 +27,8 @@ Explain the **Headless Agentic Harness Adapter** plugin capabilities and OS-spec
 4. **Running the Loop**:
    - **MCP Tools:** `Haha_initialize`, `Haha_get_task`, `Haha_submit_work`, `Haha_get_work`, `Haha_submit_review`, `Haha_get_feedback`, and `Haha_run`.
    - **CLI Mode:**
-     - Linux/macOS: `./bin/script-runner.sh haha "<task>" --profile nvidia/goose/nvidia|pro`
-     - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 haha "<task>" --profile nvidia/goose/nvidia|pro`
+     - Linux/macOS: `./bin/script-runner.sh haha "<task>" --profile 'nvidia/goose/nvidia|pro'`
+     - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 haha "<task>" --profile 'nvidia/goose/nvidia|pro'`
    - **In-Session Stop Hook Mode (`.agents/haha-loop.local.md`):**
      - Linux/macOS: `./bin/script-runner.sh setup-haha "<task>" --max-iterations 20 --completion-promise "DONE"`
      - Windows: `pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-haha "<task>" --max-iterations 20 --completion-promise "DONE"`

@@ -233,7 +233,8 @@ To use the `Haha-http` entry (`http://127.0.0.1:8080/mcp`), start the HTTP servi
 Profiles are resolved from the dynamic harness catalog (see
 [Available Harnesses and Providers](./README.md#available-harnesses-and-providers)). Select one with
 `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`), or set
-`HAHA_PROFILE` to the same value.
+`HAHA_PROFILE` to the same value. The `|` is a shell metacharacter, so quote the whole value:
+`--profile 'nvidia/goose/nvidia|pro'`.
 
 | Example | Meaning |
 |---------|---------|
@@ -294,7 +295,7 @@ via `nvidia/goose`, `nvidia/codewhale`, or `openrouter/oh-my-pi`.
 
 ```bash
 # Run automated Worker/Reviewer loop via CLI (Linux/macOS)
-./bin/script-runner.sh Haha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+./bin/script-runner.sh Haha "Implement user authentication with JWT tokens" --profile 'nvidia/goose/nvidia|pro'
 
 # Start in-session Stop-hook loop (.agents/haha-loop.local.md)
 ./bin/script-runner.sh setup-haha "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
@@ -305,7 +306,7 @@ via `nvidia/goose`, `nvidia/codewhale`, or `openrouter/oh-my-pi`.
 
 ```powershell
 # Run automated Worker/Reviewer loop via CLI (Windows PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement user authentication with JWT tokens" --profile 'nvidia/goose/nvidia|pro'
 
 # Start in-session Stop-hook loop (.agents/haha-loop.local.md)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 setup-haha "Implement user authentication with JWT tokens" --max-iterations 20 --completion-promise "DONE"
@@ -318,18 +319,18 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha --std
 
 ```bash
 # Interactive mode (-i): exits on interrupt, resume later with same session ID
-./bin/script-runner.sh Haha "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/script-runner.sh Haha "Implement feature X" --profile 'nvidia/goose/nvidia|pro' -i
 
 # Autonomous mode (default): auto-resolve blockers via tier switch + hint + retry, up to N times
-./bin/script-runner.sh Haha "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
+./bin/script-runner.sh Haha "Implement feature X" --profile 'nvidia/goose/nvidia|pro' --max-autonomous-retries 5
 ```
 
 ```powershell
 # Interactive mode (-i)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement feature X" --profile 'nvidia/goose/nvidia|pro' -i
 
 # Autonomous mode (default)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement feature X" --profile 'nvidia/goose/nvidia|pro' --max-autonomous-retries 5
 ```
 
 MCP tools that support these modes: `Haha_initialize`, `Haha_run`, `Haha_add_hint`, `Haha_resume`.

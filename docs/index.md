@@ -67,7 +67,7 @@ Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills
 ### 2. Run via Polyglot Script Runner
 ```bash
 # Linux / macOS (Bash)
-./bin/script-runner.sh Haha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+./bin/script-runner.sh Haha "Implement user authentication with JWT tokens" --profile 'nvidia/goose/nvidia|pro'
 
 # Or start MCP Server (stdio)
 ./bin/script-runner.sh Haha --stdio
@@ -78,7 +78,7 @@ Copy-Item -Recurse -Force skills/headless-agentic-harness-adapter .agents/skills
 
 ```powershell
 # Windows (PowerShell)
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement user authentication with JWT tokens" --profile nvidia/goose/nvidia|pro
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha "Implement user authentication with JWT tokens" --profile 'nvidia/goose/nvidia|pro'
 
 # Or start MCP Server (stdio)
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha --stdio

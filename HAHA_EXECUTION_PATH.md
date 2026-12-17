@@ -136,7 +136,7 @@ flowchart TD
 ### Interactive mode (`-i`)
 ```bash
 # Run interactively - exits on interrupt
-./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/haha.sh "Implement feature X" --profile 'nvidia/goose/nvidia|pro' -i
 
 # Resume from the interrupted checkpoint
 ./bin/haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
@@ -146,7 +146,7 @@ flowchart TD
 ```bash
 # Auto-resolve blockers up to 5 times
 ./bin/haha.sh "Implement feature X" \
-  --profile nvidia/goose/nvidia|pro \
+  --profile 'nvidia/goose/nvidia|pro' \
   --max-autonomous-retries 5
 ```
 

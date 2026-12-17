@@ -144,14 +144,14 @@ To run the full multi-model loop directly from the shell:
 - **Linux / macOS (Bash):**
   ```bash
   ./bin/script-runner.sh Haha "Implement spec from specs/auth/spec.md" \
-    --profile nvidia/goose/nvidia|pro \
+    --profile 'nvidia/goose/nvidia|pro' \
     --max-iterations 10
   ```
 - **Windows (PowerShell):**
   ```powershell
   pwsh -NoProfile -ExecutionPolicy Bypass -File .\bin\script-runner.ps1 Haha `
     "Implement spec from specs/auth/spec.md" `
-    --profile nvidia/goose/nvidia|pro `
+    --profile 'nvidia/goose/nvidia|pro' `
     --max-iterations 10
   ```
   *(If `pwsh` is not installed on Windows, replace `pwsh` with `powershell.exe`.)*
@@ -311,6 +311,8 @@ To manually verify a running `streamable-http` server:
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Use
 `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`) or the
 `Haha_list_harnesses` / `Haha_get_models` MCP tools to inspect the catalog at runtime.
+Quote the whole value in shell commands (`--profile 'nvidia/goose/nvidia|pro'`) so the `|`
+is not parsed as a pipe.
 
 A **harness** comes in two shapes:
 
@@ -637,7 +639,7 @@ re-running with the same session ID.
 
 ```bash
 # Run interactively - exits on interrupt
-./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/haha.sh "Implement feature X" --profile 'nvidia/goose/nvidia|pro' -i
 
 # Resume from the interrupted checkpoint
 ./bin/haha.sh "Implement feature X" --session-id Haha-20261207120000 -i
@@ -650,7 +652,7 @@ blocks.
 ```bash
 # Auto-resolve blockers up to 5 times (default mode, no -i flag)
 ./bin/haha.sh "Implement feature X" \
-  --profile nvidia/goose/nvidia|pro \
+  --profile 'nvidia/goose/nvidia|pro' \
   --max-autonomous-retries 5
 ```
 

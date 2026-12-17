@@ -179,10 +179,10 @@ The Headless Agentic Harness Adapter supports two execution modes for handling i
 
 ```bash
 # Interactive
-./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro -i
+./bin/haha.sh "Implement feature X" --profile 'nvidia/goose/nvidia|pro' -i
 
 # Autonomous (default, no -i flag)
-./bin/haha.sh "Implement feature X" --profile nvidia/goose/nvidia|pro --max-autonomous-retries 5
+./bin/haha.sh "Implement feature X" --profile 'nvidia/goose/nvidia|pro' --max-autonomous-retries 5
 ```
 
 MCP equivalents set `i` and `maxAutonomousRetries` on `Haha_initialize` or `Haha_run`, and `Haha_resume`
@@ -244,7 +244,8 @@ All invocation patterns were verified against each CLI's `--help` output and liv
 
 The harness and provider catalog is sourced from `references/headless-agent-harness-adapter-list.md`. Select a harness
 with `--profile <harness>` or `--profile <harness>|<tier>` (tiers: `ultra`, `pro`, `lite`), or inspect it at
-runtime with the `Haha_list_harnesses` and `Haha_get_models` MCP tools.
+runtime with the `Haha_list_harnesses` and `Haha_get_models` MCP tools. The `|` is a shell
+metacharacter, so quote the whole value in CLI commands: `--profile 'nvidia/goose/nvidia|pro'`.
 
 Harness keys come in two shapes:
 
