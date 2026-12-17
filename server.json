@@ -3,7 +3,7 @@
   "name": "io.github.sheldonrobinson/headless-agentic-harness-adapter",
   "title": "Headless Agentic Harness Adapter",
   "description": "Autonomous iterative AI development MCP server with spec-driven worker/reviewer SHIP/REVISE loops.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "websiteUrl": "https://sheldonrobinson.github.io/headless-agentic-harness-adapter",
   "repository": {
     "url": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter",
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.4.0/headless-agentic-harness-adapter.sh.mcpb",
-      "version": "1.4.0",
+      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.5.0/headless-agentic-harness-adapter.sh.mcpb",
+      "version": "1.5.0",
       "fileSha256": "8b2a37790fed0d927402f2397eb92adc6bc6bf4c93508155c5d571d86a8566b9",
       "runtimeHint": "sh",
       "transport": {
@@ -41,8 +41,8 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.4.0/headless-agentic-harness-adapter.pwsh.mcpb",
-      "version": "1.4.0",
+      "identifier": "https://github.com/sheldonrobinson/headless-agentic-harness-adapter/releases/download/v1.5.0/headless-agentic-harness-adapter.pwsh.mcpb",
+      "version": "1.5.0",
       "fileSha256": "cd4febd6374d627369b68855eafd3566bfbb2b03e0d6eb2655d44fe4db2b8fa7",
       "runtimeHint": "pwsh",
       "transport": {
