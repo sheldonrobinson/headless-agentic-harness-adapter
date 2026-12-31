@@ -9,3 +9,7 @@
 bin/script-runner text eol=lf
 *.cmd text eol=crlf
 *.mcpb binary
+references/capsules/** -text
+*.jsonl -text
+refs/capsules/** -text 
+*.jsonl -text 
