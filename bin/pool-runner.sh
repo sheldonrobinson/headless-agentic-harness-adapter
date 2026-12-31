@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # =============================================================================
 # pool-runner.sh - Pool Runner for the Headless Agentic Harness Adapter (Bash)
 #
