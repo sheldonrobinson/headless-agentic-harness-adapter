@@ -303,6 +303,8 @@ To manually verify a running `streamable-http` server:
 - `Haha_run` - Run the full automated multi-model loop
 - `Haha_harness_adapter_run` - Run the Headless Agentic Harness Adapter using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
 - `Haha_harness_adapter_run_multi` - Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently and aggregate the results. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
+- `Haha_pool_run` - Run a pool of heterogeneous agent harnesses over a task DAG manifest. Creates one git worktree per task, runs Worker/Reviewer loops or `workCommand` tasks concurrently, merges completed work strictly sequentially into the base branch with an optional test gate, requeues conflicts and failed tests back to worker instances, propagates blocked dependents, and records an Agent Action Capsule evidence ledger with a signed checkpoint.
+- `Haha_pool_status` - Get the status of a task pool run including per-task states, instance states, merge queue, and Agent Action Capsule verification (hash chain integrity plus the Ed25519 checkpoint signature when openssl is available).
 
 ---
 
@@ -480,6 +482,32 @@ removed once the directory exceeds the size cap (default 50 MB, override with `H
 
 Failure results are structured JSON: `success: false` plus `error`, or `stage`/`reason` for loop failures.
 They never terminate the MCP server. A single-harness failure does not discard the other harness results.
+
+### Agent pools
+
+`Haha_pool_run` extends `Haha_harness_adapter_run_multi` from "one shared task, N harnesses" to "a task
+DAG, N heterogeneous worker instances". A pool run takes a manifest (`tasks` with `id`, `prompt`, optional
+`dependsOn`, optional `harness`, optional `workCommand`, optional `files`, and an optional pool-level
+`testCommand`) plus a list of worker `instances` (`id` + `harness` catalog key, optionally `tier`).
+
+For each task the pool runner:
+
+1. Creates a dedicated git worktree on branch `haha/pool/<poolId>/<taskId>`.
+2. A task with `workCommand` runs as a non-LLM job via `sh -c` (or `cmd /c`) directly in its worktree;
+   otherwise an eligible instance claims the task and runs the full Worker/Reviewer loop there.
+3. Merges completed work strictly sequentially into the base branch (one task at a time), behind the
+   optional `testCommand` gate run in the base worktree after each merge.
+4. On merge conflict or test-gate failure, reverts the merge and requeues the task with feedback (REVISE);
+   after `maxAttemptsPerTask` failed attempts the task is marked `failed`.
+5. Propagates blocking: when a task fails, every direct and transitive dependent is marked `blocked`.
+6. Records every action to an append-only Agent Action Capsule ledger — hash-chained JSONL under
+   `<state-base>/pool/<poolId>/capsules/` with CPB canonicalization discipline — and seals the run with
+   an Ed25519-signed checkpoint when openssl is available.
+
+`Haha_pool_status` reports per-task states (`queued`, `working`, `readyToMerge`, `done`, `failed`,
+`blocked`), instance states, the merge queue, and capsule verification (hash-chain integrity plus the
+checkpoint signature). Native implementations: `bin/pool-runner.sh` and `bin/pool-runner.ps1` — no
+Python dependency.
 
 ### Example harness keys
 

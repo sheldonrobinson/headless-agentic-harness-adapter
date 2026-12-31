@@ -3601,6 +3601,10 @@ handle_resume() {
 # Source the headless harness adapter module
 . "${SCRIPT_DIR}/haha-harness-adapter.sh"
 
+# Source the pool runner module (heterogeneous agent pool: task DAG, git
+# worktrees, coordinator, sequential merge queue, capsule evidence ledger)
+. "${SCRIPT_DIR}/pool-runner.sh"
+
 handle_harness_adapter_run() {
     _hdr_id="${1}"
     _hdr_params="${2:-"{}"}"
@@ -4363,6 +4367,42 @@ handle_tools_list() {
     }
   },
   {
+    "name": "Haha_pool_run",
+    "description": "Run a heterogeneous agent pool: a task DAG (pool-task manifest) executed by a pool of harness instances in isolated git worktrees, merged into the base branch through a strictly sequential merge queue. Each task runs a full Worker/Reviewer loop inside its own worktree (cross-model review enforced); merge conflicts or test-gate failures REVISE the task back to a worker instance. Every coordinator and worker action is recorded as an Agent Action Capsule in a hash-chained evidence ledger with a signed checkpoint.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "manifest": { "type": "object", "description": "Pool-task manifest: {tasks: [{id, prompt, dependsOn: [], harness?, workCommand?, files: [], testCommand?}], testCommand?}. A task needs a prompt (LLM work) or workCommand (non-LLM shell command run in the worktree)" },
+        "manifestPath": { "type": "string", "description": "Path to a pool-task manifest JSON file (alternative to manifest)" },
+        "instances": { "type": "array", "description": "Pool instances, e.g. [{id: omp1, harness: nvidia/goose/nvidia, tier: lite}]. At least one; entries may also be bare harness-key strings" },
+        "repoPath": { "type": "string", "description": "Git repository to run the pool against (default: current working directory)" },
+        "baseBranch": { "type": "string", "description": "Base branch to merge into (default: the current branch of the repository)" },
+        "maxAttemptsPerTask": { "type": "integer", "description": "Max attempts per task before terminal failure (default: 3)" },
+        "maxParallel": { "type": "integer", "description": "Max simultaneously working instances; 0 = all (default: 0)" },
+        "poolTimeoutSeconds": { "type": "integer", "description": "Overall pool watchdog in seconds; 0 = none (default: 0)" },
+        "maxIterations": { "type": "integer", "description": "Max Worker/Reviewer iterations per task (default: 10)" },
+        "maxAutonomousRetries": { "type": "integer", "description": "Max auto-resolution attempts per task attempt (default: 3)" },
+        "tier": { "type": "string", "description": "Default model tier for instances without one: lite, pro, or ultra (default: ultra)" },
+        "workGuidelines": { "type": "string", "description": "Path to work recipe or guidelines file" },
+        "reviewGuidelines": { "type": "string", "description": "Path to review recipe or guidelines file" },
+        "allowDirty": { "type": "boolean", "description": "Allow a dirty repository at pool start (default: false)" },
+        "keepWorktrees": { "type": "boolean", "description": "Keep task worktrees and branches after merge (default: false)" }
+      },
+      "required": ["instances"]
+    }
+  },
+  {
+    "name": "Haha_pool_status",
+    "description": "Get pool runner status: task states, merge queue, instances, and Agent Action Capsule ledger verification (chain and checkpoint signature).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "poolId": { "type": "string", "description": "Pool ID (default: most recent pool)" },
+        "verifyCapsules": { "type": "boolean", "description": "Recompute the capsule ledger chain and verify the checkpoint signature (default: true)" }
+      }
+    }
+  },
+  {
     "name": "Haha_get_status",
     "description": "Get current session status, phase, iteration, and configuration",
     "inputSchema": {
@@ -4494,6 +4534,12 @@ dispatch_haha_tool() {
             ;;
         Haha_harness_adapter_run_multi)
             handle_harness_adapter_run_multi "${_drt_id}" "${_drt_args}"
+            ;;
+        Haha_pool_run)
+            handle_pool_run "${_drt_id}" "${_drt_args}"
+            ;;
+        Haha_pool_status)
+            handle_pool_status "${_drt_id}" "${_drt_args}"
             ;;
         Haha_get_status)
             handle_get_status "${_drt_id}" "${_drt_args}"

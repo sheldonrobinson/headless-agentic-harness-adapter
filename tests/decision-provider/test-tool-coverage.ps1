@@ -62,6 +62,7 @@ $expectedTools = @(
     'Haha_initialize', 'Haha_get_task', 'Haha_submit_work', 'Haha_get_work',
     'Haha_submit_review', 'Haha_get_feedback', 'Haha_decide', 'Haha_add_hint',
     'Haha_resume', 'Haha_harness_adapter_run', 'Haha_harness_adapter_run_multi',
+    'Haha_pool_run', 'Haha_pool_status',
     'Haha_get_status', 'Haha_get_config', 'Haha_reset', 'Haha_block',
     'Haha_run', 'Haha_list_harnesses', 'Haha_get_models'
 ) | Sort-Object

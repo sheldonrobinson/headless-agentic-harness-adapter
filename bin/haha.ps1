@@ -3843,7 +3843,42 @@ function global:Handle-ListTools {
                 required   = @('task')
             }
         },
-
+        @{
+            name        = 'Haha_pool_run'
+            description = 'Run a pool of heterogeneous agent harnesses over a task DAG manifest. Creates one git worktree per task, runs Worker/Reviewer loops or workCommand tasks concurrently, merges completed work strictly sequentially into the base branch with an optional test gate, requeues conflicts and failed tests back to worker instances, propagates blocked dependents, and records an Agent Action Capsule evidence ledger with a signed checkpoint.'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    manifest     = @{ type = 'object'; description = 'Pool task manifest: {tasks: [{id, prompt, dependsOn, harness, workCommand, files, testCommand}], testCommand}' }
+                    manifestPath = @{ type = 'string'; description = 'Path to a pool task manifest JSON file (alternative to inline manifest)' }
+                    instances    = @{ type = 'array'; items = @{ }; description = 'Array of pool instances: harness keys or {id, harness, tier} objects' }
+                    repoPath     = @{ type = 'string'; description = 'Path to the target git repository (default: current directory)' }
+                    baseBranch   = @{ type = 'string'; description = 'Base branch to merge into (default: current branch)' }
+                    maxAttemptsPerTask = @{ type = 'integer'; description = 'Max requeue attempts per task before it is marked failed (default: 3)' }
+                    maxParallel  = @{ type = 'integer'; description = 'Maximum concurrent worker instances; 0 means unlimited (default: 0)' }
+                    poolTimeoutSeconds = @{ type = 'integer'; description = 'Whole-pool timeout in seconds; 0 means no timeout (default: 0)' }
+                    maxIterations = @{ type = 'integer'; description = 'Maximum iterations per Worker/Reviewer loop (default: 10)' }
+                    maxAutonomousRetries = @{ type = 'integer'; description = 'Max auto-resolution attempts per task (default: 3)' }
+                    tier         = @{ type = 'string'; description = 'Default model tier for instances without an explicit tier: lite, pro, or ultra (default: ultra)' }
+                    workGuidelines = @{ type = 'string'; description = 'Path to work recipe or guidelines file for LLM tasks' }
+                    reviewGuidelines = @{ type = 'string'; description = 'Path to review recipe or guidelines file for LLM tasks' }
+                    testCommand  = @{ type = 'string'; description = 'Pool-wide merge gate command; per-task testCommand takes precedence' }
+                    allowDirty   = @{ type = 'boolean'; description = 'Allow running in a dirty repository (default: false)' }
+                    keepWorktrees = @{ type = 'boolean'; description = 'Keep task worktrees after successful merges (default: false)' }
+                }
+            }
+        },
+        @{
+            name        = 'Haha_pool_status'
+            description = 'Get the status of a task pool run including per-task states, instance states, merge queue, and Agent Action Capsule verification (hash chain integrity plus the Ed25519 checkpoint signature when openssl is available).'
+            inputSchema = @{
+                type       = 'object'
+                properties = @{
+                    poolId        = @{ type = 'string'; description = 'Pool ID to inspect (default: most recent pool)' }
+                    verifyCapsules = @{ type = 'boolean'; description = 'Verify the capsule ledger chain and checkpoint signature (default: true)' }
+                }
+            }
+        },
         @{
             name        = 'Haha_resume'
             description = 'Resume an interrupted Headless Agentic Harness Adapter session. Reads the monitor checkpoint and continues the loop from the interrupted stage/iteration (agentic workflows with interrupts and hints)'
@@ -4032,7 +4067,20 @@ function Invoke-HahaToolDispatch {
 '^Haha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
 '^Haha_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
 '^Haha_harness_adapter_run_multi$' { return Handle-HarnessAdapterRunMulti -Id $Id -Params $ToolArgs }
-
+        '^Haha_pool_run$' {
+            if (-not (Get-Command 'Handle-PoolRun' -ErrorAction SilentlyContinue)) {
+                $poolRunnerPath = Join-Path $script:ScriptDir 'pool-runner.ps1'
+                if (Test-Path $poolRunnerPath) { . $poolRunnerPath }
+            }
+            return Handle-PoolRun -Id $Id -Params $ToolArgs
+        }
+        '^Haha_pool_status$' {
+            if (-not (Get-Command 'Handle-PoolStatus' -ErrorAction SilentlyContinue)) {
+                $poolRunnerPath = Join-Path $script:ScriptDir 'pool-runner.ps1'
+                if (Test-Path $poolRunnerPath) { . $poolRunnerPath }
+            }
+            return Handle-PoolStatus -Id $Id -Params $ToolArgs
+        }
         '^Haha_get_status$'    { return Handle-GetStatus    -Id $Id -Params $ToolArgs }
         '^Haha_get_config$'    { return Handle-GetConfig    -Id $Id -Params $ToolArgs }
         '^Haha_reset$'         { return Handle-Reset        -Id $Id -Params $ToolArgs }

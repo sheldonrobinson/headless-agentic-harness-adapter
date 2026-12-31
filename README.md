@@ -273,6 +273,33 @@ Adapter logs are pruned after 7 days and once the log directory exceeds 50 MB
 
 See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 4.2 for the full contract.
 
+**Agent pools (task DAG + worktrees + merge queue):** `Haha_pool_run` extends `run_multi` from "one shared task, N harnesses" to "a task DAG, N heterogeneous worker instances". Each task gets its own git worktree on branch `haha/pool/<poolId>/<taskId>`; worker instances (resolved from the same harness catalog as `run_multi`) claim tasks through a coordinator with dead-worker requeue; completed work merges strictly sequentially into the base branch behind an optional `testCommand` gate; merge conflicts and test-gate failures are requeued back to worker instances with feedback (REVISE); tasks whose dependencies fail are marked `blocked`. Tasks with a `workCommand` run as non-LLM jobs via `sh -c` (or `cmd /c`) directly in their worktree. Every pool action — start, claim, merge, gate, revise, blocked, complete — is recorded to an append-only Agent Action Capsule ledger (hash-chained JSONL, CPB canonicalization discipline) with an Ed25519-signed checkpoint when openssl is available.
+
+```json
+{
+  "name": "Haha_pool_run",
+  "arguments": {
+    "manifest": {
+      "tasks": [
+        { "id": "t1", "workCommand": "make gen" },
+        { "id": "t2", "prompt": "Implement feature X", "dependsOn": ["t1"] }
+      ],
+      "testCommand": "make test"
+    },
+    "instances": [
+      { "id": "i0", "harness": "anthropic/claude-code" },
+      { "id": "i1", "harness": "bifrost/goose/enterprise-closed" }
+    ],
+    "repoPath": ".",
+    "maxAttemptsPerTask": 3,
+    "maxParallel": 0,
+    "poolTimeoutSeconds": 0
+  }
+}
+```
+
+`Haha_pool_status` reports per-task states (`queued`, `working`, `readyToMerge`, `done`, `failed`, `blocked`), instance states, the merge queue, and capsule verification (hash-chain integrity plus the Ed25519 checkpoint signature). Pool state lives under `<state-base>/pool/<poolId>/` with `pool-state.json`, `worktrees/`, and `capsules/`. Native implementations: `bin/pool-runner.sh` (bash) and `bin/pool-runner.ps1` (PowerShell) — no Python required.
+
 ## Agent Feature Parity
 
 As of v1.4.0 every supported agent CLI receives the same feature set from the Headless Agentic
