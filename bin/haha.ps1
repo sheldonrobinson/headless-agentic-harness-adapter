@@ -3185,7 +3185,7 @@ function Handle-HarnessAdapterRun {
     return json-response -Id $Id -Result ([PSCustomObject]$result)
 }
 
-function Handle-HarnessAdapterRunMulti {
+function Handle-HarnessAdapterMixedMode {
     param($Id, $Params)
     $paramsObj = JsonToDict $Params
     $sessionIdPrefix = Coalesce (Coalesce $paramsObj['sessionIdPrefix'] $paramsObj['session_id_prefix']) ''
@@ -3208,14 +3208,14 @@ function Handle-HarnessAdapterRunMulti {
         return json-response -Id $Id -Error (mcp-error -Code -32602 -Message 'task is required')
     }
 
-    if (-not (Get-Command 'Invoke-HahaHarnessAdapterRunMulti' -ErrorAction SilentlyContinue)) {
+    if (-not (Get-Command 'Invoke-HahaHarnessAdapterMixedMode' -ErrorAction SilentlyContinue)) {
         $adapterPath = Join-Path $script:ScriptDir 'haha-harness-adapter.ps1'
         if (Test-Path $adapterPath) {
             . $adapterPath
         }
     }
 
-    $result = Invoke-HahaHarnessAdapterRunMulti -Task $task -Harnesses $harnesses -MaxIterations $maxIterations `
+    $result = Invoke-HahaHarnessAdapterMixedMode -Task $task -Harnesses $harnesses -MaxIterations $maxIterations `
         -MaxAutonomousRetries $maxAutonomousRetries -WorkGuidelines $workGuidelines -ReviewGuidelines $reviewGuidelines `
         -SessionIdPrefix $sessionIdPrefix -Tier $tier -MaxParallel $maxParallel -TimeoutSeconds $timeoutSeconds
 
@@ -3824,7 +3824,7 @@ function global:Handle-ListTools {
             }
         },
         @{
-            name        = 'Haha_harness_adapter_run_multi'
+            name        = 'Haha_harness_adapter_mixed_mode'
             description = 'Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.'
             inputSchema = @{
                 type       = 'object'
@@ -4066,7 +4066,7 @@ function Invoke-HahaToolDispatch {
         '^Haha_add_hint$'  { return Handle-AddHint   -Id $Id -Params $ToolArgs }
 '^Haha_resume$'    { return Handle-Resume    -Id $Id -Params $ToolArgs }
 '^Haha_harness_adapter_run$' { return Handle-HarnessAdapterRun -Id $Id -Params $ToolArgs }
-'^Haha_harness_adapter_run_multi$' { return Handle-HarnessAdapterRunMulti -Id $Id -Params $ToolArgs }
+'^Haha_harness_adapter_mixed_mode$' { return Handle-HarnessAdapterMixedMode -Id $Id -Params $ToolArgs }
         '^Haha_pool_run$' {
             if (-not (Get-Command 'Handle-PoolRun' -ErrorAction SilentlyContinue)) {
                 $poolRunnerPath = Join-Path $script:ScriptDir 'pool-runner.ps1'

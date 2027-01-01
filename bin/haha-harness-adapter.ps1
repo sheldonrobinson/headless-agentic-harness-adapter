@@ -334,7 +334,7 @@ function Invoke-HahaHarnessAdapterRun {
 }
 
 # --- EXPORT -----------------------------------------------------------------
-function Invoke-HahaHarnessAdapterRunMulti {
+function Invoke-HahaHarnessAdapterMixedMode {
     param(
         [string[]]$Harnesses = @($script:DefaultHarness),
         [string]$Task,
@@ -456,7 +456,7 @@ function Invoke-HahaHarnessAdapterRunMulti {
 # Export only when loaded as a real module; dot-sourced contexts (MCP handlers,
 # Start-Job workers) keep the functions in the caller's scope instead.
 if ($MyInvocation.MyCommand.ScriptBlock.Module) {
-    Export-ModuleMember -Function Invoke-HahaHarnessAdapterRun, Invoke-HahaHarnessAdapterRunMulti, Resolve-HarnessSettings
+    Export-ModuleMember -Function Invoke-HahaHarnessAdapterRun, Invoke-HahaHarnessAdapterMixedMode, Resolve-HarnessSettings
 }
 
 

@@ -23,6 +23,20 @@ The current pool runner (`bin/pool-runner.sh` / `bin/pool-runner.ps1`) implement
 
 **Recommendation:** Integrate worktrunk as the worktree backend for the pool runner — replace low-level `git worktree` calls with `wt` commands, keep high-level orchestration (DAG, coordinator, REVISE, capsules).
 
+
+## QuickStart Install
+
+Linux/MacOS
+```Bash
+curl -fsSL https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.sh | sh
+```
+
+Windows
+```PowerShell
+iex ( irm "https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.ps1" )
+```
+
+
 ---
 
 ## Current Pool Runner Worktree Operations

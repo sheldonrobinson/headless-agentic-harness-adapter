@@ -130,8 +130,8 @@ assert_eq "submit_review tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r 
 assert_eq "submit_review decision enum" 'SHIP,REVISE' \
     "$(printf '%s' "${TOOLS}" | jq -r '.result.tools[] | select(.name=="Haha_submit_review") | .inputSchema.properties.decision.enum | join(",")')"
 assert_eq "add_hint tool present" "true" "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_add_hint")] | length == 1')"
-assert_eq "harness_adapter_run_multi tool present" "true" \
-    "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_harness_adapter_run_multi")] | length == 1')"
+assert_eq "harness_adapter_mixed_mode tool present" "true" \
+    "$(printf '%s' "${TOOLS}" | jq -r '[.result.tools[] | select(.name=="Haha_harness_adapter_mixed_mode")] | length == 1')"
 
 # 8. Direct-service review policy: the generative reviewer owns the decision,
 #    feedback and fallback; the typed provider is a standalone callable service.
@@ -396,7 +396,7 @@ assert_eq "decision parse complete" "COMPLETE|all acceptance criteria met|" \
 
 # 13. Multi-harness adapter: validation + concurrent aggregation
 # ---------------------------------------------------------------------------
-MULTI_FAIL=$(invoke_haha_harness_adapter_run_multi "anthropic/claude-code not-a/harness" "demo task" 1 1 "" "" "multi-fail-test" 2>/dev/null || true)
+MULTI_FAIL=$(invoke_haha_harness_adapter_mixed_mode "anthropic/claude-code not-a/harness" "demo task" 1 1 "" "" "multi-fail-test" 2>/dev/null || true)
 assert_eq "multi rejects unknown harness" "false" "$(printf '%s' "${MULTI_FAIL}" | jq -r '.success')"
 assert_eq "multi unknown harness error" "Unknown harness: not-a/harness" "$(printf '%s' "${MULTI_FAIL}" | jq -r '.error // empty')"
 
@@ -409,7 +409,7 @@ MULTI_OK=$( {
         echo "{\"success\":true,\"decision\":\"SHIP\",\"sessionId\":\"$7\",\"iterations\":1,\"feedback\":\"\"}"
         return 0
     }
-    invoke_haha_harness_adapter_run_multi "anthropic/claude-code openai/codex" "demo task" 1 1 "" "" "multi-ok-test"
+    invoke_haha_harness_adapter_mixed_mode "anthropic/claude-code openai/codex" "demo task" 1 1 "" "" "multi-ok-test"
 } 2>/dev/null || true )
 assert_eq "multi total harnesses" "2" "$(printf '%s' "${MULTI_OK}" | jq -r '.totalHarnesses')"
 assert_eq "multi succeeded harnesses" "2" "$(printf '%s' "${MULTI_OK}" | jq -r '.succeededHarnesses')"
@@ -428,7 +428,7 @@ MULTI_TIMEOUT=$( {
         echo '{"success":true,"decision":"SHIP"}'
         return 0
     }
-    invoke_haha_harness_adapter_run_multi "anthropic/claude-code" "demo task" 1 1 "" "" "multi-timeout-test" ultra 0 1
+    invoke_haha_harness_adapter_mixed_mode "anthropic/claude-code" "demo task" 1 1 "" "" "multi-timeout-test" ultra 0 1
 } 2>/dev/null || true )
 assert_eq "multi timeout aggregate flag" "true" "$(printf '%s' "${MULTI_TIMEOUT}" | jq -r '.timedOut')"
 assert_eq "multi timeout result flag" "true" "$(printf '%s' "${MULTI_TIMEOUT}" | jq -r '.results[0].timedOut')"

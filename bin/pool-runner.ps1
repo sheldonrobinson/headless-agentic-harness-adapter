@@ -21,6 +21,20 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:ScriptDir = $PSScriptRoot
+$script:PoolGatesLoaded = $false
+$script:WorktreeCheckpointLoaded = $false
+
+# Load gate and checkpoint modules if available
+if (Test-Path (Join-Path $script:ScriptDir "pool-gates.ps1")) { 
+    . (Join-Path $script:ScriptDir "pool-gates.ps1") 
+    $script:PoolGatesLoaded = $true 
+}
+if (Test-Path (Join-Path $script:ScriptDir "worktree-checkpoint.ps1")) { 
+    . (Join-Path $script:ScriptDir "worktree-checkpoint.ps1") 
+    $script:WorktreeCheckpointLoaded = $true 
+}
+
 $script:PoolCapsuleCanon = 'json-sortkeys-compact-ascii'
 $script:PoolGenesisHash = ('0' * 64)
 
@@ -424,6 +438,16 @@ function Test-PoolManifestValidate {
     # Returns @{ valid = $true; tasks = [...]; testCommand = ... }
     # or       @{ valid = $false; error = ... }.
     param([string]$ManifestJson)
+    
+    # --- VALIDATE GATES ---
+    if ($script:PoolGatesLoaded) {
+        $m = $null
+        try { $m = $ManifestJson | ConvertFrom-Json } catch { }
+        if ($m -and -not (Test-ManifestGates -Manifest $m)) {
+            return @{ valid = $false; error = "Invalid gates in manifest" }
+        }
+    }
+    
     $m = $null
     try { $m = $ManifestJson | ConvertFrom-Json } catch {
         return @{ valid = $false; error = "manifest is not valid JSON: $($_.Exception.Message)" }
@@ -757,6 +781,27 @@ function Invoke-PoolMergeNext {
         $null = Invoke-PoolGit $wt @('-c', "user.name=$guser", '-c', "user.email=$gemail", 'add', '-A')
         $null = Invoke-PoolGit $wt @('-c', "user.name=$guser", '-c', "user.email=$gemail", 'commit', '-m', "haha-pool: task $taskId work")
     }
+    # --- CHECKPOINT: Before merge ---
+    if ($script:WorktreeCheckpointLoaded) {
+        Invoke-WorktreeCheckpoint -PoolId $poolId -TaskId $taskId -Message "Pre-merge checkpoint"
+    }
+
+    # --- MULTI-STAGE GATES: Run gates before merge ---
+    if ($script:PoolGatesLoaded) {
+        $manifestPath = Join-Path $poolDir "manifest.json"
+        if (Test-Path $manifestPath) {
+            $manifest = Get-Content $manifestPath | ConvertFrom-Json
+            $result = Invoke-TaskGates -PoolDir $poolDir -PoolId $poolId -TaskId $taskId -Manifest $manifest
+            if ($result -eq 2) {
+                Update-PoolTaskState -StateFile $StateFile -TaskId $taskId -State "manualReview"
+                return @{ manual_review = $taskId }
+            } elseif ($result -ne 0) {
+                Update-PoolTaskState -StateFile $StateFile -TaskId $taskId -State "gateFailed"
+                return @{ gate_failed = $taskId }
+            }
+        }
+    }
+
     $pre = [string](Invoke-PoolGit $repo @('rev-parse', 'HEAD')).out
     $mergeRes = Invoke-PoolGit $repo @('-c', "user.name=$guser", '-c', "user.email=$gemail", 'merge', '--no-ff', $branch, '-m', "haha-pool: merge task $taskId (pool $poolId)")
     if ($mergeRes.code -ne 0) {
@@ -797,6 +842,11 @@ function Invoke-PoolMergeNext {
             -Payload ([ordered]@{ task_id = $taskId; commit = $head }) `
             -AgentOutput ([ordered]@{ commit = $head }) `
             -Effect ([ordered]@{ type = 'task_merge'; task_id = $taskId; commit = $head }) -PoolId $poolId | Out-Null
+
+        # --- CHECKPOINT: After successful merge ---
+        if ($script:WorktreeCheckpointLoaded) {
+            Invoke-WorktreeCheckpoint -PoolId $poolId -TaskId $taskId -Message "Post-merge checkpoint"
+        }
     }
     finally { Remove-PoolLock $poolDir }
     $keep = "$((Get-ObjProp (Get-ObjProp $state 'options') 'keepWorktrees' 'false'))"

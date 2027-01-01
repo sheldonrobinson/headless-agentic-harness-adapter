@@ -61,7 +61,7 @@ Write-Host '== powershell tool coverage =='
 $expectedTools = @(
     'Haha_initialize', 'Haha_get_task', 'Haha_submit_work', 'Haha_get_work',
     'Haha_submit_review', 'Haha_get_feedback', 'Haha_decide', 'Haha_add_hint',
-    'Haha_resume', 'Haha_harness_adapter_run', 'Haha_harness_adapter_run_multi',
+    'Haha_resume', 'Haha_harness_adapter_run', 'Haha_harness_adapter_mixed_mode',
     'Haha_pool_run', 'Haha_pool_status',
     'Haha_get_status', 'Haha_get_config', 'Haha_reset', 'Haha_block',
     'Haha_run', 'Haha_list_harnesses', 'Haha_get_models'
@@ -88,7 +88,7 @@ $coverage = Invoke-Mcp -Requests @(
     ('{"jsonrpc":"2.0","id":16,"method":"tools/call","params":{"name":"Haha_decide","arguments":{"sessionId":"' + $session + '","iteration":1}}}'),
     ('{"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"Haha_add_hint","arguments":{"sessionId":"' + $session + '","text":"hint text","type":"guidance"}}}'),
     '{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"Haha_harness_adapter_run","arguments":{"task":"t","harness":"nope/nope"}}}',
-    '{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"Haha_harness_adapter_run_multi","arguments":{"task":"t","harnesses":["nope/nope"]}}}',
+    '{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"Haha_harness_adapter_mixed_mode","arguments":{"task":"t","harnesses":["nope/nope"]}}}',
     ('{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"Haha_get_status","arguments":{"sessionId":"' + $session + '"}}}'),
     ('{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"Haha_get_config","arguments":{"sessionId":"' + $session + '"}}}'),
     '{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"Haha_list_harnesses","arguments":{}}}',

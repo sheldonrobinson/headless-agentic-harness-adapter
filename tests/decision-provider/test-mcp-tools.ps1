@@ -138,7 +138,7 @@ $adapterResponses = Invoke-Mcp -Requests @(
     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
     '{"jsonrpc":"2.0","method":"notifications/initialized"}',
     '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"Haha_harness_adapter_run","arguments":{"task":"t","harness":"nope/nope"}}}',
-    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Haha_harness_adapter_run_multi","arguments":{"task":"t","harnesses":["nope/nope"]}}}',
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"Haha_harness_adapter_mixed_mode","arguments":{"task":"t","harnesses":["nope/nope"]}}}',
     ('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"Haha_get_status","arguments":{"sessionId":"' + $session + '"}}}')
 )
 $singleAdapterFail = $adapterResponses | Where-Object { $_.id -eq 2 } | Select-Object -First 1

@@ -389,7 +389,7 @@ invoke_haha_harness_adapter_run() {
 # --- MULTI-HARNESS ADAPTER: Run multiple harnesses concurrently ---------------
 # Args: harnesses task [max_iterations] [max_retries] [wg] [rg] [session_prefix]
 #       [tier] [max_parallel] [timeout_seconds]
-invoke_haha_harness_adapter_run_multi() {
+invoke_haha_harness_adapter_mixed_mode() {
     local _mha_task="${2}"
     local _mha_max_iter="${3:-10}"
     local _mha_max_autonomous_retries="${4:-3}"

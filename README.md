@@ -256,11 +256,11 @@ The adapter:
    gather more information and the loop continues). Configure with `Haha_GOAL_DECISION_*`.
 6. Returns `SHIP` (reviewer) or `COMPLETE` (decision model) on success, or `REVISE` with feedback
 
-**Multi-harness runs:** `Haha_harness_adapter_run_multi` executes several harness catalog keys concurrently and
+**Multi-harness runs:** `Haha_harness_adapter_mixed_mode` executes several harness catalog keys concurrently and
 aggregates per-harness results:
 
 ```json
-{ "name": "Haha_harness_adapter_run_multi", "arguments": { "task": "...", "harnesses": ["bifrost/goose/enterprise-closed", "google/antigravity"], "maxIterations": 5, "tier": "ultra", "maxParallel": 2, "timeoutSeconds": 300 } }
+{ "name": "Haha_harness_adapter_mixed_mode", "arguments": { "task": "...", "harnesses": ["bifrost/goose/enterprise-closed", "google/antigravity"], "maxIterations": 5, "tier": "ultra", "maxParallel": 2, "timeoutSeconds": 300 } }
 ```
 
 Both adapter tools accept `tier` (`lite`, `pro`, or `ultra`; default `ultra`). Multi runs also accept
@@ -273,7 +273,7 @@ Adapter logs are pruned after 7 days and once the log directory exceeds 50 MB
 
 See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic-harness-adapter/SKILL.md) section 4.2 for the full contract.
 
-**Agent pools (task DAG + worktrees + merge queue):** `Haha_pool_run` extends `run_multi` from "one shared task, N harnesses" to "a task DAG, N heterogeneous worker instances". Each task gets its own git worktree on branch `haha/pool/<poolId>/<taskId>`; worker instances (resolved from the same harness catalog as `run_multi`) claim tasks through a coordinator with dead-worker requeue; completed work merges strictly sequentially into the base branch behind an optional `testCommand` gate; merge conflicts and test-gate failures are requeued back to worker instances with feedback (REVISE); tasks whose dependencies fail are marked `blocked`. Tasks with a `workCommand` run as non-LLM jobs via `sh -c` (or `cmd /c`) directly in their worktree. Every pool action — start, claim, merge, gate, revise, blocked, complete — is recorded to an append-only Agent Action Capsule ledger (hash-chained JSONL, CPB canonicalization discipline) with an Ed25519-signed checkpoint when openssl is available.
+**Agent pools (task DAG + worktrees + merge queue):** `Haha_pool_run` extends `mixed-mode` from "one shared task, N harnesses" to "a task DAG, N heterogeneous worker instances". Each task gets its own git worktree on branch `haha/pool/<poolId>/<taskId>`; worker instances (resolved from the same harness catalog as `mixed-mode`) claim tasks through a coordinator with dead-worker requeue; completed work merges strictly sequentially into the base branch behind an optional `testCommand` gate; merge conflicts and test-gate failures are requeued back to worker instances with feedback (REVISE); tasks whose dependencies fail are marked `blocked`. Tasks with a `workCommand` run as non-LLM jobs via `sh -c` (or `cmd /c`) directly in their worktree. Every pool action — start, claim, merge, gate, revise, blocked, complete — is recorded to an append-only Agent Action Capsule ledger (hash-chained JSONL, CPB canonicalization discipline) with an Ed25519-signed checkpoint when openssl is available.
 
 ```json
 {
@@ -299,6 +299,177 @@ See [skills/headless-agentic-harness-adapter/SKILL.md](./skills/headless-agentic
 ```
 
 `Haha_pool_status` reports per-task states (`queued`, `working`, `readyToMerge`, `done`, `failed`, `blocked`), instance states, the merge queue, and capsule verification (hash-chain integrity plus the Ed25519 checkpoint signature). Pool state lives under `<state-base>/pool/<poolId>/` with `pool-state.json`, `worktrees/`, and `capsules/`. Native implementations: `bin/pool-runner.sh` (bash) and `bin/pool-runner.ps1` (PowerShell) — no Python required.
+
+## Worktree Checkpoints and Multi-Stage Gates
+
+The pool runner now supports **worktree checkpoints** and **multi-stage gates** for enhanced reliability and validation:
+
+### Worktree Checkpoints
+Automatically save and restore worktree state at key points:
+- **Pre-merge checkpoint:** Created before attempting to merge a task's work
+- **Post-merge checkpoint:** Created after successful merge
+- **On failure:** Checkpoints can be created when tasks fail (configurable via `checkpointOnFailure`)
+
+Checkpoint format:
+```json
+{
+  "poolId": "haha-pool-123",
+  "taskId": "t1",
+  "timestamp": "2026-12-31T16:00:00Z",
+  "gitBranch": "haha/pool/haha-pool-123/t1",
+  "gitCommit": "abc123...",
+  "unstagedChanges": ["file1.cpp", "file2.hpp"],
+  "metadata": {
+    "agent": "anthropic/claude-code",
+    "step": "readyToMerge",
+    "attempt": 1,
+    "message": "Pre-merge checkpoint"
+  }
+}
+```
+
+### Multi-Stage Gates
+Replace or supplement the simple `testCommand` with a sequence of validation gates:
+
+```json
+{
+  "id": "t2-add-feature",
+  "prompt": "Add new API endpoint",
+  "gates": [
+    {
+      "name": "lint",
+      "type": "command",
+      "command": "clang-format --dry-run --Werror src/*.cpp",
+      "failOnError": true,
+      "timeoutSeconds": 30
+    },
+    {
+      "name": "compile-check",
+      "type": "command",
+      "command": "make -j4",
+      "failOnError": true,
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "code-review",
+      "type": "agent",
+      "harness": "anthropic/claude-code",
+      "command": "Review the implementation for correctness and style.",
+      "failOnError": true,
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "manual-approval",
+      "type": "manual"
+    }
+  ]
+}
+```
+
+**Gate Types:**
+- `command`: Run a shell command (e.g., linter, tests, build)
+- `agent`: Run an agent-based review (uses the harness adapter)
+- `manual`: Require human approval (pauses the merge queue)
+
+Gate execution is **strictly sequential** - if any gate fails, the task is requeued with feedback. Manual gates pause the merge queue until approved.
+
+## Agent Memory System
+
+HAHA now includes a **persistent agent memory system** that allows agents to retain knowledge across tasks and sessions:
+
+### Memory Types
+- **Episodic:** Task-specific memories and experiences
+- **Semantic:** Facts, knowledge, and domain information
+- **Procedural:** Workflows, procedures, and best practices
+- **Reflective:** Lessons learned, insights, and improvements
+
+### Usage
+
+**Add a memory entry:**
+```bash
+# Bash
+./bin/agent-memory.sh add <pool_id> <task_id> <memory_type> "Memory content" [source] [confidence] [tags]
+
+# PowerShell
+Add-Memory -PoolId <pool_id> -TaskId <task_id> -MemoryType <type> -Content "Memory content"
+```
+
+**Retrieve memories:**
+```bash
+# Get all memories for a task
+./bin/agent-memory.sh get <pool_id> <task_id>
+
+# Get specific memory type
+./bin/agent-memory.sh get <pool_id> <task_id> episodic
+
+# PowerShell
+Get-Memories -PoolId <pool_id> -TaskId <task_id> -MemoryType episodic
+```
+
+**Search memories:**
+```bash
+./bin/agent-memory.sh search <pool_id> [task_id] <query> [memory_type]
+```
+
+**Memory in Pool Manifests:**
+Tasks can reference memory for context:
+```json
+{
+  "id": "t3-review",
+  "prompt": "Review the implementation using previous lessons learned",
+  "memoryContext": {
+    "poolId": "previous-pool",
+    "taskId": "t2-implement",
+    "memoryTypes": ["reflective", "procedural"]
+  }
+}
+```
+
+## Hierarchical Task Decomposition
+
+Break down complex tasks into hierarchical subtasks with dependencies:
+
+**Create hierarchical tasks:**
+```bash
+# Add a root task
+./bin/agent-memory.sh add-task <pool_id> "" "main-task" "Main implementation task"
+
+# Add a subtask
+./bin/agent-memory.sh add-task <pool_id> "main-task" "subtask-1" "Implement core logic" "subtask-2,subtask-3"
+
+# PowerShell
+Add-HierarchicalTask -PoolId <pool_id> -ParentTaskId "main-task" -TaskId "subtask-1" -Description "Implement core logic"
+```
+
+**Get hierarchy:**
+```bash
+./bin/agent-memory.sh get-hierarchy <pool_id>
+```
+
+**Update task status:**
+```bash
+./bin/agent-memory.sh update-status <pool_id> <task_id> "in-progress"
+```
+
+**Hierarchy in Pool Manifests:**
+```json
+{
+  "id": "parent-task",
+  "prompt": "Main implementation",
+  "children": [
+    {
+      "id": "child-1",
+      "prompt": "Implement feature A",
+      "dependsOn": []
+    },
+    {
+      "id": "child-2",
+      "prompt": "Implement feature B",
+      "dependsOn": ["child-1"]
+    }
+  ]
+}
+```
 
 ## Agent Feature Parity
 

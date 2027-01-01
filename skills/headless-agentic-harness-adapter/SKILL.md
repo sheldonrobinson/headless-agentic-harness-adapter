@@ -302,7 +302,7 @@ To manually verify a running `streamable-http` server:
 - `Haha_add_hint` - Add a hint that is injected into the next Work and Review stages (interrupt/resume workflow)
 - `Haha_run` - Run the full automated multi-model loop
 - `Haha_harness_adapter_run` - Run the Headless Agentic Harness Adapter using a harness catalog key. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
-- `Haha_harness_adapter_run_multi` - Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently and aggregate the results. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
+- `Haha_harness_adapter_mixed_mode` - Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently and aggregate the results. Resolves worker/reviewer/monitor models+providers+agents from the dynamic harness catalog and executes the full Worker/Reviewer loop autonomously.
 - `Haha_pool_run` - Run a pool of heterogeneous agent harnesses over a task DAG manifest. Creates one git worktree per task, runs Worker/Reviewer loops or `workCommand` tasks concurrently, merges completed work strictly sequentially into the base branch with an optional test gate, requeues conflicts and failed tests back to worker instances, propagates blocked dependents, and records an Agent Action Capsule evidence ledger with a signed checkpoint.
 - `Haha_pool_status` - Get the status of a task pool run including per-task states, instance states, merge queue, and Agent Action Capsule verification (hash chain integrity plus the Ed25519 checkpoint signature when openssl is available).
 
@@ -449,12 +449,12 @@ create/resume, and headless tool auto-approval. Invocation patterns are verified
 
 ### Multi-harness runs
 
-`Haha_harness_adapter_run_multi` runs several harness catalog keys concurrently and aggregates the per-harness
+`Haha_harness_adapter_mixed_mode` runs several harness catalog keys concurrently and aggregates the per-harness
 results:
 
 ```json
 {
-  "name": "Haha_harness_adapter_run_multi",
+  "name": "Haha_harness_adapter_mixed_mode",
   "arguments": {
     "task": "Implement user authentication with JWT tokens",
     "harnesses": ["bifrost/goose/enterprise-closed", "bifrost/codewhale/openrouter", "google/antigravity"],
@@ -485,7 +485,7 @@ They never terminate the MCP server. A single-harness failure does not discard t
 
 ### Agent pools
 
-`Haha_pool_run` extends `Haha_harness_adapter_run_multi` from "one shared task, N harnesses" to "a task
+`Haha_pool_run` extends `Haha_harness_adapter_mixed_mode` from "one shared task, N harnesses" to "a task
 DAG, N heterogeneous worker instances". A pool run takes a manifest (`tasks` with `id`, `prompt`, optional
 `dependsOn`, optional `harness`, optional `workCommand`, optional `files`, and an optional pool-level
 `testCommand`) plus a list of worker `instances` (`id` + `harness` catalog key, optionally `tier`).
@@ -508,6 +508,224 @@ For each task the pool runner:
 `blocked`), instance states, the merge queue, and capsule verification (hash-chain integrity plus the
 checkpoint signature). Native implementations: `bin/pool-runner.sh` and `bin/pool-runner.ps1` — no
 Python dependency.
+
+### Worktree Checkpoints
+
+The pool runner automatically creates **worktree checkpoints** at key points in the task lifecycle:
+
+- **Pre-merge checkpoint:** Created before attempting to merge a task's work into the base branch
+- **Post-merge checkpoint:** Created after successful merge
+- **On failure:** Optionally created when tasks fail (enable with `checkpointOnFailure: true` in pool options)
+
+Checkpoints are stored as JSON files under `<state-base>/pool/<poolId>/checkpoints/<taskId>.json` and contain:
+- Git branch and commit information
+- Unstaged changes (saved via `git stash`)
+- Metadata: agent, step, attempt count, custom message
+
+Checkpoints can be manually created, restored, listed, and deleted:
+```bash
+# Create checkpoint
+bin/worktree-checkpoint.sh checkpoint <poolId> <taskId> --message "Before review"
+
+# Restore checkpoint
+bin/worktree-checkpoint.sh restore <poolId> <taskId>
+
+# List checkpoints for a pool
+bin/worktree-checkpoint.sh list <poolId>
+
+# Delete checkpoint
+bin/worktree-checkpoint.sh delete <poolId> <taskId>
+```
+
+PowerShell equivalents: `Invoke-WorktreeCheckpoint`, `Invoke-WorktreeRestore`, `Get-WorktreeCheckpoints`, `Remove-WorktreeCheckpoint`
+
+### Multi-Stage Gates
+
+Tasks can define a sequence of **validation gates** that run before merging. Gates replace or supplement the simple `testCommand`:
+
+```json
+{
+  "id": "t2-implement",
+  "prompt": "Implement the feature",
+  "gates": [
+    {
+      "name": "lint",
+      "type": "command",
+      "command": "npm run lint",
+      "failOnError": true,
+      "timeoutSeconds": 60
+    },
+    {
+      "name": "unit-tests",
+      "type": "command",
+      "command": "npm test",
+      "failOnError": true,
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "code-review",
+      "type": "agent",
+      "harness": "anthropic/claude-code",
+      "command": "Review for correctness and style.",
+      "failOnError": true,
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "manual-approval",
+      "type": "manual"
+    }
+  ]
+}
+```
+
+**Gate Types:**
+- `command`: Run a shell command (e.g., linter, tests, build)
+- `agent`: Run an agent-based review using the harness adapter
+- `manual`: Require human approval (pauses the merge queue)
+
+**Gate Execution:**
+- Gates run **strictly sequentially** in the order defined
+- If a gate fails (`failOnError: true`), the task is requeued with feedback
+- Manual gates pause the merge queue until approved (return exit code 2)
+- If a gate times out, it fails
+- If all gates pass, the task proceeds to merge
+
+**Fallback:** If no gates are defined, the pool runner falls back to the task's `testCommand` or the pool-wide `testCommand`.
+
+Gate validation is performed during manifest validation. The pool runner reports gate failures with detailed information.
+
+### Agent Memory System
+
+HAHA includes a **persistent agent memory system** that allows agents to retain knowledge across tasks and sessions. Memory is organized by pool and task, with four memory types:
+
+| Memory Type | Purpose | Example Use Case |
+|---|---|---|
+| `episodic` | Task-specific memories and experiences | "I tried approach X and it failed because..." |
+| `semantic` | Facts, knowledge, domain information | "The API rate limit is 100 requests/minute" |
+| `procedural` | Workflows, procedures, best practices | "Always run tests before committing" |
+| `reflective` | Lessons learned, insights, improvements | "Next time, I should validate inputs first" |
+
+**Memory Operations:**
+
+Add a memory entry:
+```bash
+bin/agent-memory.sh add <poolId> <taskId> <memoryType> "Memory content" [source] [confidence] [tags]
+```
+
+Retrieve memories:
+```bash
+# Get all memories for a task
+bin/agent-memory.sh get <poolId> <taskId>
+
+# Get specific memory type
+bin/agent-memory.sh get <poolId> <taskId> episodic
+```
+
+Search memories:
+```bash
+# Search across all tasks in a pool
+bin/agent-memory.sh search <poolId> "rate limit"
+
+# Search in a specific task
+bin/agent-memory.sh search <poolId> <taskId> "error handling" episodic
+```
+
+Get memory summary:
+```bash
+bin/agent-memory.sh summary <poolId>
+```
+
+Clear memories:
+```bash
+# Clear memories for a specific task
+bin/agent-memory.sh clear <poolId> <taskId>
+
+# Clear all memories for a pool
+bin/agent-memory.sh clear <poolId>
+```
+
+PowerShell equivalents: `Add-Memory`, `Get-Memories`, `Search-Memories`, `Get-MemorySummary`, `Clear-Memories`
+
+**Memory in Pool Manifests:**
+Tasks can reference memory from previous pools or tasks for context:
+```json
+{
+  "id": "t3-review",
+  "prompt": "Review the implementation using lessons from previous work",
+  "memoryContext": {
+    "poolId": "previous-pool-123",
+    "taskId": "t2-implement",
+    "memoryTypes": ["reflective", "procedural"]
+  }
+}
+```
+
+The pool runner will automatically load and inject relevant memories as context for the agent.
+
+### Hierarchical Task Decomposition
+
+Break down complex tasks into hierarchical subtasks with parent-child relationships and dependencies:
+
+**Create hierarchical tasks:**
+```bash
+# Add a root task
+bin/agent-memory.sh add-task <poolId> "" "main-feature" "Implement main feature"
+
+# Add a subtask with dependencies
+bin/agent-memory.sh add-task <poolId> "main-feature" "subtask-1" "Implement core logic" "subtask-2,subtask-3"
+
+# Add another subtask
+bin/agent-memory.sh add-task <poolId> "main-feature" "subtask-2" "Implement validation" ""
+```
+
+**Get hierarchy:**
+```bash
+bin/agent-memory.sh get-hierarchy <poolId>
+```
+
+**Update task status:**
+```bash
+bin/agent-memory.sh update-status <poolId> <taskId> "in-progress"
+```
+
+**Get subtasks:**
+```bash
+bin/agent-memory.sh get-subtasks <poolId> <parentTaskId>
+```
+
+PowerShell equivalents: `Add-HierarchicalTask`, `Get-Hierarchy`, `Update-TaskStatus`, `Get-Subtasks`
+
+**Hierarchy in Pool Manifests:**
+```json
+{
+  "id": "parent-task",
+  "prompt": "Main implementation",
+  "children": [
+    {
+      "id": "child-1",
+      "prompt": "Implement feature A",
+      "dependsOn": []
+    },
+    {
+      "id": "child-2",
+      "prompt": "Implement feature B",
+      "dependsOn": ["child-1"]
+    },
+    {
+      "id": "child-3",
+      "prompt": "Integrate features A and B",
+      "dependsOn": ["child-1", "child-2"]
+    }
+  ]
+}
+```
+
+The pool runner will:
+1. Create worktrees for all tasks (parent and children)
+2. Respect dependency order (children wait for parents)
+3. Merge tasks in dependency order
+4. Propagate failures to dependents
+5. Maintain hierarchical status tracking
 
 ### Example harness keys
 

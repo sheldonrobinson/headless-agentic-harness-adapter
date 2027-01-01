@@ -3631,7 +3631,7 @@ handle_harness_adapter_run() {
     json_response "${_hdr_id}" "${_hdr_result}"
 }
 
-handle_harness_adapter_run_multi() {
+handle_harness_adapter_mixed_mode() {
     _hmrm_id="${1}"
     _hmrm_params="${2:-"{}"}"
     _hmrm_prefix=$(printf '%s\n' "${_hmrm_params}" | jq -r '.sessionIdPrefix // .session_id_prefix // ""')
@@ -3650,7 +3650,7 @@ handle_harness_adapter_run_multi() {
         return
     fi
 
-    if ! _hmrm_result=$(invoke_haha_harness_adapter_run_multi "${_hmrm_harnesses}" "${_hmrm_task}" "${_hmrm_max_iter}" "${_hmrm_max_retries}" "${_hmrm_wg}" "${_hmrm_rg}" "${_hmrm_prefix}" "${_hmrm_tier}" "${_hmrm_max_parallel}" "${_hmrm_timeout}"); then
+    if ! _hmrm_result=$(invoke_haha_harness_adapter_mixed_mode "${_hmrm_harnesses}" "${_hmrm_task}" "${_hmrm_max_iter}" "${_hmrm_max_retries}" "${_hmrm_wg}" "${_hmrm_rg}" "${_hmrm_prefix}" "${_hmrm_tier}" "${_hmrm_max_parallel}" "${_hmrm_timeout}"); then
         : # The adapter emits its failure result on stdout.
     fi
     if [ -z "${_hmrm_result}" ]; then
@@ -4347,7 +4347,7 @@ handle_tools_list() {
     }
   },
   {
-    "name": "Haha_harness_adapter_run_multi",
+    "name": "Haha_harness_adapter_mixed_mode",
     "description": "Run the Headless Agentic Harness Adapter using multiple harness catalog keys concurrently. Resolves worker/reviewer/monitor models+providers+agents for each harness and executes multiple Worker/Reviewer loops in parallel.",
     "inputSchema": {
       "type": "object",
@@ -4532,8 +4532,8 @@ dispatch_haha_tool() {
         Haha_harness_adapter_run)
             handle_harness_adapter_run "${_drt_id}" "${_drt_args}"
             ;;
-        Haha_harness_adapter_run_multi)
-            handle_harness_adapter_run_multi "${_drt_id}" "${_drt_args}"
+        Haha_harness_adapter_mixed_mode)
+            handle_harness_adapter_mixed_mode "${_drt_id}" "${_drt_args}"
             ;;
         Haha_pool_run)
             handle_pool_run "${_drt_id}" "${_drt_args}"

@@ -28,7 +28,7 @@ status: stable
 4. **Headless agentic harness adapter:** harness catalog key resolves worker/reviewer/monitor (e.g. `bifrost/goose/nvidia`); **project renamed** to $(ha)^2$ — "haha", *headless agentic harness adapter*; prefix `ha_ha_` → `haha_`; plugin directory renamed to `io.github.sheldonrobinson.headless-agentic-harness-adapter`.
 5. **Catalog refresh** from `references/headless-agent-harness-adapter-list.md`: goose/codewhale/pi serve Groq-hosted and OpenRouter model families via bifrost/groq/openrouter.
 6. **Legacy cleanup:** removed static JSON tier profiles (`lite/plus/pro/super/ultra.json`) and supporting code; reduced tiers 4 → 3 (`ultra|pro|lite`); later passes removed further legacy features and corrected repository URLs to `sheldonrobinson/headless-agentic-harness-adapter`.
-7. **Multi-harness concurrency:** `Haha_harness_adapter_run_multi` (e.g. `bifrost/goose/enterprise-closed` + `bifrost/codewhale/openrouter` + `google/antigravity`), per-run sessions/logs/timeouts, structured failure results.
+7. **Multi-harness concurrency:** `Haha_harness_adapter_mixed_mode` (e.g. `bifrost/goose/enterprise-closed` + `bifrost/codewhale/openrouter` + `google/antigravity`), per-run sessions/logs/timeouts, structured failure results.
 8. Supporting work: mermaid execution-path diagram, self-learning references (DGM, REEF), multiple "check for issues and suggest improvements" → "fix issues" passes, AISense `rules` decision-model integration, decision/agent compatibility matrix.[^ws2]
 
 ## Operational reality

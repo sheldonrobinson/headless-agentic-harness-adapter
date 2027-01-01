@@ -25,6 +25,27 @@ POOL_GENESIS_HASH="0000000000000000000000000000000000000000000000000000000000000
 
 _pool_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+# --- Worktree Checkpoint Helpers ---
+_pool_checkpoint_dir() { printf '%s/pool/%s/checkpoints' "${HAHA_STATE_BASE}" "${1}"; }
+_pool_checkpoint_path() { printf '%s/%s.json' "$(_pool_checkpoint_dir "${1}")" "${2}"; }
+_pool_worktree_dir() { printf '%s/pool/%s/worktrees/%s' "${HAHA_STATE_BASE}" "${1}" "${2}"; }
+
+_pool_checkpoint_create() {
+    local _pc_pool="${1}" _pc_task="${2}" _pc_msg="${3:-}"
+    if [ -f "${SCRIPT_DIR}/worktree-checkpoint.sh" ]; then
+        . "${SCRIPT_DIR}/worktree-checkpoint.sh"
+        _create_checkpoint "${_pc_pool}" "${_pc_task}" "${_pc_msg}"
+    fi
+}
+
+_pool_checkpoint_restore() {
+    local _pc_pool="${1}" _pc_task="${2}"
+    if [ -f "${SCRIPT_DIR}/worktree-checkpoint.sh" ]; then
+        . "${SCRIPT_DIR}/worktree-checkpoint.sh"
+        _restore_checkpoint "${_pc_pool}" "${_pc_task}"
+    fi
+}
+
 _pool_sha256() { printf '%s' "${1}" | sha256sum | cut -d' ' -f1; }
 
 _pool_capsule_key_path() { printf '%s/capsule-key.pem' "${HAHA_STATE_BASE}"; }
@@ -221,6 +242,15 @@ _pool_capsule_verify() {
 # success; prints {"valid":false,"error":...} and returns 1 on failure.
 _pool_manifest_validate() {
     local _pr_manifest="${1}"
+
+    # --- VALIDATE GATES ---
+    if [ -f "${SCRIPT_DIR}/pool-gates.sh" ]; then
+        . "${SCRIPT_DIR}/pool-gates.sh"
+        if ! validate_manifest_gates "${_pr_manifest}"; then
+            return 1
+        fi
+    fi
+
     local _pr_err
     _pr_err=$(printf '%s' "${_pr_manifest}" | jq -r '
         (.tasks // null) as $t |
@@ -517,6 +547,31 @@ _pool_merge_next() {
         git -C "${_pr_wt}" -c user.name="${_pr_guser}" -c user.email="${_pr_gemail}" \
             commit -m "haha-pool: task ${_pr_id} work" >/dev/null 2>&1 || true
     fi
+    # --- CHECKPOINT: Before merge ---
+    _pool_checkpoint_create "${_pr_pool}" "${_pr_id}" "Pre-merge checkpoint"
+
+    # --- MULTI-STAGE GATES: Run gates before merge ---
+    if [ -f "${SCRIPT_DIR}/pool-gates.sh" ]; then
+        . "${SCRIPT_DIR}/pool-gates.sh"
+        local _pr_manifest="${_pr_dir}/manifest.json"
+        if [ -f "${_pr_manifest}" ]; then
+            if ! run_task_gates "$(_pool_dir "${_pr_pool}")" "${_pr_pool}" "${_pr_id}" "$(cat "${_pr_manifest}")"; then
+                local _gate_exit=$?
+                if [ $_gate_exit -eq 2 ]; then
+                    _pool_update_task_state "${_pr_sf}" "${_pr_id}" "manualReview"
+                    _pool_lock_release "${_pr_dir}"
+                    jq -cn --arg id "${_pr_id}" '{manual_review:$id}'
+                    return 0
+                else
+                    _pool_update_task_state "${_pr_sf}" "${_pr_id}" "gateFailed"
+                    _pool_lock_release "${_pr_dir}"
+                    jq -cn --arg id "${_pr_id}" '{gate_failed:$id}'
+                    return 0
+                fi
+            fi
+        fi
+    fi
+
     local _pr_pre _pr_merge_out _pr_merge_rc=0
     _pr_pre=$(git -C "${_pr_repo}" rev-parse HEAD 2>/dev/null || true)
     _pr_merge_out=$(git -C "${_pr_repo}" -c user.name="${_pr_guser}" \
@@ -566,6 +621,10 @@ _pool_merge_next() {
         "$(jq -cn --arg id "${_pr_id}" --arg commit "${_pr_head}" \
             '{type:"task_merge",task_id:$id,commit:$commit}')" \
         "${_pr_pool}" >/dev/null || true
+
+    # --- CHECKPOINT: After successful merge ---
+    _pool_checkpoint_create "${_pr_pool}" "${_pr_id}" "Post-merge checkpoint"
+
     _pool_lock_release "${_pr_dir}"
     if [ "$(printf '%s' "${_pr_state}" | jq -r '.options.keepWorktrees // false')" != "true" ]; then
         git -C "${_pr_repo}" worktree remove --force "${_pr_wt}" >/dev/null 2>&1 || true
@@ -736,7 +795,7 @@ invoke_haha_pool_run() {
         null "$(jq -cn --arg pool "${_pr_pool}" '{type:"pool_start",pool_id:$pool}')" \
         "${_pr_pool}" >/dev/null || true
 
-    # --- Spawn workers (job control: own process groups, like run_multi) -----------------
+    # --- Spawn workers (job control: own process groups, like mixed-mode) -----------------
     local _HAHA_POOL_MONITOR_PREV="off"
     case "$-" in *m*) _HAHA_POOL_MONITOR_PREV="on";; esac
     set -m 2>/dev/null || true

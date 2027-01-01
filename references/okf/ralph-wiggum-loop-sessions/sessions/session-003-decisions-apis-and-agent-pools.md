@@ -31,7 +31,7 @@ Evaluated API-oriented CLIs and docs (Google Gemini `https://aistudio.google.com
 | Capability | Status |
 |---|---|
 | All four harnesses registered (`goose`, `omp`/oh-my-pi, `opencode`, `codewhale`) with CLI dispatch in worker/reviewer/monitor call paths | ✅ |
-| `Haha_harness_adapter_run_multi`: parallel full worker→reviewer loops, `maxParallel`, per-run timeout, process-group isolation, per-run logs | ✅ |
+| `Haha_harness_adapter_mixed_mode`: parallel full worker→reviewer loops, `maxParallel`, per-run timeout, process-group isolation, per-run logs | ✅ |
 | Per-run session-state isolation (`prefix-N` session ids, `adapter-logs/<session>.log`) | ✅ |
 | Decision layer: thresholds 0.95 SHIP / 0.80 REVISE, contracts `decisions`/`systemone` | ✅ |
 | Cross-model review enforced | ✅ |
@@ -39,7 +39,7 @@ Evaluated API-oriented CLIs and docs (Google Gemini `https://aistudio.google.com
 **Two gaps for a 7-instance pool:**
 
 1. **No workspace isolation** — all concurrent harnesses share one working directory: seven instances editing one checkout corrupt each other and race on `git index.lock`.
-2. **Redundant, not heterogeneous** — `run_multi` gives every harness the *same* task (a race); a pool implies division of labor over a task queue.
+2. **Redundant, not heterogeneous** — `mixed-mode` gives every harness the *same* task (a race); a pool implies division of labor over a task queue.
 
 **Recommended architecture:** spec-kit SDD (specify → plan → tasks.md) → planner converts to `pool-task-manifest.json` (explicit DAG: `{id, title, prompt, dependsOn[], files[]}`) → **Pool Coordinator** (`pool-state.json`: claim/heartbeat/done/failed; ready-queue dispatch to idle instances, ≤1 in-flight each) → per-instance **git worktrees** (verified headless `wt run` mode of `nekocode/agent-worktree`) and branches `ralph/pool/<instance>/<task>` → cross-model review gate on the worktree diff (SHIP/REVISE + decision provider) → **strictly sequential merge queue** (rebase → test gate → merge; conflicts/hook failure → REVISE back to a worker instance).[^ws3]
 

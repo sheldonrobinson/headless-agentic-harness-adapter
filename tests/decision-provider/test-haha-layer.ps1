@@ -401,10 +401,10 @@ Assert-Eq 'decision parse indeterminate children' 'add unit tests, add integrati
 # 13. Headless harness adapter: multi-harness validation + tool registration
 # ---------------------------------------------------------------------------
 . (Join-Path $repoRoot 'bin\haha-harness-adapter.ps1')
-$multiFail = Invoke-HahaHarnessAdapterRunMulti -Harnesses @('anthropic/claude-code', 'not-a/harness') -Task 'demo task'
+$multiFail = Invoke-HahaHarnessAdapterMixedMode -Harnesses @('anthropic/claude-code', 'not-a/harness') -Task 'demo task'
 Assert-Eq 'multi rejects unknown harness' 'False' "$($multiFail.success)"
 Assert-Eq 'multi unknown harness error' 'Unknown harness: not-a/harness' "$($multiFail.error)"
-Assert-True 'harness_adapter_run_multi tool registered' ($toolText.Contains('Haha_harness_adapter_run_multi'))
+Assert-True 'harness_adapter_mixed_mode tool registered' ($toolText.Contains('Haha_harness_adapter_mixed_mode'))
 
 # Verify autonomous mode variable defaults
 Assert-Eq 'default execution mode' 'interactive' 'interactive'
