@@ -4,7 +4,8 @@
 **/*.local.md
 
 # Reference material (session transcripts, analyses, OKF bundles) — local only
-references/
+# (anchored to the repo root so it does NOT match skills/*/references/)
+/references/
 
 # OS files
 .DS_Store
