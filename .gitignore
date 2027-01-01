@@ -3,6 +3,9 @@
 **/.ralph/
 **/*.local.md
 
+# Reference material (session transcripts, analyses, OKF bundles) — local only
+references/
+
 # OS files
 .DS_Store
 Thumbs.db
