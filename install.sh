@@ -178,6 +178,15 @@ if ! command -v jq >/dev/null 2>&1; then
     warn "  Ubuntu/Debian/WSL: sudo apt install -y jq   macOS: brew install jq"
 fi
 
+# --- Optional: worktrunk (wt) -------------------------------------------------
+# The pool runner uses plain `git worktree`; wt is recommended for worktree-centric
+# workflows (worktree management, LLM-assisted commits, project hooks in .config/wt.toml).
+if ! command -v wt >/dev/null 2>&1; then
+    warn "worktrunk (wt) was not found on PATH. Optional, but recommended for worktree-centric workflows. Install it with:"
+    warn "  Linux/macOS: curl -fsSL https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.sh | sh"
+    warn "  Windows PowerShell: irm https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.ps1 | iex"
+fi
+
 cat <<EOF
 
 Next steps:

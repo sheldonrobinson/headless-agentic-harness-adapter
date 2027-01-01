@@ -53,6 +53,18 @@ Get-Command jq
 jq --version
 ```
 
+**Optional:** [`worktrunk`](https://worktrunk.dev/) (`wt`) for worktree-centric workflows (worktree management, LLM-assisted commits, project hooks via `.config/wt.toml`). The pool runner itself uses plain `git worktree` and does not require it. Install it if not found:
+
+```bash
+# Linux / macOS
+curl -fsSL https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.ps1 | iex"
+```
+
 ## Install on Windows (PowerShell)
 
 One-shot install without cloning:

@@ -371,6 +371,15 @@ try {
     if (-not $jqAvailable) {
         Write-Warning 'jq was not found on PATH. Install it (winget install jqlang.jq) before running loops or MCP servers.'
     }
+
+    # --- Optional: worktrunk (wt) -------------------------------------------------
+    # The pool runner uses plain `git worktree`; wt is recommended for worktree-centric
+    # workflows (worktree management, LLM-assisted commits, project hooks in .config/wt.toml).
+    if (-not [bool](Get-Command wt -ErrorAction SilentlyContinue)) {
+        Write-Warning 'worktrunk (wt) was not found on PATH. Optional, but recommended for worktree-centric workflows. Install it with:'
+        Write-Warning '  Windows PowerShell: irm https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.ps1 | iex'
+        Write-Warning '  Linux/macOS: curl -fsSL https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.sh | sh'
+    }
     Write-Host 'Next steps: register the plugin root per mcp.json with your MCP client, or run:'
     Write-Host "  $pluginPath\bin\haha.ps1 `"Task`" --profile <provider/agent/family>"
 

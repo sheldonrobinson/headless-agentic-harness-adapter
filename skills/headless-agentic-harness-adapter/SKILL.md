@@ -97,6 +97,31 @@ Get-Command jq
 jq --version
 ```
 
+### Optional: `worktrunk` (`wt`)
+
+The pool runner (`Haha_pool_run`) manages per-agent worktrees with plain `git worktree` commands, so `wt` is **not required**. Installing [`worktrunk`](https://worktrunk.dev/) is recommended for worktree-centric workflows: worktree listing and switching, LLM-assisted commits, and project hooks declared in a repository's `.config/wt.toml`.
+
+If `wt` is not found on `PATH`, install it:
+
+```bash
+# Linux / macOS
+curl -fsSL https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://github.com/max-sixty/worktrunk/releases/latest/download/worktrunk-installer.ps1 | iex"
+```
+
+Verify the installation:
+
+```bash
+command -v wt
+wt --version
+```
+
+The `install.sh` / `install.ps1` installers print the same commands as a warning when `wt` is missing from `PATH`.
+
 ---
 
 ## 1. Platform Selection Rules (Windows vs. Linux/macOS)
